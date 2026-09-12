@@ -1,7 +1,6 @@
 //! Process startup helpers for config, logging, and session checks
 
 use std::env;
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -28,7 +27,10 @@ pub enum ConfigSource {
 }
 
 pub fn load_config(args: &Args) -> Result<(Config, PathBuf, ConfigSource)> {
-    if let Some(path) = config_override_path(args, env::var_os(CONFIG_PATH_ENV)) {
+    if let Some(path) = unixnotis_core::util::resolve_config_override_path(
+        args.config.as_deref(),
+        env::var_os(CONFIG_PATH_ENV).as_deref(),
+    ) {
         return Ok((
             Config::load_from_path(&path).context("read config from path")?,
             path,
@@ -102,22 +104,3 @@ pub fn is_wayland_session() -> bool {
 
     env::var("WAYLAND_DISPLAY").is_ok()
 }
-
-fn config_override_path(args: &Args, env_path: Option<OsString>) -> Option<PathBuf> {
-    if let Some(path) = args.config.as_ref() {
-        // CLI flags still win so direct launches stay easy to reason about
-        return Some(path.clone());
-    }
-
-    let path = env_path?;
-    if path.is_empty() {
-        return None;
-    }
-
-    // Daemon-spawned child apps read the exact config file path from this env value
-    Some(PathBuf::from(path))
-}
-
-#[cfg(test)]
-#[path = "tests/startup/config.rs"]
-mod config_tests;

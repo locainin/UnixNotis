@@ -111,9 +111,11 @@ impl Config {
     ///
     /// Returns an error when no explicit path is set and the default directory cannot resolve
     pub fn active_config_path() -> Result<PathBuf, ConfigError> {
-        let configured =
-            env::var_os(crate::util::CONFIG_PATH_ENV).filter(|value| !value.is_empty());
-        configured.map_or_else(Self::default_config_path, |path| Ok(PathBuf::from(path)))
+        let configured = crate::util::resolve_config_override_path(
+            None,
+            env::var_os(crate::util::CONFIG_PATH_ENV).as_deref(),
+        );
+        configured.map_or_else(Self::default_config_path, Ok)
     }
 
     fn resolve_path(base: &Path, value: &str) -> PathBuf {

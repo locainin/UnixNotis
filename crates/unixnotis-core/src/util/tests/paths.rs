@@ -90,3 +90,27 @@ fn expand_tilde_expands_home_only_for_leading_shell_home_marker() {
     assert_eq!(expand_tilde("/tmp/~user").as_ref(), "/tmp/~user");
     assert_eq!(expand_tilde("~other/file").as_ref(), "~other/file");
 }
+
+#[test]
+fn config_override_path_uses_one_precedence_table() {
+    let cases = [
+        (
+            Some("/tmp/cli.toml"),
+            Some("/tmp/env.toml"),
+            Some("/tmp/cli.toml"),
+        ),
+        (None, Some("/tmp/env.toml"), Some("/tmp/env.toml")),
+        (None, Some(""), None),
+        (None, None, None),
+    ];
+
+    for (cli, env, expected) in cases {
+        let cli = cli.map(std::path::Path::new);
+        let env = env.map(std::ffi::OsStr::new);
+        assert_eq!(
+            resolve_config_override_path(cli, env),
+            expected.map(PathBuf::from),
+            "unexpected config override resolution for cli={cli:?}, env={env:?}"
+        );
+    }
+}
