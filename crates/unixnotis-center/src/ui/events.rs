@@ -64,7 +64,7 @@ impl UiState {
                         notification.app_name, notification.id
                     )
                 });
-                self.list.add_or_update(notification, true);
+                self.list.add_or_update_active(notification);
                 self.mark_notifications_changed();
                 // Header count reflects the combined active + history totals
                 self.refresh_counts();
@@ -81,7 +81,7 @@ impl UiState {
                         notification.app_name, notification.id
                     )
                 });
-                self.list.add_or_update(notification, true);
+                self.list.add_or_update_active(notification);
                 self.mark_notifications_changed();
                 // Updates may shift groups; refresh count even when list is stable
                 self.refresh_counts();

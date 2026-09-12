@@ -19,7 +19,6 @@ pub(super) fn init_gtk() {
 
 pub(super) fn list_config() -> NotificationListConfig {
     NotificationListConfig {
-        max_active: 10,
         max_entries: 10,
         transient_to_history: true,
         show_notification_metadata: false,
@@ -55,7 +54,7 @@ pub(super) fn channels() -> (mpsc::Sender<UiCommand>, Sender<UiEvent>) {
     (command_tx, event_tx)
 }
 
-pub(super) fn notification(id: u32, app_name: &str) -> NotificationView {
+pub(in crate::ui) fn notification(id: u32, app_name: &str) -> NotificationView {
     NotificationView {
         id,
         generation: u64::from(id),

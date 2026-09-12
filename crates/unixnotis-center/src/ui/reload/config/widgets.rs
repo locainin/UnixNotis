@@ -26,7 +26,6 @@ impl UiState {
         self.dnd_duration_menu.apply_config(&config.panel);
         // A compact value object prevents the list from reading half-applied UI state
         let list_config = notifications::NotificationListConfig {
-            max_active: config.history.max_active,
             max_entries: config.history.max_entries,
             transient_to_history: config.history.transient_to_history,
             show_notification_metadata: config.panel.notification_metadata_visible,

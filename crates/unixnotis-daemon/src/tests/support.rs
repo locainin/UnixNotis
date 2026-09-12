@@ -31,11 +31,18 @@ pub async fn daemon_state_for_test_with_owner(
     trial_mode: bool,
     control_owner: Option<&str>,
 ) -> Arc<DaemonState> {
-    // Signal-heavy daemon tests only need a session connection and default state
+    daemon_state_for_test_with_config(Config::default(), trial_mode, control_owner).await
+}
+
+pub async fn daemon_state_for_test_with_config(
+    config: Config,
+    trial_mode: bool,
+    control_owner: Option<&str>,
+) -> Arc<DaemonState> {
+    // Signal-heavy daemon tests only need a session connection and configured store state
     let connection = Connection::session()
         .await
         .expect("session bus should be available for daemon signal tests");
-    let config = Config::default();
     let sound = SoundSettings::from_config(&config, None);
     let store = NotificationStore::new_with_state_store(config, None);
     DaemonState::new_with_store(

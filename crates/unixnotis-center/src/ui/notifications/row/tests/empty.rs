@@ -35,6 +35,21 @@ fn update_empty_row_changes_label_text() {
 }
 
 #[gtk::test]
+fn long_empty_state_can_wrap_inside_a_narrow_panel() {
+    let root = build_empty_row("No matching notifications remain in this notification panel");
+    let label = empty_label(&root);
+    let (minimum, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+    assert!(
+        minimum <= 120,
+        "long empty text must not force a wide allocation"
+    );
+    assert!(
+        natural > minimum,
+        "the text should wrap when less than its natural width is available"
+    );
+}
+
+#[gtk::test]
 fn update_empty_row_tolerates_missing_label() {
     support::init_gtk();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);

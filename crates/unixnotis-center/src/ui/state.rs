@@ -77,7 +77,3 @@ pub struct UiStateInit {
     pub media_handle: Option<crate::media::MediaHandle>,
     pub runtime: Arc<tokio::runtime::Runtime>,
 }
-
-#[cfg(test)]
-#[path = "tests/state.rs"]
-mod tests;

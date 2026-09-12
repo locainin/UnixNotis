@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use chrono::Utc;
-use unixnotis_core::{CloseReason, Notification, NotificationImage, Urgency};
+use unixnotis_core::{CloseReason, Config, Notification, NotificationImage, Urgency};
 use zbus::zvariant::OwnedValue;
 
 use crate::expire::{ExpirationCommand, ExpirationScheduler};
-use crate::test_support::daemon_state_for_test;
+use crate::test_support::{daemon_state_for_test, daemon_state_for_test_with_config};
 
 fn notification(summary: &str) -> Notification {
     Notification {
@@ -53,7 +53,9 @@ async fn next_cancel_id(
 
 #[tokio::test]
 async fn generation_dismiss_removes_matching_history_without_canceling_timer() {
-    let state = daemon_state_for_test(false).await;
+    let mut config = Config::default();
+    config.history.max_entries = 10;
+    let state = daemon_state_for_test_with_config(config, false, None).await;
     let (scheduler, mut receiver) = ExpirationScheduler::channel_for_test();
     state.set_scheduler(scheduler);
     let key = {

@@ -21,10 +21,11 @@ git clone https://github.com/locainin/UnixNotis.wiki.git
 
 ## Features
 
-- Freedesktop.org notification daemon with history, rules, sound, and DND.
+- Freedesktop.org notification daemon with rules, sound, DND, and optional history.
 - Persistent and timed DND state across daemon restarts.
 - KDE-compatible inline replies in the control-center panel for live notifications that advertise reply support.
 - Control-center panel with widgets, notification list, and media controls.
+- Closed notifications leave the panel by default; hiding a normal popup keeps its live app actions available.
 - Toast popup UI with configurable timeouts and styling.
 - D-Bus inhibit API for programmatic popup suppression.
 - MPRIS media integration with playback controls.

@@ -11,6 +11,41 @@ fn max_entries_zero_drops_history_on_close() {
 }
 
 #[test]
+fn default_history_keeps_active_actions_without_archiving_lifecycle_removals() {
+    let mut config = Config::default();
+    config.history.max_active = 1;
+    let mut store = NotificationStore::new(config);
+
+    let mut with_action = make_notification("active action");
+    with_action.actions.push(unixnotis_core::Action {
+        key: "default".to_string(),
+        label: "Open".to_string(),
+    });
+    let first = store.insert(with_action, 0);
+    let active_view = store
+        .active_notification_view(first.active_notification().id)
+        .expect("default inbox should retain active notification actions");
+    assert_eq!(active_view.actions.len(), 1);
+
+    let second = store.insert(make_notification("capacity"), 0);
+    assert_eq!(second.evicted.len(), 1);
+    assert_eq!(store.history_len(), 0);
+
+    store.close(second.active_notification().id, CloseReason::ClosedByCall);
+    assert_eq!(store.history_len(), 0);
+
+    let expiring = store.insert(make_notification("expiration"), 0);
+    let ticket = store
+        .set_expiration(
+            &expiring.active_notification(),
+            Some(std::time::Instant::now()),
+        )
+        .expect("expiration ticket should be created");
+    assert!(store.expire_if_current(ticket).is_some());
+    assert_eq!(store.history_len(), 0);
+}
+
+#[test]
 fn history_eviction_keeps_most_recent_entries() {
     let mut store = make_store_with_limits(0, 2);
     store.insert(make_notification("first"), 0);
@@ -44,6 +79,9 @@ fn transient_close_obeys_the_history_policy() {
     for (enabled, expected) in [(false, 0), (true, 1)] {
         let mut config = Config::default();
         config.history.transient_to_history = enabled;
+        if enabled {
+            config.history.max_entries = 10;
+        }
         let mut store = NotificationStore::new(config);
         let mut notification = make_notification("transient");
         notification.is_transient = true;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use unixnotis_core::{
     popup_allowed_by_state, should_archive_closed_notification, CloseReason, ControlState,
-    Notification, NotificationKey, UiHealth, Urgency,
+    Notification, NotificationKey, UiHealth, Urgency, MAX_ACTIVE_NOTIFICATIONS,
 };
 
 use crate::store::{
@@ -14,8 +14,6 @@ use super::timeout::resolve_timeout_policy;
 
 // Each resolved sender principal receives an isolated active-state budget
 const ACTIVE_PER_PRINCIPAL_HARD_CAP: usize = 12;
-// The emergency ceiling remains large enough that one normal sender cannot displace another
-const ABSOLUTE_ACTIVE_HARD_CAP: usize = 128;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 enum ActivePrincipal {
@@ -139,7 +137,7 @@ impl NotificationStore {
             evicted.push(key);
         }
 
-        while self.active.len() > ABSOLUTE_ACTIVE_HARD_CAP {
+        while self.active.len() > MAX_ACTIVE_NOTIFICATIONS {
             // At the emergency boundary, the largest consumer yields first
             // Equal shares prefer the newly admitted principal so established clients stay intact
             let victim = self

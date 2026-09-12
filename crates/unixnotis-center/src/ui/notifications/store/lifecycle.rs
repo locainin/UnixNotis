@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::debug;
-use unixnotis_core::NotificationView;
+use unixnotis_core::{NotificationView, MAX_ACTIVE_NOTIFICATIONS};
 
 use super::item::{RowData, RowItem, RowPresentation};
 use super::types::{NotificationEntry, NotificationList};
@@ -20,16 +20,9 @@ impl NotificationList {
         self.group_expanded = previous_expansion;
     }
 
-    pub fn apply_limits(&mut self, max_active: usize, max_entries: usize) {
-        let mut changed = false;
-        if self.max_active != max_active {
-            self.max_active = max_active;
-            changed = true;
-        }
-        if self.max_entries != max_entries {
-            self.max_entries = max_entries;
-            changed = true;
-        }
+    pub fn apply_limits(&mut self, max_entries: usize) {
+        let changed = self.max_entries != max_entries;
+        self.max_entries = max_entries;
         if changed {
             // Trim and rebuild when limits change so list size is immediately correct
             self.trim_to_limits();
@@ -54,10 +47,12 @@ impl NotificationList {
         self.store.remove_all();
         self.dirty_groups.clear();
 
-        for notification in active {
+        // Control snapshots arrive newest first while insertion prepends each ID
+        // Reverse the snapshot so the stored order keeps newest entries at the front
+        for notification in active.into_iter().rev() {
             self.insert_entry(notification, true);
         }
-        for notification in history {
+        for notification in history.into_iter().rev() {
             self.insert_entry(notification, false);
         }
         self.trim_to_limits();
@@ -81,7 +76,7 @@ impl NotificationList {
 
     pub(in crate::ui::notifications) fn trim_to_limits(&mut self) {
         // Active order is newest-first, so trimming from the back drops oldest rows
-        for id in drain_order_over_limit(&mut self.active_order, self.max_active) {
+        for id in drain_order_over_limit(&mut self.active_order, MAX_ACTIVE_NOTIFICATIONS) {
             if let Some(entry) = self.entries.remove(&id) {
                 self.index_remove(&entry.app_key, id, entry.is_active);
                 self.dirty_groups.insert(entry.app_key);

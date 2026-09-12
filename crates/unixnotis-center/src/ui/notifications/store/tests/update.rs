@@ -207,9 +207,9 @@ fn flush_rebuild_rebuilds_from_nonempty_store_when_ranges_are_missing() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Browser"),
             support::notification(3, "Editor"),
+            support::notification(2, "Browser"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
@@ -250,9 +250,9 @@ fn flush_rebuild_applies_dirty_group_span_changes_incrementally() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Terminal"),
             support::notification(3, "Browser"),
+            support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
@@ -316,8 +316,8 @@ fn flush_rebuild_places_multiple_pending_dirty_groups_before_kept_group() {
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     list.flush_rebuild();
 
-    list.add_or_update(support::notification(2, "Browser"), true);
-    list.add_or_update(support::notification(3, "Editor"), true);
+    list.add_or_update_active(support::notification(2, "Browser"));
+    list.add_or_update_active(support::notification(3, "Editor"));
     list.flush_rebuild();
 
     let terminal = list.entries.get(&1).expect("terminal").app_key.clone();
@@ -334,8 +334,8 @@ fn flush_rebuild_removes_empty_dirty_group_and_keeps_following_ranges_valid() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
             support::notification(2, "Browser"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
@@ -368,8 +368,8 @@ fn flush_rebuild_restores_missing_range_with_full_rebuild_fallback() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
             support::notification(2, "Browser"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
@@ -412,7 +412,7 @@ fn flush_rebuild_batches_new_dirty_groups_before_kept_groups() {
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     list.flush_rebuild();
 
-    list.add_or_update(support::notification(2, "Browser"), true);
+    list.add_or_update_active(support::notification(2, "Browser"));
     list.flush_rebuild();
 
     let browser = list.entries.get(&2).expect("browser").app_key.clone();

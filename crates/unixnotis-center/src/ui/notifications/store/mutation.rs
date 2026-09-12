@@ -10,7 +10,7 @@ use unixnotis_core::{
 use super::types::NotificationList;
 
 impl NotificationList {
-    pub fn add_or_update(&mut self, notification: NotificationView, is_active: bool) {
+    pub fn add_or_update_active(&mut self, notification: NotificationView) {
         let id = notification.id;
         let existing_entry = self.entries.get(&id);
         if existing_entry.is_some_and(|entry| entry.view.generation > notification.generation) {
@@ -39,23 +39,21 @@ impl NotificationList {
 
         // Track whether this update changes grouping or ordering. If not, update in place
         let mut existing = false;
-        let mut old_is_active = None;
         let mut group_changed = false;
         if let Some(entry) = self.entries.get_mut(&id) {
             existing = true;
-            old_is_active = Some(entry.is_active);
             if let Some(key) = new_key {
                 entry.app_key = key;
                 group_changed = true;
             }
             entry.view = std::rc::Rc::new(notification);
-            entry.is_active = is_active;
+            entry.is_active = true;
         } else {
-            self.insert_entry(notification, is_active);
+            self.insert_entry(notification, true);
         }
 
         let mut ordering_changed = false;
-        if existing && is_active {
+        if existing {
             // Reorder only when the notification is not already at the front
             if should_move_active_to_front(was_in_history, was_in_active, was_front) {
                 self.history_order.retain(|entry| *entry != id);
@@ -68,7 +66,7 @@ impl NotificationList {
         // Fast path: when the group and ordering are unchanged, update the row and header only
         if existing
             && !group_changed
-            && old_is_active == Some(is_active)
+            && was_in_active
             && !ordering_changed
             && self.filter_query.is_none()
             && !self.needs_rebuild
@@ -79,7 +77,7 @@ impl NotificationList {
                     // Header count and collapsed preview state must move as one visible update
                     self.dirty_groups.insert(entry.app_key.clone());
                     self.request_rebuild();
-                    debug!(id, active = is_active, "notification group shape changed");
+                    debug!(id, active = true, "notification group shape changed");
                     return;
                 }
 
@@ -131,25 +129,25 @@ impl NotificationList {
                     }
                 }
             }
-            debug!(id, active = is_active, "notification updated in place");
+            debug!(id, active = true, "notification updated in place");
             return;
         }
 
         if existing {
             if let Some(entry) = self.entries.get(&id) {
                 let current_key = entry.app_key.clone();
-                let current_active = entry.is_active;
-                if let (Some(old_key), Some(old_active)) = (old_group.as_ref(), old_is_active) {
+                if let Some(old_key) = old_group.as_ref() {
                     if old_key.as_ref() != current_key.as_ref() {
                         // App-name changes can move the notification between groups
                         // Rebuild only the two affected group indices
                         self.rebuild_group_index_for_key(old_key);
                         self.rebuild_group_index_for_key(&current_key);
-                    } else if old_active != current_active {
-                        self.index_remove(&current_key, id, old_active);
-                        self.index_insert_front(&current_key, id, current_active);
+                    } else if !was_in_active {
+                        // A history row can re-enter the live lane on a new signal
+                        self.index_remove(&current_key, id, false);
+                        self.index_insert_front(&current_key, id, true);
                     } else if ordering_changed {
-                        self.index_move_to_front(&current_key, id, current_active);
+                        self.index_move_to_front(&current_key, id, true);
                     }
                 }
             }
@@ -164,7 +162,7 @@ impl NotificationList {
                 self.dirty_groups.insert(old_key);
             }
         }
-        debug!(id, active = is_active, "notification upserted");
+        debug!(id, active = true, "notification upserted");
         self.trim_to_limits();
         self.request_rebuild();
     }

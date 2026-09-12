@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::ui::notifications::model::types::RowKey;
+
 use super::drain_order_over_limit;
 
 use crate::ui::notifications::test_support as support;
@@ -68,8 +70,8 @@ fn seed_preserves_existing_group_expansion_for_surviving_groups() {
 
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
             support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         vec![support::notification(3, "History")],
     );
@@ -79,6 +81,43 @@ fn seed_preserves_existing_group_expansion_for_surviving_groups() {
     assert_eq!(list.active_order, ordered_ids(&[2, 1]));
     assert_eq!(list.history_order, ordered_ids(&[3]));
     assert!(list.needs_rebuild());
+}
+
+#[gtk::test]
+fn seed_consumes_daemon_newest_first_order_for_group_preview() {
+    let mut list = support::make_list();
+
+    // GetSnapshot supplies newest entries first in both sections
+    list.seed(
+        vec![
+            support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
+        ],
+        vec![
+            support::notification(4, "Terminal"),
+            support::notification(3, "Terminal"),
+        ],
+    );
+    list.flush_rebuild();
+
+    let group = Rc::<str>::from("test:terminal");
+    assert_eq!(list.active_order, ordered_ids(&[2, 1]));
+    assert_eq!(list.history_order, ordered_ids(&[4, 3]));
+    assert_eq!(list.grouped_cache[&group], vec![2, 1, 4, 3]);
+    assert_eq!(list.group_order, vec![group.clone()]);
+    assert_eq!(
+        list.current_keys,
+        vec![
+            RowKey::GroupHeader { group },
+            RowKey::Notification { id: 2 },
+        ]
+    );
+    assert_eq!(
+        list.group_headers[&Rc::<str>::from("test:terminal")]
+            .data()
+            .count,
+        4
+    );
 }
 
 #[gtk::test]
@@ -111,45 +150,79 @@ fn disconnect_reset_keeps_group_expansion_until_reconnect_seed() {
 }
 
 #[gtk::test]
-fn seed_trims_to_current_limits() {
+fn seed_keeps_active_rows_and_trims_history_to_current_limit() {
     let mut list = support::make_list();
-    list.max_active = 1;
-    list.max_entries = 1;
 
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
             support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         vec![
-            support::notification(3, "History"),
             support::notification(4, "History"),
+            support::notification(3, "History"),
         ],
     );
+    list.apply_limits(1);
 
-    assert_eq!(list.active_order, ordered_ids(&[2]));
+    assert_eq!(list.active_order, ordered_ids(&[2, 1]));
     assert_eq!(list.history_order, ordered_ids(&[4]));
-    assert!(!list.entries.contains_key(&1));
     assert!(!list.entries.contains_key(&3));
 }
 
 #[gtk::test]
-fn apply_limits_trims_active_notifications_when_limit_changes() {
+fn seed_keeps_active_rows_retained_for_multiple_senders() {
+    let mut list = support::make_list();
+    let active = (1..=13)
+        .map(|id| support::notification(id, &format!("Application {id}")))
+        .collect();
+
+    list.seed(active, Vec::new());
+
+    assert_eq!(list.active_order.len(), 13);
+    assert_eq!(list.entries.len(), 13);
+}
+
+#[gtk::test]
+fn seed_bounds_active_rows_without_discarding_the_newest_notification() {
+    let mut list = support::make_list();
+    let count = u32::try_from(unixnotis_core::MAX_ACTIVE_NOTIFICATIONS + 1)
+        .expect("notification ceiling fits a protocol ID");
+    let active = (1..=count)
+        .rev()
+        .map(|id| support::notification(id, "Messages"))
+        .collect();
+
+    list.seed(active, Vec::new());
+
+    assert_eq!(
+        list.active_order.len(),
+        unixnotis_core::MAX_ACTIVE_NOTIFICATIONS
+    );
+    assert_eq!(list.active_order.front(), Some(&count));
+    assert!(
+        !list.entries.contains_key(&1),
+        "the oldest excess row must leave"
+    );
+}
+
+#[gtk::test]
+fn apply_limits_keeps_active_notifications_when_history_limit_changes() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Terminal"),
             support::notification(3, "Terminal"),
+            support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
     list.needs_rebuild = false;
 
-    list.apply_limits(2, 10);
+    list.apply_limits(0);
 
-    assert_eq!(list.active_order, ordered_ids(&[3, 2]));
-    assert!(!list.entries.contains_key(&1));
+    assert_eq!(list.active_order, ordered_ids(&[3, 2, 1]));
+    assert!(list.entries.contains_key(&1));
     assert!(list.needs_rebuild());
 }
 
@@ -159,14 +232,14 @@ fn apply_limits_trims_history_notifications_when_limit_changes() {
     list.seed(
         Vec::new(),
         vec![
-            support::notification(1, "History"),
-            support::notification(2, "History"),
             support::notification(3, "History"),
+            support::notification(2, "History"),
+            support::notification(1, "History"),
         ],
     );
     list.needs_rebuild = false;
 
-    list.apply_limits(10, 2);
+    list.apply_limits(2);
 
     assert_eq!(list.history_order, ordered_ids(&[3, 2]));
     assert!(!list.entries.contains_key(&1));
@@ -179,7 +252,7 @@ fn apply_limits_same_values_keeps_state_unchanged() {
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     list.needs_rebuild = false;
 
-    list.apply_limits(10, 10);
+    list.apply_limits(10);
 
     assert_eq!(list.active_order, ordered_ids(&[1]));
     assert!(!list.needs_rebuild());

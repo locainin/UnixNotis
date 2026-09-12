@@ -132,7 +132,6 @@ impl NotificationList {
             show_notification_thumbnails: config.show_notification_thumbnails,
             show_notification_avatars: config.show_notification_avatars,
             reduced_motion: config.reduced_motion,
-            max_active: config.max_active,
             max_entries: config.max_entries,
         }
     }
@@ -167,7 +166,7 @@ impl NotificationList {
             self.empty_offset_top = config.empty_offset_top;
         }
         self.empty_alignment = config.empty_alignment;
-        self.apply_limits(config.max_active, config.max_entries);
+        self.apply_limits(config.max_entries);
         if presentation_changed {
             // Existing rows need fresh RowData so optional lanes hide or show immediately
             self.dirty_groups.extend(self.grouped_cache.keys().cloned());
