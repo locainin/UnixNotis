@@ -18,14 +18,55 @@ pub(in crate::ui) fn connect_user_scroll_tracking(
     scroller: &gtk::ScrolledWindow,
     generation: std::rc::Rc<std::cell::Cell<u64>>,
 ) {
+    // Wheel and touchpad deltas identify continuous scrolling without observing GTK's adjustment writes
     let controller = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let scroll_generation = generation.clone();
     controller.connect_scroll(move |_, _, delta_y| {
         if delta_y.abs() > f64::EPSILON {
-            generation.set(generation.get().wrapping_add(1));
+            scroll_generation.set(scroll_generation.get().wrapping_add(1));
         }
         gtk::glib::Propagation::Proceed
     });
     scroller.add_controller(controller);
+
+    // Key navigation must invalidate a pending reset before GTK moves the adjustment
+    let key_controller = gtk::EventControllerKey::new();
+    key_controller.set_name(Some("unixnotis-scroll-navigation"));
+    key_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let key_generation = generation.clone();
+    key_controller.connect_key_pressed(move |_, key, _, _| {
+        if matches!(
+            key,
+            gtk::gdk::Key::Up
+                | gtk::gdk::Key::Down
+                | gtk::gdk::Key::Page_Up
+                | gtk::gdk::Key::Page_Down
+                | gtk::gdk::Key::Home
+                | gtk::gdk::Key::End
+                | gtk::gdk::Key::KP_Up
+                | gtk::gdk::Key::KP_Down
+                | gtk::gdk::Key::KP_Page_Up
+                | gtk::gdk::Key::KP_Page_Down
+                | gtk::gdk::Key::KP_Home
+                | gtk::gdk::Key::KP_End
+        ) {
+            key_generation.set(key_generation.get().wrapping_add(1));
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    scroller.add_controller(key_controller);
+
+    // A nonexclusive capture gesture observes pointer and touchscreen drags, including scrollbar drags
+    let drag_controller = gtk::GestureDrag::new();
+    drag_controller.set_name(Some("unixnotis-scroll-intent"));
+    drag_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    drag_controller.set_touch_only(false);
+    drag_controller.set_exclusive(false);
+    let drag_generation = generation;
+    drag_controller.connect_drag_begin(move |_, _, _| {
+        drag_generation.set(drag_generation.get().wrapping_add(1));
+    });
+    scroller.add_controller(drag_controller);
 }
 
 impl UiState {
@@ -208,6 +249,8 @@ impl UiState {
             }
             UiEvent::FilterChanged(query) => {
                 if self.list.set_filter_query(&query) {
+                    // A new query starts at its first result when the queued rebuild is applied
+                    self.reset_scroll_on_rebuild = true;
                     self.mark_notifications_changed();
                     self.log_debug(PanelDebugLevel::Verbose, || {
                         format!("notification filter updated: '{query}'")
@@ -247,6 +290,11 @@ impl UiState {
     }
 
     pub(in crate::ui) fn flush_list_rebuild_with_policy(&mut self, policy: ScrollResetPolicy) {
+        let policy = if std::mem::take(&mut self.reset_scroll_on_rebuild) {
+            ScrollResetPolicy::Force
+        } else {
+            policy
+        };
         let snap_to_top = self.panel_visible && should_snap_to_top(&self.panel.sections.scroller);
         let generation = self.notification_rebuild_generation.get().wrapping_add(1);
         self.notification_rebuild_generation.set(generation);
@@ -299,7 +347,7 @@ const fn should_snap_to_top_value(value: f64, lower: f64) -> bool {
 pub(in crate::ui) enum ScrollResetPolicy {
     // Live updates preserve a meaningful position once the user scrolls away
     NearTopOnly,
-    // Hidden reseeds invalidate the old position and must show the first row
+    // New queries and hidden reseeds invalidate the old reading position
     Force,
 }
 

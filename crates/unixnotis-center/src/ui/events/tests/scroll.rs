@@ -1,11 +1,12 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 
 use super::super::{
-    reset_notification_scroll, scroll_reset_generation_is_current, should_apply_scroll_reset,
-    should_snap_to_top_value, ScrollResetPolicy,
+    connect_user_scroll_tracking, reset_notification_scroll, scroll_reset_generation_is_current,
+    should_apply_scroll_reset, should_snap_to_top_value, ScrollResetPolicy,
 };
 
 #[test]
@@ -105,6 +106,140 @@ fn force_scroll_reset_accepts_layout_adjustment_changes_without_user_input() {
 }
 
 #[gtk::test]
+fn user_scroll_intent_advances_generation_without_counting_adjustment_changes() {
+    let scroller = gtk::ScrolledWindow::new();
+    let adjustment = scroller.vadjustment();
+    let generation = Rc::new(Cell::new(0));
+    connect_user_scroll_tracking(&scroller, generation.clone());
+
+    // Allocation and list rebuilds update this value without user intent
+    adjustment.set_value(adjustment.lower() + 24.0);
+    assert_eq!(generation.get(), 0);
+
+    // The capture-phase key observer sees navigation before GTK applies the binding
+    let controllers = scroller.observe_controllers();
+    let key_controller = (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .find_map(|controller| {
+            let controller = controller.downcast::<gtk::EventControllerKey>().ok()?;
+            (controller.name().as_deref() == Some("unixnotis-scroll-navigation"))
+                .then_some(controller)
+        })
+        .expect("scroll tracking should install a navigation key observer");
+    key_controller.emit_by_name::<bool>(
+        "key-pressed",
+        &[&gtk::gdk::Key::a, &0_u32, &gtk::gdk::ModifierType::empty()],
+    );
+    assert_eq!(generation.get(), 0);
+    key_controller.emit_by_name::<bool>(
+        "key-pressed",
+        &[
+            &gtk::gdk::Key::Page_Down,
+            &0_u32,
+            &gtk::gdk::ModifierType::empty(),
+        ],
+    );
+    assert_eq!(generation.get(), 1);
+}
+
+#[gtk::test]
+fn pointer_or_touch_drag_advances_generation_without_claiming_the_sequence() {
+    let scroller = gtk::ScrolledWindow::new();
+    let generation = Rc::new(Cell::new(0));
+    connect_user_scroll_tracking(&scroller, generation.clone());
+
+    let controllers = scroller.observe_controllers();
+    let drag = (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .find_map(|controller| {
+            let controller = controller.downcast::<gtk::GestureDrag>().ok()?;
+            (controller.name().as_deref() == Some("unixnotis-scroll-intent")).then_some(controller)
+        })
+        .expect("scroll tracking should install a pointer and touch drag observer");
+
+    assert_eq!(
+        drag.propagation_phase(),
+        gtk::PropagationPhase::Capture,
+        "touch observer must see the gesture before the scroller's handler"
+    );
+    assert!(!drag.is_touch_only());
+    assert!(!drag.is_exclusive());
+
+    // Emitting drag-begin models movement after the pointer or touch threshold is crossed
+    drag.emit_by_name::<()>("drag-begin", &[&0.0_f64, &12.0_f64]);
+    assert_eq!(generation.get(), 1);
+}
+
+#[gtk::test]
+fn deferred_force_reset_is_cancelled_by_navigation_before_adjustment_change() {
+    let scroller = gtk::ScrolledWindow::new();
+    let adjustment = gtk::Adjustment::new(100.0, 100.0, 300.0, 1.0, 10.0, 10.0);
+    scroller.set_vadjustment(Some(&adjustment));
+    let rebuild_generation = Rc::new(Cell::new(7));
+    let user_generation = Rc::new(Cell::new(3));
+    connect_user_scroll_tracking(&scroller, user_generation.clone());
+
+    reset_notification_scroll(
+        &scroller,
+        rebuild_generation,
+        7,
+        user_generation,
+        3,
+        ScrollResetPolicy::Force,
+    );
+
+    let controllers = scroller.observe_controllers();
+    let key_controller = (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .find_map(|controller| {
+            let controller = controller.downcast::<gtk::EventControllerKey>().ok()?;
+            (controller.name().as_deref() == Some("unixnotis-scroll-navigation"))
+                .then_some(controller)
+        })
+        .expect("scroll tracking should install a navigation key observer");
+    key_controller.emit_by_name::<bool>(
+        "key-pressed",
+        &[
+            &gtk::gdk::Key::Page_Down,
+            &0_u32,
+            &gtk::gdk::ModifierType::empty(),
+        ],
+    );
+    adjustment.set_value(180.0);
+
+    while gtk::glib::MainContext::default().pending() {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+
+    assert_eq!(adjustment.value().to_bits(), 180.0_f64.to_bits());
+}
+
+#[gtk::test]
+fn deferred_force_reset_still_overrides_programmatic_adjustment_change() {
+    let scroller = gtk::ScrolledWindow::new();
+    let adjustment = gtk::Adjustment::new(100.0, 100.0, 300.0, 1.0, 10.0, 10.0);
+    scroller.set_vadjustment(Some(&adjustment));
+    let rebuild_generation = Rc::new(Cell::new(7));
+    let user_generation = Rc::new(Cell::new(3));
+
+    reset_notification_scroll(
+        &scroller,
+        rebuild_generation,
+        7,
+        user_generation,
+        3,
+        ScrollResetPolicy::Force,
+    );
+    adjustment.set_value(180.0);
+
+    while gtk::glib::MainContext::default().pending() {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+
+    assert_eq!(adjustment.value().to_bits(), adjustment.lower().to_bits());
+}
+
+#[gtk::test]
 fn deferred_scroll_reset_updates_the_adjustment_after_idle() {
     let scroller = gtk::ScrolledWindow::new();
     let adjustment = gtk::Adjustment::new(108.0, 100.0, 300.0, 1.0, 10.0, 10.0);
@@ -126,4 +261,82 @@ fn deferred_scroll_reset_updates_the_adjustment_after_idle() {
     }
 
     assert!((adjustment.value() - adjustment.lower()).abs() < f64::EPSILON);
+}
+
+#[gtk::test]
+fn changed_search_resets_mapped_results_but_live_arrivals_preserve_reading_position() {
+    use crate::control::UiEvent;
+    use crate::ui::notifications::test_support::notification;
+
+    let mut state = crate::ui::test_state::state();
+    let samples = (1..=12)
+        .map(|id| {
+            let mut sample = notification(id, &format!("Application {id}"));
+            sample.summary = if id % 2 == 0 {
+                "matching message"
+            } else {
+                "other message"
+            }
+            .into();
+            sample
+        })
+        .collect();
+    state.list.seed(samples, Vec::new());
+    state.list.flush_rebuild();
+    state.panel_visible = true;
+    state.panel.window.set_default_size(420, 500);
+    state.panel.window.set_size_request(420, 500);
+    state.panel.window.present();
+    wait_for(|| state.panel.window.width() > 0);
+    wait_for_frame(state.panel.window.upcast_ref());
+    let adjustment = state.panel.sections.scroller.vadjustment();
+    assert!(
+        adjustment.upper() > adjustment.page_size() + 100.0,
+        "fixture must have scrollable results"
+    );
+    adjustment.set_value(100.0);
+
+    state.handle_event(UiEvent::FilterChanged("matching".into()));
+    state.flush_list_rebuild();
+    wait_for(|| adjustment.value() <= adjustment.lower() + 1.0);
+
+    // Live arrivals must not undo a deliberate reading position within the results
+    adjustment.set_value(100.0);
+    let mut incoming = notification(13, "New application");
+    incoming.summary = "matching live message".into();
+    state.handle_event(UiEvent::NotificationAdded(incoming));
+    state.flush_list_rebuild();
+    wait_for_frame(state.panel.window.upcast_ref());
+    assert!(
+        adjustment.value() > adjustment.lower() + 18.0,
+        "a live arrival must preserve the reading position"
+    );
+
+    state.handle_event(UiEvent::FilterChanged(String::new()));
+    state.flush_list_rebuild();
+    wait_for(|| adjustment.value() <= adjustment.lower() + 1.0);
+    state.panel.window.destroy();
+}
+
+fn wait_for(condition: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let context = glib::MainContext::default();
+    while !condition() && Instant::now() < deadline {
+        while context.pending() {
+            context.iteration(false);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(condition(), "GTK action should finish before the deadline");
+}
+
+fn wait_for_frame(window: &gtk::Window) {
+    // Wait for a fresh frame so captures include the latest row or theme changes
+    let painted = std::rc::Rc::new(std::cell::Cell::new(false));
+    let frame_clock = window.frame_clock().expect("mapped window frame clock");
+    let painted_signal = std::rc::Rc::clone(&painted);
+    let signal = frame_clock.connect_after_paint(move |_| painted_signal.set(true));
+    window.queue_draw();
+    wait_for(|| painted.get());
+    frame_clock.disconnect(signal);
 }
