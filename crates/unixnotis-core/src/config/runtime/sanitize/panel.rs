@@ -14,6 +14,9 @@ const MAX_METADATA_TEXT_CHARS: usize = 128;
 const MAX_ICON_NAME_CHARS: usize = 128;
 
 pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
+    // Text limits bound the height of a single notification card
+    panel.notification_layout.title_lines = panel.notification_layout.title_lines.clamp(1, 12);
+    panel.notification_layout.body_lines = panel.notification_layout.body_lines.clamp(1, 12);
     // Empty core labels make the panel harder to operate, so restore only required text
     if panel.title.trim().is_empty() {
         panel.title = PanelConfig::default().title;

@@ -51,6 +51,9 @@ pub struct NotificationList {
     pub(in crate::ui::notifications) show_notification_metadata: bool,
     pub(in crate::ui::notifications) notification_metadata: Rc<NotificationMetadataConfig>,
     pub(in crate::ui::notifications) notification_corners: CutCorners,
+    pub(in crate::ui::notifications) notification_decoration:
+        unixnotis_core::NotificationDecorationConfig,
+    pub(in crate::ui::notifications) notification_layout: unixnotis_core::PanelNotificationLayout,
     pub(in crate::ui::notifications) show_notification_thumbnails: bool,
     pub(in crate::ui::notifications) show_notification_avatars: bool,
     pub(in crate::ui::notifications) reduced_motion: bool,
@@ -64,6 +67,8 @@ pub struct NotificationListConfig {
     pub show_notification_metadata: bool,
     pub notification_metadata: NotificationMetadataConfig,
     pub notification_corners: CutCorners,
+    pub notification_decoration: unixnotis_core::NotificationDecorationConfig,
+    pub notification_layout: unixnotis_core::PanelNotificationLayout,
     pub show_notification_thumbnails: bool,
     pub show_notification_avatars: bool,
     pub reduced_motion: bool,

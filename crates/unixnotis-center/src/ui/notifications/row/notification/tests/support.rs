@@ -100,6 +100,8 @@ pub(super) fn row_data(notification: Rc<NotificationView>, flags: RowFlags) -> R
             reduced_motion: flags.reduced_motion,
             metadata: Rc::new(flags.metadata.unwrap_or_default()),
             card_corners: flags.card_corners,
+            decoration: unixnotis_core::NotificationDecorationConfig::default(),
+            layout: unixnotis_core::PanelNotificationLayout::default(),
         },
     )
 }

@@ -1,7 +1,7 @@
 //! Shared three-column popup composition
 
 use gtk::prelude::*;
-use unixnotis_core::NotificationView;
+use unixnotis_core::{NotificationView, PopupImagePlacement};
 
 use super::common::{
     build_application_identity, build_body_label, build_conversation_avatar, build_identity_header,
@@ -52,13 +52,25 @@ pub(super) fn build_popup_grid(
     let message = gtk::Box::new(gtk::Orientation::Vertical, 2);
     message.add_css_class("unixnotis-popup-message");
     message.set_hexpand(true);
-    if let Some(title) = build_title_label(view) {
+    let title_lines = i32::from(state.config.popups.title_lines);
+    let body_lines = state
+        .config
+        .popups
+        .body_lines
+        .map_or(layout.body_lines, i32::from);
+    let mut has_image = false;
+    if let Some(title) = build_title_label(view, title_lines) {
         message.append(&title);
     }
-    if let Some(body) = build_body_label(view, layout.body_lines) {
+    if state.config.popups.image_placement == PopupImagePlacement::AboveBody {
+        has_image = append_thumbnail(notification, view, &message);
+    }
+    if let Some(body) = build_body_label(view, body_lines) {
         message.append(&body);
     }
-    let has_image = append_thumbnail(notification, view, &message);
+    if state.config.popups.image_placement == PopupImagePlacement::BelowBody {
+        has_image = append_thumbnail(notification, view, &message);
+    }
     if layout.show_reply_note {
         if let Some(note) = build_reply_note(view) {
             message.append(&note);

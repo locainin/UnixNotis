@@ -41,6 +41,24 @@ fn sanitize_clamps_alpha_and_theme_limits() {
 }
 
 #[test]
+fn sanitize_clamps_notification_decoration_heights() {
+    let mut config = Config::default();
+    config.theme.notification_decoration.top_height = u16::MAX;
+    config.theme.notification_decoration.bottom_height = 129;
+
+    sanitize_config(&mut config);
+
+    assert_eq!(
+        config.theme.notification_decoration.top_height,
+        MAX_DECORATION_HEIGHT
+    );
+    assert_eq!(
+        config.theme.notification_decoration.bottom_height,
+        MAX_DECORATION_HEIGHT
+    );
+}
+
+#[test]
 fn sanitize_clamps_alpha_without_defaults() {
     // Finite alpha values should clamp without forcing a full theme reset
     let mut config = Config::default();

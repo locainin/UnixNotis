@@ -24,6 +24,8 @@ pub(super) fn list_config() -> NotificationListConfig {
         show_notification_metadata: false,
         notification_metadata: unixnotis_core::NotificationMetadataConfig::default(),
         notification_corners: unixnotis_core::CutCorners::default(),
+        notification_decoration: unixnotis_core::NotificationDecorationConfig::default(),
+        notification_layout: unixnotis_core::PanelNotificationLayout::default(),
         show_notification_thumbnails: false,
         show_notification_avatars: true,
         reduced_motion: false,

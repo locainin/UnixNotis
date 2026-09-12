@@ -5,7 +5,6 @@ use super::super::UiState;
 use super::mutation::VisiblePopupUpdate;
 use gtk::prelude::*;
 use tracing::{debug, warn};
-use unixnotis_ui::CutCorner;
 
 use crate::dbus::UiCommand;
 use crate::ui::entry::try_send_command;
@@ -62,38 +61,16 @@ impl UiState {
     }
 
     pub(in super::super) fn refresh_after_config_reload(&mut self) {
-        // Only built rows have GTK wrappers that may need a corner refresh
-        let materialized_roots = self
+        // Rebuild only materialized content while retaining each revealer and hide timer
+        let notifications = self
             .popups
             .values()
-            .filter(|entry| entry.root.is_some())
-            .count();
-        for entry in self.popups.values() {
-            let Some(root) = entry.root.as_ref() else {
-                continue;
-            };
-            let Some(revealer) = entry.revealer.as_ref() else {
-                continue;
-            };
-            let plate = revealer.child().and_downcast::<CutCorner>();
-            match (self.config.theme.notification_corners.is_active(), plate) {
-                (true, Some(plate)) => {
-                    // Active cut geometry updates without rebuilding the full card
-                    plate.set_corners(self.config.theme.notification_corners);
-                }
-                (true, None) => {
-                    // Detach the ordinary card before moving it under the opt-in clipper
-                    revealer.set_child(gtk::Widget::NONE);
-                    let plate = CutCorner::new(root, self.config.theme.notification_corners);
-                    revealer.set_child(Some(&plate));
-                }
-                (false, Some(plate)) => {
-                    // Return the card to the revealer before dropping the disabled clipper
-                    plate.set_child(gtk::Widget::NONE);
-                    revealer.set_child(Some(root));
-                }
-                (false, None) => {}
-            }
+            .filter(|entry| entry.is_materialized())
+            .map(|entry| entry.notification.clone())
+            .collect::<Vec<_>>();
+        let materialized_roots = notifications.len();
+        for notification in &notifications {
+            self.rebuild_materialized_popup(notification);
         }
         // Re-run visibility so max_visible changes take effect right away
         self.update_popup_visibility(true);

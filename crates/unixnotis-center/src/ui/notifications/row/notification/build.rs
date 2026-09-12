@@ -219,7 +219,12 @@ pub(in crate::ui::notifications) fn build_notification_row(
     let stack = gtk::Grid::new();
     stack.add_css_class("unixnotis-panel-notification-stack");
     stack.set_hexpand(true);
-    root.append(&stack);
+    // Decorations stay outside the clipped card and measured group silhouettes
+    let decoration = unixnotis_ui::NotificationDecoration::new(
+        &stack,
+        unixnotis_core::NotificationDecorationConfig::default(),
+    );
+    root.append(decoration.widget());
     // Master-style silhouettes preserve the visible group depth without accepting input
     let (stack_middle, stack_back) = append_stack_layers(&stack, &card_plate);
 
@@ -250,6 +255,7 @@ pub(in crate::ui::notifications) fn build_notification_row(
         NotificationRowWidgets {
             default_activation,
             root: row_root,
+            decoration,
             stack,
             card,
             card_plate,
@@ -266,6 +272,7 @@ pub(in crate::ui::notifications) fn build_notification_row(
             meta_label,
             time_badge,
             thumbnail,
+            body_row,
             text_stack,
             summary_label,
             body_label,

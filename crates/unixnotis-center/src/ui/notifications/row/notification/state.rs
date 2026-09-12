@@ -17,6 +17,8 @@ pub(in crate::ui::notifications) struct NotificationRowWidgets {
     pub(in crate::ui::notifications) default_activation: DefaultActionBinding,
     // The real ListView child owns vertical spacing and recycled-row geometry
     pub(super) root: gtk::Box,
+    // Decorative bands reserve space outside the interactive stack
+    pub(super) decoration: unixnotis_ui::NotificationDecoration,
     // Same-cell grid measures every visible stack layer as one row
     pub(super) stack: gtk::Grid,
     // Styled notification card inside the ListView row wrapper
@@ -45,6 +47,8 @@ pub(in crate::ui::notifications) struct NotificationRowWidgets {
     pub(super) meta_label: gtk::Label,
     // Optional relative time badge shown when metadata is enabled
     pub(super) time_badge: gtk::Label,
+    // The image and message column can be reordered without rebuilding the row
+    pub(super) body_row: gtk::Box,
     // Optional large image preview for notifications with image hints
     pub(super) thumbnail: gtk::Image,
     // Message column keeps text and actions beside a lead visual

@@ -1,4 +1,4 @@
-use super::{MAX_BORDER_WIDTH, MAX_CARD_RADIUS, MAX_CORNER_CUT};
+use super::{MAX_BORDER_WIDTH, MAX_CARD_RADIUS, MAX_CORNER_CUT, MAX_DECORATION_HEIGHT};
 use crate::{Config, ThemeConfig};
 
 pub(super) fn sanitize_theme_config(config: &mut Config) {
@@ -58,6 +58,16 @@ pub(super) fn sanitize_theme_config(config: &mut Config) {
         .notification_corners
         .bottom_left
         .min(MAX_CORNER_CUT);
+    config.theme.notification_decoration.top_height = config
+        .theme
+        .notification_decoration
+        .top_height
+        .min(MAX_DECORATION_HEIGHT);
+    config.theme.notification_decoration.bottom_height = config
+        .theme
+        .notification_decoration
+        .bottom_height
+        .min(MAX_DECORATION_HEIGHT);
 }
 
 const fn clamp_alpha(value: &mut f32, fallback: f32) {

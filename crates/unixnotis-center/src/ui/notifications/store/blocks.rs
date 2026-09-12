@@ -58,6 +58,8 @@ impl NotificationList {
                 reduced_motion: self.reduced_motion,
                 metadata: self.notification_metadata.clone(),
                 card_corners: self.notification_corners,
+                decoration: self.notification_decoration,
+                layout: self.notification_layout,
             };
             let row = RowData::notification(
                 entry.app_key.clone(),

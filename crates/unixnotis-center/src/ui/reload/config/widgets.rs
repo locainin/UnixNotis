@@ -31,6 +31,8 @@ impl UiState {
             show_notification_metadata: config.panel.notification_metadata_visible,
             notification_metadata: config.panel.notification_metadata.clone(),
             notification_corners: config.theme.notification_corners,
+            notification_decoration: config.theme.notification_decoration,
+            notification_layout: config.panel.notification_layout,
             show_notification_thumbnails: config.panel.notification_thumbnails_visible,
             show_notification_avatars: config.panel.notification_avatars_visible,
             reduced_motion: config.panel.reduced_motion,

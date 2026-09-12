@@ -205,6 +205,30 @@ fn sanitize_clamps_panel_and_popup_sizes() {
 }
 
 #[test]
+fn sanitize_bounds_popup_composition_without_changing_omitted_defaults() {
+    let mut config = Config::default();
+    sanitize_config(&mut config);
+    assert_eq!(config.popups.title_lines, 2);
+    assert_eq!(config.popups.body_lines, None);
+    assert_eq!(config.popups.max_primary_actions, 2);
+    assert_eq!(config.popups.transition_duration_ms, 200);
+
+    config.popups.title_lines = 0;
+    config.popups.body_lines = Some(u8::MAX);
+    config.popups.max_primary_actions = usize::MAX;
+    config.popups.transition_duration_ms = u32::MAX;
+    sanitize_config(&mut config);
+
+    assert_eq!(config.popups.title_lines, 1);
+    assert_eq!(config.popups.body_lines, Some(MAX_POPUP_TEXT_LINES));
+    assert_eq!(config.popups.max_primary_actions, MAX_POPUP_PRIMARY_ACTIONS);
+    assert_eq!(
+        config.popups.transition_duration_ms,
+        MAX_POPUP_TRANSITION_DURATION_MS
+    );
+}
+
+#[test]
 fn sanitize_bounds_every_custom_notification_metadata_string() {
     let mut config = Config::default();
     let oversized = "界".repeat(160);

@@ -793,3 +793,114 @@ fn notification(id: u32, generation: u64, summary: &str) -> NotificationView {
         popup_hide_after_ms: 0,
     }
 }
+
+#[gtk::test]
+fn popup_decorations_reserve_space_outside_the_clipped_card() {
+    let mut state = popup_state("org.unixnotis.PopupDecorationGeometry");
+    state.config.theme.notification_corners.top_left = 12;
+    let sample = notification(91, 1, "Decorated popup");
+    let plain = state.build_popup_entry(&sample);
+    plain
+        .root
+        .as_ref()
+        .expect("materialized card")
+        .set_visible(true);
+    let plain_child = plain
+        .revealer
+        .as_ref()
+        .expect("popup revealer")
+        .child()
+        .expect("popup child");
+    let plain_height = plain_child.measure(gtk::Orientation::Vertical, 380).1;
+
+    state.config.theme.notification_decoration.top_height = 28;
+    state.config.theme.notification_decoration.bottom_height = 10;
+    let decorated = state.build_popup_entry(&sample);
+    decorated
+        .root
+        .as_ref()
+        .expect("materialized card")
+        .set_visible(true);
+    let decorated_child = decorated
+        .revealer
+        .as_ref()
+        .expect("popup revealer")
+        .child()
+        .expect("decorated child");
+    assert_eq!(
+        decorated_child.measure(gtk::Orientation::Vertical, 380).1 - plain_height,
+        38,
+        "decoration bands must be measured outside the clipped card"
+    );
+    let wrapper = decorated_child
+        .downcast::<gtk::Box>()
+        .expect("decoration wrapper");
+    let top = wrapper.first_child().expect("top decoration band");
+    assert!(!top.can_target(), "decorations must not accept clicks");
+    assert!(
+        !top.is_focusable(),
+        "decorations must not enter keyboard navigation"
+    );
+}
+
+#[gtk::test]
+fn popup_reload_and_replacement_keep_decorations_without_restarting_visibility() {
+    let (mut state, _command_rx) =
+        popup_state_with_commands("org.unixnotis.PopupDecorationReload", 1);
+    let sample = notification(92, 1, "Initial popup");
+    state.add_popup(sample.clone());
+    let revealer = state.popups[&sample.id]
+        .revealer
+        .clone()
+        .expect("live revealer");
+
+    state.config.theme.notification_corners.top_left = 12;
+    state.config.theme.notification_decoration.top_height = 28;
+    state.refresh_after_config_reload();
+    assert_eq!(
+        state.popups[&sample.id].revealer.as_ref(),
+        Some(&revealer),
+        "config reload must retain the visibility binding and revealer"
+    );
+    let wrapper = revealer
+        .child()
+        .and_downcast::<gtk::Box>()
+        .expect("decorated wrapper");
+    assert!(wrapper.has_css_class(hooks::notification_decoration::ROOT));
+    assert_eq!(
+        wrapper.first_child().expect("top band").height_request(),
+        28
+    );
+
+    state.update_popup(notification(92, 2, "Replacement popup"), true);
+    let replacement_wrapper = revealer
+        .child()
+        .and_downcast::<gtk::Box>()
+        .expect("replacement wrapper");
+    assert!(
+        replacement_wrapper.has_css_class(hooks::notification_decoration::ROOT),
+        "app updates must preserve configured decorations"
+    );
+    assert_eq!(
+        state.popup_stack.observe_children().n_items(),
+        1,
+        "reloading and replacing must retain one stack entry"
+    );
+
+    state.config.theme.notification_decoration =
+        unixnotis_core::NotificationDecorationConfig::default();
+    state.config.theme.notification_corners = unixnotis_core::CutCorners::default();
+    state.refresh_after_config_reload();
+    assert_eq!(
+        revealer.child().as_ref(),
+        state.popups[&sample.id]
+            .root
+            .as_ref()
+            .map(gtk::glib::object::Cast::upcast_ref::<gtk::Widget>),
+        "disabling decoration and clipping must restore the plain card"
+    );
+    state.remove_popup_if_generation(unixnotis_core::NotificationKey {
+        id: 92,
+        generation: 2,
+    });
+}

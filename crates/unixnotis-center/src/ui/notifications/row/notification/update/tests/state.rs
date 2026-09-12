@@ -378,8 +378,10 @@ fn collapsed_group_preview_uses_readable_surface_above_stack_layers() {
 
     let stack = root
         .first_child()
+        .and_then(|wrapper| wrapper.first_child())
+        .and_then(|top| top.next_sibling())
         .and_downcast::<gtk::Grid>()
-        .expect("notification row should use one measured stack grid");
+        .expect("notification decoration should contain one measured stack grid");
     let stack_child_count =
         std::iter::successors(stack.first_child(), gtk::prelude::WidgetExt::next_sibling).count();
     assert_eq!(stack_child_count, 3);
@@ -625,4 +627,36 @@ fn update_notification_row_hides_metadata_labels_with_empty_custom_copy() {
     assert!(!row.time_badge.get_visible());
     assert!(!row.footer_left.get_visible());
     assert!(!row.footer_right.get_visible());
+}
+
+#[gtk::test]
+fn recycled_notification_rows_release_decoration_space() {
+    let (_root, row) = notification_row();
+    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
+    let resolver = IconResolver::new();
+    let mut data = row_data(Rc::new(sample_notification()), RowFlags::default());
+    data.presentation.decoration.top_height = 28;
+    data.presentation.decoration.bottom_height = 10;
+    update_notification_row(&row, &data, &resolver, &command_tx);
+    let decorated_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+
+    clear_notification_row(&row, &resolver);
+    let cleared_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+    assert!(
+        cleared_height < decorated_height,
+        "unbound rows must release decoration and card height"
+    );
+
+    data.presentation.decoration = unixnotis_core::NotificationDecorationConfig::default();
+    update_notification_row(&row, &data, &resolver, &command_tx);
+    let plain_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+    assert_eq!(
+        decorated_height - plain_height,
+        38,
+        "decoration slots must reserve exactly their configured height"
+    );
+    assert!(
+        row.close_button.get_visible(),
+        "decorations must preserve the dismiss control"
+    );
 }

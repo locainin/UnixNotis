@@ -18,6 +18,8 @@ pub(super) fn apply_visual_state(
     has_thumbnail: bool,
 ) {
     let card = &row.card;
+    super::layout::apply_notification_layout(row, data.presentation.layout);
+    row.decoration.set_config(data.presentation.decoration);
     let is_critical = notification.urgency == Urgency::Critical as u8;
     // The application header owns identity whenever block assembly provided one
     let group_owns_identity = data.app_header_present;

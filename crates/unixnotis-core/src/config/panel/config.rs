@@ -56,6 +56,8 @@ pub struct PanelConfig {
     pub notification_metadata_visible: bool,
     /// Text and compact templates rendered inside notification metadata lanes
     pub notification_metadata: NotificationMetadataConfig,
+    /// Text wrapping and image position within each notification card
+    pub notification_layout: super::PanelNotificationLayout,
     /// Show optional notification image thumbnails in panel rows
     pub notification_thumbnails_visible: bool,
     /// Show bounded conversation avatars in the master-style row image slot
@@ -135,6 +137,7 @@ impl Default for PanelConfig {
             notification_list_expand: true,
             notification_metadata_visible: false,
             notification_metadata: NotificationMetadataConfig::default(),
+            notification_layout: super::PanelNotificationLayout::default(),
             notification_thumbnails_visible: false,
             notification_avatars_visible: true,
             clear_button_placement: PanelClearButtonPlacement::ActionRow,

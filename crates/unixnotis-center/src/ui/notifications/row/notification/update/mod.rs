@@ -2,6 +2,7 @@
 
 mod actions;
 mod labels;
+mod layout;
 mod metadata;
 mod row;
 mod thumbnail;

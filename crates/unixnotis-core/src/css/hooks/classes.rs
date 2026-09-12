@@ -19,6 +19,13 @@ pub mod cut_corner {
     pub const ROOT: &str = "unixnotis-cut-corner";
 }
 
+pub mod notification_decoration {
+    // Decoration slots expose only stable classes so CSS owns their artwork
+    pub const ROOT: &str = "unixnotis-notification-decoration";
+    pub const TOP: &str = "unixnotis-notification-decoration-top";
+    pub const BOTTOM: &str = "unixnotis-notification-decoration-bottom";
+}
+
 pub mod dnd_menu {
     // Timed DND hooks expose the popover layers without relying on GTK node names
     pub const ROOT: &str = "unixnotis-dnd-menu";

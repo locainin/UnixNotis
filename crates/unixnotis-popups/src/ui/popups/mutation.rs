@@ -3,7 +3,6 @@
 use gtk::prelude::*;
 use tracing::debug;
 use unixnotis_core::{NotificationKey, NotificationView};
-use unixnotis_ui::CutCorner;
 
 use super::super::entry::{try_send_command, PopupEntry};
 use super::super::window::refresh_popup_input_region;
@@ -252,7 +251,7 @@ impl UiState {
         self.remove_popup_internal(key.id, true);
     }
 
-    fn rebuild_materialized_popup(&mut self, notification: &NotificationView) -> bool {
+    pub(super) fn rebuild_materialized_popup(&mut self, notification: &NotificationView) -> bool {
         let id = notification.id;
         let Some(revealer) = self
             .popups
@@ -278,20 +277,8 @@ impl UiState {
         if old_root.has_css_class("unixnotis-popup-visible") {
             new_root.add_css_class("unixnotis-popup-visible");
         }
-        if self.config.theme.notification_corners.is_active() {
-            if let Some(plate) = revealer.child().and_downcast::<CutCorner>() {
-                // Preserve the reveal animation while swapping only the clipped card contents
-                plate.set_child(Some(&new_root));
-                plate.set_corners(self.config.theme.notification_corners);
-            } else {
-                // Enabling experimental cuts replaces the ordinary card wrapper on rebuild
-                let plate = CutCorner::new(&new_root, self.config.theme.notification_corners);
-                revealer.set_child(Some(&plate));
-            }
-        } else {
-            // Disabling experimental cuts restores the native rounded card shape
-            revealer.set_child(Some(&new_root));
-        }
+        // Preserve the revealer and timer while rebuilding configured content and decoration
+        self.configure_popup_revealer(&revealer, &new_root);
 
         if let Some(entry) = self.popups.get_mut(&id) {
             entry.root = Some(new_root);

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::corners::CutCorners;
+use super::decorations::NotificationDecorationConfig;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -20,6 +21,8 @@ pub struct ThemeConfig {
     pub card_radius: u8,
     /// True diagonal cuts applied to panel and popup notification cards
     pub notification_corners: CutCorners,
+    /// CSS-owned space reserved above and below panel and popup notification cards
+    pub notification_decoration: NotificationDecorationConfig,
     /// Base alpha for panel surfaces (0.0 - 1.0).
     pub surface_alpha: f32,
     /// Stronger alpha for panel surfaces (0.0 - 1.0).
@@ -49,6 +52,8 @@ impl Default for ThemeConfig {
             card_radius: 22,
             // Square clipping preserves the existing rounded CSS presentation
             notification_corners: CutCorners::default(),
+            // Empty slots preserve the existing notification geometry
+            notification_decoration: NotificationDecorationConfig::default(),
             surface_alpha: 0.88,
             surface_strong_alpha: 0.96,
             card_alpha: 0.94,

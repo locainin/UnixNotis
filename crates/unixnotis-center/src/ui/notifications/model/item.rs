@@ -29,6 +29,8 @@ pub struct RowPresentation {
     pub metadata: Rc<NotificationMetadataConfig>,
     // Card clipping follows theme reloads through the same row refresh path
     pub card_corners: CutCorners,
+    pub decoration: unixnotis_core::NotificationDecorationConfig,
+    pub layout: unixnotis_core::PanelNotificationLayout,
 }
 
 impl Default for RowPresentation {
@@ -41,6 +43,8 @@ impl Default for RowPresentation {
             reduced_motion: false,
             metadata: Rc::new(NotificationMetadataConfig::default()),
             card_corners: CutCorners::default(),
+            decoration: unixnotis_core::NotificationDecorationConfig::default(),
+            layout: unixnotis_core::PanelNotificationLayout::default(),
         }
     }
 }
@@ -54,6 +58,8 @@ impl PartialEq for RowPresentation {
             && self.reduced_motion == other.reduced_motion
             && Rc::ptr_eq(&self.metadata, &other.metadata)
             && self.card_corners == other.card_corners
+            && self.decoration == other.decoration
+            && self.layout == other.layout
     }
 }
 

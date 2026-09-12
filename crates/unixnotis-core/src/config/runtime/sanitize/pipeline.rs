@@ -12,6 +12,9 @@ pub(in super::super) const MAX_PANEL_HEIGHT: i32 = 4096;
 pub(in super::super) const MAX_POPUP_WIDTH: i32 = 2048;
 pub(in super::super) const MAX_SPACING: i32 = 256;
 pub(in super::super) const MAX_MARGIN: i32 = 512;
+pub(in super::super) const MAX_POPUP_TEXT_LINES: u8 = 12;
+pub(in super::super) const MAX_POPUP_PRIMARY_ACTIONS: usize = 8;
+pub(in super::super) const MAX_POPUP_TRANSITION_DURATION_MS: u32 = 5_000;
 pub(in super::super) const MAX_CARD_HEIGHT: i32 = 2048;
 pub(in super::super) const MAX_MEDIA_ART_SIZE: i32 = 512;
 pub(in super::super) const MIN_MEDIA_TITLE_CHAR_LIMIT: usize = 1;
@@ -23,6 +26,7 @@ pub(in super::super) const MAX_HISTORY_ACTIVE: usize = 12;
 pub(in super::super) const MAX_BORDER_WIDTH: u8 = 16;
 pub(in super::super) const MAX_CARD_RADIUS: u8 = 64;
 pub(in super::super) const MAX_CORNER_CUT: u16 = 512;
+pub(in super::super) const MAX_DECORATION_HEIGHT: u16 = 128;
 pub(in super::super) const MIN_WIDGET_COLUMNS: usize = 1;
 pub(in super::super) const MAX_WIDGET_COLUMNS: usize = 8;
 
@@ -110,6 +114,22 @@ fn sanitize_popup_geometry(config: &mut Config) {
     config.popups.margin.right = config.popups.margin.right.clamp(0, MAX_MARGIN);
     config.popups.margin.bottom = config.popups.margin.bottom.clamp(0, MAX_MARGIN);
     config.popups.margin.left = config.popups.margin.left.clamp(0, MAX_MARGIN);
+
+    // Keep card text and direct action rows bounded so one sender cannot create
+    // an unbounded popup surface or an oversized direct-action lane
+    config.popups.title_lines = config.popups.title_lines.clamp(1, MAX_POPUP_TEXT_LINES);
+    config.popups.body_lines = config
+        .popups
+        .body_lines
+        .map(|lines| lines.clamp(1, MAX_POPUP_TEXT_LINES));
+    config.popups.max_primary_actions = config
+        .popups
+        .max_primary_actions
+        .min(MAX_POPUP_PRIMARY_ACTIONS);
+    config.popups.transition_duration_ms = config
+        .popups
+        .transition_duration_ms
+        .min(MAX_POPUP_TRANSITION_DURATION_MS);
 }
 
 fn sanitize_popup_timeouts(config: &mut Config) {
