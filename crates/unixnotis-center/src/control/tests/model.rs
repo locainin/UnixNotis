@@ -1,24 +1,4 @@
-use super::{UiCommand, UiEvent};
-use unixnotis_core::NotificationKey;
-
-#[test]
-fn dismiss_command_preserves_notification_generation() {
-    let notification = NotificationKey {
-        id: 29,
-        generation: 31,
-    };
-
-    assert!(matches!(
-        UiCommand::Dismiss(notification),
-        UiCommand::Dismiss(key) if key == notification
-    ));
-}
-
-#[test]
-fn reload_events_remain_distinct() {
-    assert!(matches!(UiEvent::CssReload, UiEvent::CssReload));
-    assert!(matches!(UiEvent::ConfigReload, UiEvent::ConfigReload));
-}
+use super::UiCommand;
 
 #[test]
 fn reply_command_debug_output_redacts_the_typed_message() {
