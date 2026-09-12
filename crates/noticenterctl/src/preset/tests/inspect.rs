@@ -78,6 +78,36 @@ fn inspect_lists_bundle_metadata_and_commands() {
 }
 
 #[test]
+fn inspect_counts_inherited_widgets_and_respects_explicit_empty_lists() {
+    let root = TempDirGuard::new("widget-defaults");
+    for (name, config, expected) in [
+        (
+            "omitted",
+            "",
+            "widgets requested: 9 (toggles=4, stats=3, cards=2)",
+        ),
+        (
+            "partial",
+            "[widgets]\ntoggles = []\ncards = []\n",
+            "widgets requested: 3 (toggles=0, stats=3, cards=0)",
+        ),
+        (
+            "empty",
+            "[widgets]\ntoggles = []\nstats = []\ncards = []\n",
+            "widgets requested: 0 (toggles=0, stats=0, cards=0)",
+        ),
+    ] {
+        let bundle_path = root.path.join(format!("{name}.unixnotis"));
+        write_bundle_with_files(&bundle_path, name, &[("config.toml", config)]);
+        let report = inspect_preset_at(&bundle_path).expect("inspect defaulted widgets");
+        assert!(
+            report.contains(expected),
+            "unexpected {name} widget count: {report}"
+        );
+    }
+}
+
+#[test]
 fn inspect_warns_before_an_oversized_widget_tree_is_imported() {
     let root = TempDirGuard::new("widget-limits");
     let bundle_path = root.path.join("widget-limits.unixnotis");
