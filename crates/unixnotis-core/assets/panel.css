@@ -4,12 +4,12 @@
  */
 .unixnotis-panel {
   min-width: 420px;
-  background-image: linear-gradient(155deg, alpha(#080d18, 0.98) 0%, alpha(#10152a, 0.98) 58%, alpha(#241734, 0.97) 100%);
+  background-image: linear-gradient(155deg, @unixnotis-panel-grad-1 0%, @unixnotis-panel-grad-2 58%, @unixnotis-panel-grad-3 100%);
   color: @unixnotis-text;
   border-radius: var(--unixnotis-panel-radius);
   padding: var(--unixnotis-panel-padding);
   border: 1px solid alpha(#9bb8e8, 0.16);
-  font-family: "Inter", "Manrope", "Noto Sans", sans-serif;
+  font-family: var(--unixnotis-ui-font-family);
   box-shadow:
     0 26px 64px -34px alpha(#000000, 0.88),
     inset 0 1px 0 alpha(#ffffff, 0.035);
@@ -314,6 +314,7 @@ entry selection {
 }
 
 .unixnotis-panel-close {
+  color: @unixnotis-text;
   background: alpha(#ffffff, 0.045);
   border-radius: 10px;
   border-top: 1px solid alpha(#ffffff, 0.08);
@@ -389,6 +390,8 @@ entry selection {
 }
 
 .unixnotis-group-title {
+  /* A single-item group has no action, but its identity remains readable */
+  color: @unixnotis-text;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.1px;
@@ -478,9 +481,8 @@ entry selection {
 .unixnotis-panel-card {
   background-image: linear-gradient(
     180deg,
-    alpha(#2c3762, 0.82) 0%,
-    alpha(#1a2242, 0.88) 55%,
-    alpha(#121834, 0.93) 100%
+    @unixnotis-notification-bg-1 0%,
+    @unixnotis-notification-bg-2 100%
   );
   border: 1px solid alpha(#ffffff, 0.10);
   border-radius: var(--unixnotis-notification-card-radius);
@@ -553,9 +555,8 @@ entry selection {
     linear-gradient(135deg, alpha(#ffffff, 0.10) 0%, alpha(#ffffff, 0) 28%),
     linear-gradient(
       180deg,
-      alpha(#2c3762, 0.85) 0%,
-      alpha(#1a2242, 0.90) 55%,
-      alpha(#121834, 0.94) 100%
+      @unixnotis-notification-bg-1 0%,
+      @unixnotis-notification-bg-2 100%
     );
   box-shadow:
     inset 0 1px 0 alpha(#ffffff, 0.10),
@@ -570,9 +571,8 @@ entry selection {
     linear-gradient(135deg, alpha(#ffffff, 0.06) 0%, alpha(#ffffff, 0) 28%),
     linear-gradient(
       180deg,
-      alpha(#232c50, 0.82) 0%,
-      alpha(#151d3a, 0.88) 55%,
-      alpha(#0e122b, 0.92) 100%
+      @unixnotis-notification-bg-1 0%,
+      @unixnotis-notification-bg-2 100%
     );
   box-shadow:
     inset 0 1px 0 alpha(#ffffff, 0.06),
@@ -586,9 +586,8 @@ entry selection {
     linear-gradient(135deg, alpha(#ffffff, 0.08) 0%, alpha(#ffffff, 0) 28%),
     linear-gradient(
       180deg,
-      alpha(#29325c, 0.84) 0%,
-      alpha(#19213f, 0.90) 55%,
-      alpha(#101531, 0.94) 100%
+      @unixnotis-notification-bg-1 0%,
+      @unixnotis-notification-bg-2 100%
     );
   box-shadow:
     inset 0 1px 0 alpha(#ffffff, 0.08),
@@ -605,8 +604,8 @@ entry selection {
 .unixnotis-panel-card.active.critical {
   background-image: linear-gradient(
     180deg,
-    alpha(#3a2430, 0.88) 0%,
-    alpha(#23161f, 0.92) 100%
+    alpha(@unixnotis-critical-surface-strong, 0.88) 0%,
+    alpha(@unixnotis-critical-surface, 0.92) 100%
   );
   border-color: alpha(@unixnotis-critical-border, 0.42);
   box-shadow:
