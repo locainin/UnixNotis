@@ -125,14 +125,6 @@ pub fn stop_for_reinstall_command(live_dir: &Path) -> CommandSpec {
     disable_now_command(live_dir)
 }
 
-pub fn hyprland_startup_commands(
-    _artifact_root: &Path,
-    _live_dir: &Path,
-    _import_vars: &[&str],
-) -> Vec<String> {
-    vec!["noticenterctl doctor repair-session --service-manager s6".to_string()]
-}
-
 pub const fn environment_sync_commands() -> Vec<CommandSpec> {
     Vec::new()
 }

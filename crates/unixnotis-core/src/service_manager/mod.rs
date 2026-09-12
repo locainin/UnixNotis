@@ -6,7 +6,7 @@ mod kind;
 mod paths;
 
 pub use environment::{
-    validate_session_bus_address, variables_for_backend, SessionBusAddressError,
+    validate_session_bus_address, SessionBusAddressError, SESSION_ENVIRONMENT_VARIABLES,
 };
 pub use kind::ServiceManagerKind;
 pub use paths::{

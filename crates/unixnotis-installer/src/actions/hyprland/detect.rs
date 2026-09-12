@@ -23,30 +23,6 @@ pub(in crate::actions::hyprland) fn has_startup_command(contents: &str, needle: 
     })
 }
 
-pub(in crate::actions::hyprland) fn has_legacy_dbus_update(contents: &str) -> bool {
-    // Accept the old --systemd --all form too so upgrades do not duplicate lines
-    has_startup_command(
-        contents,
-        "dbus-update-activation-environment --systemd --all",
-    )
-}
-
-pub(in crate::actions::hyprland) fn has_import_command_with_vars(
-    contents: &str,
-    vars: &[&str],
-) -> bool {
-    // Require every expected variable so partial imports do not count as complete
-    contents.lines().any(|line| {
-        let Some(trimmed) = active_startup_line(line) else {
-            return false;
-        };
-        if !trimmed.contains("import-environment") {
-            return false;
-        }
-        vars.iter().all(|var| trimmed.contains(var))
-    })
-}
-
 fn active_startup_line(line: &str) -> Option<&str> {
     let trimmed = line.trim();
     // Ignore both hyprlang and Lua comments so examples never count as active config

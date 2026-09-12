@@ -174,47 +174,22 @@ pub fn stop_for_reinstall_command() -> CommandSpec {
     )
 }
 
-pub fn hyprland_startup_commands(import_vars: &[&str]) -> Vec<String> {
-    let allowed = unixnotis_core::service_manager::variables_for_backend(
-        unixnotis_core::service_manager::ServiceManagerKind::Systemd,
-    );
-    let import_vars = import_vars
-        .iter()
-        .copied()
-        .filter(|name| allowed.contains(name))
-        .collect::<Vec<_>>();
-    vec![
-        "systemctl --user unset-environment DBUS_SESSION_BUS_ADDRESS".to_string(),
-        format!(
-            "dbus-update-activation-environment {}",
-            import_vars.join(" ")
-        ),
-        format!(
-            "systemctl --user import-environment {}",
-            import_vars.join(" ")
-        ),
-        format!("systemctl --user --no-block restart {SERVICE_NAME}"),
-    ]
-}
-
 pub fn environment_sync_commands(
     import_vars: &[(&str, String)],
     dbus_update_available: bool,
 ) -> Vec<CommandSpec> {
-    // Remove a value persisted by older installers before importing safe graphical variables
-    let mut commands = vec![CommandSpec::new(
-        "systemctl --user unset-environment DBUS_SESSION_BUS_ADDRESS",
-        "systemctl",
-        ["--user", "unset-environment", "DBUS_SESSION_BUS_ADDRESS"],
-    )];
-    let allowed = unixnotis_core::service_manager::variables_for_backend(
-        unixnotis_core::service_manager::ServiceManagerKind::Systemd,
-    );
+    let allowed = unixnotis_core::service_manager::SESSION_ENVIRONMENT_VARIABLES;
     let names = import_vars
         .iter()
         .map(|(name, _value)| *name)
         .filter(|name| allowed.contains(name))
         .collect::<Vec<_>>();
+    // Never call an import command without names because systemd interprets that as the
+    // entire process environment, including unrelated shell and secret variables
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut commands = Vec::with_capacity(2);
     if dbus_update_available {
         // D-Bus activation and systemd imports solve different environment paths
         commands.push(CommandSpec::new(

@@ -15,7 +15,7 @@ pub fn sync(requested: DoctorServiceManagerArg) -> Result<()> {
     // Reject detached launches before resolving or mutating service state
     validate_session_environment(|name| env::var_os(name))?;
     let manager = select_manager(requested)?;
-    validate_persisted_bus_address(manager.kind, env::var_os("DBUS_SESSION_BUS_ADDRESS"))?;
+    validate_persisted_bus_address(env::var_os("DBUS_SESSION_BUS_ADDRESS"))?;
     // Each backend owns its native restart and environment publication contract
     match manager.kind {
         ServiceManagerKind::Systemd => sync_systemd(),

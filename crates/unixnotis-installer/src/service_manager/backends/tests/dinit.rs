@@ -270,19 +270,13 @@ fn dinit_boot_readiness_accepts_plus_equals_dependency_syntax() {
 }
 
 #[test]
-fn dinit_backend_hyprland_startup_lines_use_dinitctl() {
+fn dinit_backend_hyprland_startup_uses_serialized_session_repair() {
     let manager = ServiceManager::dinit_user(PathBuf::from("/tmp/dinit.d"));
-    let vars = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"];
-
-    let commands = manager.hyprland_startup_commands(&vars);
+    let commands = manager.hyprland_startup_commands();
 
     assert_eq!(
         commands,
-        vec![
-            "dinitctl --user setenv WAYLAND_DISPLAY XDG_RUNTIME_DIR".to_string(),
-            "dinitctl --user restart --ignore-unstarted unixnotis-daemon".to_string(),
-            "dinitctl --user start unixnotis-daemon".to_string(),
-        ]
+        vec!["noticenterctl doctor repair-session --service-manager dinit".to_string()]
     );
 }
 

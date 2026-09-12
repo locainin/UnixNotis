@@ -131,22 +131,18 @@ fn systemd_backend_commands_match_existing_behavior() {
 }
 
 #[test]
-fn hyprland_startup_lines_come_from_selected_backend() {
+fn hyprland_startup_uses_serialized_session_repair() {
     let manager = ServiceManager::systemd_user(PathBuf::from("/tmp/systemd/user"));
-    let vars = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"];
+    let commands = manager.hyprland_startup_commands();
 
-    let commands = manager.hyprland_startup_commands(&vars);
-
-    // Hyprland systemd lines stay explicit because they run from a login-session config file
+    // One repair command validates, imports, and restarts in a single ordered process
     assert_eq!(
         commands,
-        vec![
-            "systemctl --user unset-environment DBUS_SESSION_BUS_ADDRESS".to_string(),
-            "dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR".to_string(),
-            "systemctl --user import-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR".to_string(),
-            format!("systemctl --user --no-block restart {UNIXNOTIS_DAEMON_SERVICE}"),
-        ]
+        vec!["noticenterctl doctor repair-session --service-manager systemd".to_string()]
     );
+    assert!(commands
+        .iter()
+        .all(|command| !command.contains("unset-environment")));
 }
 
 #[test]
@@ -159,46 +155,56 @@ fn environment_sync_commands_come_from_selected_backend() {
             "DBUS_SESSION_BUS_ADDRESS",
             "unix:path=/tmp/unixnotis-bus".to_string(),
         ),
+        ("PATH", "/private/test/path".to_string()),
     ];
 
-    // Legacy bus state is removed before either graphical environment store is updated
+    // Both D-Bus activation and systemd receive the stable session bus address
     let with_dbus = manager.environment_sync_commands(&vars, true);
-    assert_eq!(with_dbus.len(), 3);
-    assert_eq!(with_dbus[0].program(), "systemctl");
+    assert_eq!(with_dbus.len(), 2);
+    assert_eq!(with_dbus[0].program(), "dbus-update-activation-environment");
     assert_eq!(
         with_dbus[0].args(),
-        &["--user", "unset-environment", "DBUS_SESSION_BUS_ADDRESS"]
+        &[
+            "WAYLAND_DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
+        ]
     );
-    assert_eq!(with_dbus[1].program(), "dbus-update-activation-environment");
-    assert_eq!(with_dbus[1].args(), &["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]);
-    assert_eq!(with_dbus[2].program(), "systemctl");
+    assert_eq!(with_dbus[1].program(), "systemctl");
     assert_eq!(
-        with_dbus[2].args(),
+        with_dbus[1].args(),
         &[
             "--user",
             "--no-pager",
             "import-environment",
             "WAYLAND_DISPLAY",
             "XDG_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
         ]
     );
 
     let without_dbus = manager.environment_sync_commands(&vars, false);
-    assert_eq!(without_dbus.len(), 2);
+    assert_eq!(without_dbus.len(), 1);
     assert_eq!(without_dbus[0].program(), "systemctl");
     assert_eq!(
         without_dbus[0].args(),
-        &["--user", "unset-environment", "DBUS_SESSION_BUS_ADDRESS"]
-    );
-    assert_eq!(without_dbus[1].program(), "systemctl");
-    assert_eq!(
-        without_dbus[1].args(),
         &[
             "--user",
             "--no-pager",
             "import-environment",
             "WAYLAND_DISPLAY",
             "XDG_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
         ]
     );
+}
+
+#[test]
+fn environment_sync_omits_all_commands_when_no_allowed_variables_are_supplied() {
+    let manager = ServiceManager::systemd_user(PathBuf::from("/tmp/systemd/user"));
+    let vars = [("PATH", "/unrelated".to_string())];
+
+    // An empty import-environment invocation means import the entire process environment
+    assert!(manager.environment_sync_commands(&vars, true).is_empty());
+    assert!(manager.environment_sync_commands(&vars, false).is_empty());
 }

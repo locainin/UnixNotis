@@ -1,26 +1,21 @@
-use super::super::{validate_session_bus_address, variables_for_backend, ServiceManagerKind};
+use super::super::{validate_session_bus_address, SESSION_ENVIRONMENT_VARIABLES};
 
 #[test]
-fn systemd_environment_excludes_shell_bus_and_path_values() {
-    let variables = variables_for_backend(ServiceManagerKind::Systemd);
-
-    assert!(variables.contains(&"WAYLAND_DISPLAY"));
-    assert!(variables.contains(&"XDG_RUNTIME_DIR"));
-    assert!(!variables.contains(&"DBUS_SESSION_BUS_ADDRESS"));
-    assert!(!variables.contains(&"PATH"));
-}
-
-#[test]
-fn direct_managers_accept_only_an_explicit_stable_bus_variable() {
-    for kind in [
-        ServiceManagerKind::Dinit,
-        ServiceManagerKind::Runit,
-        ServiceManagerKind::S6,
-    ] {
-        let variables = variables_for_backend(kind);
-        assert!(variables.contains(&"DBUS_SESSION_BUS_ADDRESS"));
-        assert!(!variables.contains(&"PATH"));
-    }
+fn session_environment_allowlist_preserves_bus_without_importing_shell_state() {
+    let variables = SESSION_ENVIRONMENT_VARIABLES;
+    assert_eq!(
+        variables,
+        &[
+            "WAYLAND_DISPLAY",
+            "DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_TYPE",
+            "XDG_SESSION_DESKTOP",
+            "DBUS_SESSION_BUS_ADDRESS",
+        ],
+        "session publication must use an explicit allowlist that includes the shared bus"
+    );
 }
 
 #[test]

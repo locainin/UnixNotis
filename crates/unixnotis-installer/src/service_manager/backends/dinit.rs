@@ -145,16 +145,10 @@ pub fn stop_for_reinstall_command() -> CommandSpec {
     stop_ignoring_unstarted()
 }
 
-pub fn hyprland_startup_commands(import_vars: &[&str]) -> Vec<String> {
-    // Restart updates an already running service; start covers fresh login sessions
-    vec![
-        format!("dinitctl --user setenv {}", import_vars.join(" ")),
-        format!("dinitctl --user restart --ignore-unstarted {SERVICE_NAME}"),
-        format!("dinitctl --user start {SERVICE_NAME}"),
-    ]
-}
-
 pub fn environment_sync_commands(import_vars: &[(&str, String)]) -> Vec<CommandSpec> {
+    if import_vars.is_empty() {
+        return Vec::new();
+    }
     let mut args = vec!["--user".to_string(), "setenv".to_string()];
     // dinitctl can read values from its own environment, which keeps values out of argv
     args.extend(import_vars.iter().map(|(name, _value)| (*name).to_string()));

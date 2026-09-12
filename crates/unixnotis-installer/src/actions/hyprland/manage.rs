@@ -5,10 +5,7 @@ use std::path::Path;
 
 use super::super::{log_line, ActionContext};
 use super::block::strip_hyprland_bootstrap_block;
-use super::detect::{
-    has_import_command_with_vars, has_legacy_dbus_update, has_startup_command,
-    hyprland_startup_line,
-};
+use super::detect::{has_startup_command, hyprland_startup_line};
 use super::paths::{
     existing_hyprland_config_targets, hyprland_config_target, HyprlandConfigSyntax,
 };
@@ -74,16 +71,11 @@ pub(in crate::actions) fn ensure_hyprland_autostart(ctx: &mut ActionContext) {
     let stripped = strip_result.stripped;
     let block_found = strip_result.block_found;
 
-    // Add only the lines that are still missing from the live config
+    // Add only the line that is still missing from the live config
     let mut additions = Vec::new();
-    // User-managed equivalents outside the installer block should not be duplicated
-    let import_variables = ctx.paths.service.import_variable_names();
-    for command in ctx
-        .paths
-        .service
-        .hyprland_startup_commands(import_variables)
-    {
-        if hyprland_command_present(&stripped, &command, import_variables) {
+    // User-managed lines outside the installer block stay untouched
+    for command in ctx.paths.service.hyprland_startup_commands() {
+        if hyprland_command_present(&stripped, &command) {
             continue;
         }
         additions.push(hyprland_startup_line(target.syntax, &command));
@@ -175,13 +167,7 @@ fn read_hyprland_config(
         .ok()
 }
 
-fn hyprland_command_present(contents: &str, command: &str, import_variables: &[&str]) -> bool {
-    if command.starts_with("dbus-update-activation-environment") {
-        return has_legacy_dbus_update(contents) || has_startup_command(contents, command);
-    }
-    if command.contains("import-environment") {
-        return has_import_command_with_vars(contents, import_variables);
-    }
+fn hyprland_command_present(contents: &str, command: &str) -> bool {
     has_startup_command(contents, command)
 }
 
