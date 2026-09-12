@@ -80,3 +80,18 @@ fn reload_config_applies_valid_file_and_rejects_malformed_replacement() {
         .text()
         .contains("title = broken"));
 }
+
+#[gtk::test]
+fn enabling_media_without_a_runtime_handle_keeps_the_empty_section_hidden() {
+    let mut state = state();
+    assert!(state.media_handle.is_none());
+    assert!(!state.panel.sections.media_container.get_visible());
+
+    let mut config = state.config.clone();
+    config.media.enabled = true;
+
+    state.apply_media_config(&config);
+
+    assert!(state.media.is_none());
+    assert!(!state.panel.sections.media_container.get_visible());
+}
