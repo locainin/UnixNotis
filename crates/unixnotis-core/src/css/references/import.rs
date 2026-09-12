@@ -9,7 +9,12 @@ use super::{CssImportReference, CssReferenceError, CssUrlSpan};
 
 struct ImportRecord {
     reference: CssImportReference,
-    url_span: Option<CssUrlSpan>,
+    span: Option<ImportSpan>,
+}
+
+enum ImportSpan {
+    Url(CssUrlSpan),
+    Quoted(CssUrlSpan),
 }
 
 /// Collect quoted `@import` targets while leaving URL forms to the URL scanner
@@ -23,7 +28,7 @@ pub fn collect_css_import_values(
     Ok(collect_import_records(css_text)?
         .into_iter()
         // URL forms are already covered by the general URL reference scanner
-        .filter(|record| record.url_span.is_none())
+        .filter(|record| !matches!(record.span, Some(ImportSpan::Url(_))))
         .map(|record| record.reference)
         .collect())
 }
@@ -50,7 +55,30 @@ pub fn collect_css_import_dependency_values(
 pub fn collect_css_import_url_spans(css_text: &str) -> Result<Vec<CssUrlSpan>, CssReferenceError> {
     Ok(collect_import_records(css_text)?
         .into_iter()
-        .filter_map(|record| record.url_span)
+        .filter_map(|record| match record.span {
+            Some(ImportSpan::Url(span)) => Some(span),
+            Some(ImportSpan::Quoted(_)) | None => None,
+        })
+        .collect())
+}
+
+/// Collect exact payload ranges for quoted `@import` references
+///
+/// URL-form imports remain owned by [`collect_css_import_url_spans`], so callers can
+/// apply the same rewrite policy to both forms through one source-range model
+///
+/// # Errors
+///
+/// Returns an error when the per-file import limit is exceeded
+pub fn collect_css_import_value_spans(
+    css_text: &str,
+) -> Result<Vec<CssUrlSpan>, CssReferenceError> {
+    Ok(collect_import_records(css_text)?
+        .into_iter()
+        .filter_map(|record| match record.span {
+            Some(ImportSpan::Quoted(span)) => Some(span),
+            Some(ImportSpan::Url(_)) | None => None,
+        })
         .collect())
 }
 
@@ -95,17 +123,14 @@ fn collect_import_records(css_text: &str) -> Result<Vec<ImportRecord>, CssRefere
             continue;
         }
 
-        let (reference, url_span, next_index) = parse_import_value(css_text, name_end);
+        let (reference, span, next_index) = parse_import_value(css_text, name_end);
         if let Some(reference) = reference {
             if imports.len() >= MAX_CSS_REFERENCES_PER_FILE {
                 return Err(CssReferenceError::TooManyImports(
                     MAX_CSS_REFERENCES_PER_FILE,
                 ));
             }
-            imports.push(ImportRecord {
-                reference,
-                url_span,
-            });
+            imports.push(ImportRecord { reference, span });
         }
         let advanced_index = next_index.max(name_end);
         if advanced_index <= index {
@@ -120,7 +145,7 @@ fn collect_import_records(css_text: &str) -> Result<Vec<ImportRecord>, CssRefere
 fn parse_import_value(
     input: &str,
     start: usize,
-) -> (Option<CssImportReference>, Option<CssUrlSpan>, usize) {
+) -> (Option<CssImportReference>, Option<ImportSpan>, usize) {
     let bytes = input.as_bytes();
     let mut index = skip_css_whitespace_and_comments(bytes, start);
 
@@ -138,7 +163,7 @@ fn parse_import_value(
             };
             return (
                 Some(reference),
-                Some(span),
+                Some(ImportSpan::Url(span)),
                 statement_end(bytes, next_index),
             );
         }
@@ -167,13 +192,24 @@ fn parse_import_value(
         }
         if byte == quote {
             let value = input[value_start..index].to_string();
+            let value_span = CssUrlSpan {
+                value: value.clone(),
+                value_start,
+                value_end: index,
+                ambiguous,
+            };
             // Starting at the closing quote keeps the delimiter search byte-exact
             let next_index = statement_end(bytes, index);
-            return if ambiguous {
-                (Some(CssImportReference::Ambiguous), None, next_index)
+            let reference = if ambiguous {
+                CssImportReference::Ambiguous
             } else {
-                (Some(CssImportReference::Target(value)), None, next_index)
+                CssImportReference::Target(value)
             };
+            return (
+                Some(reference),
+                Some(ImportSpan::Quoted(value_span)),
+                next_index,
+            );
         }
         if matches!(byte, b'\n' | b'\r' | b'\x0c') {
             // A broken quoted import must not hide later active tokens on the next line
