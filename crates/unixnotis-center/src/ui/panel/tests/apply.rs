@@ -7,7 +7,7 @@ use unixnotis_core::{
 
 use super::super::body::build_panel_sections;
 use super::super::header::build_panel_header;
-use super::super::notice::build_reload_notice;
+use super::super::notice::{build_action_notice, build_reload_notice};
 use super::super::widgets::PanelWidgets;
 use super::{apply_reloaded_body_order, apply_reloaded_panel_chrome};
 
@@ -35,6 +35,7 @@ fn panel_widgets(config: &PanelConfig) -> PanelWidgets {
     let header = build_panel_header(config);
     let sections = build_panel_sections(config, unixnotis_core::WidgetDensity::Comfortable);
     let notice = build_reload_notice();
+    let action_notice = build_action_notice();
 
     PanelWidgets {
         window: gtk::ApplicationWindow::new(&app),
@@ -43,6 +44,7 @@ fn panel_widgets(config: &PanelConfig) -> PanelWidgets {
         header,
         sections,
         reload_notice: notice,
+        action_notice,
     }
 }
 

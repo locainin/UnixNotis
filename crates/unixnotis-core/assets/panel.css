@@ -32,7 +32,8 @@
   min-height: 32px;
 }
 
-.unixnotis-reload-notice {
+.unixnotis-reload-notice,
+.unixnotis-action-notice {
   margin: 0 2px;
   padding: 10px 12px;
   border: 1px solid alpha(@theme_fg_color, 0.14);
@@ -50,11 +51,13 @@
   background: alpha(#513b18, 0.30);
 }
 
-.unixnotis-reload-notice-text {
+.unixnotis-reload-notice-text,
+.unixnotis-action-notice-text {
   color: @theme_fg_color;
 }
 
-.unixnotis-reload-notice-close {
+.unixnotis-reload-notice-close,
+.unixnotis-action-notice-close {
   min-width: 28px;
   min-height: 28px;
   padding: 0;

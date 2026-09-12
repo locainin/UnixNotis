@@ -31,6 +31,8 @@ impl DefaultActionBinding {
 
         // Recycled rows are only keyboard controls while an active generation is bound
         root.set_focusable(enabled);
+        // Pointer feedback follows the same target as clicks and keyboard activation
+        root.set_cursor_from_name(enabled.then_some("pointer"));
         root.set_accessible_role(if enabled {
             gtk::AccessibleRole::Button
         } else {

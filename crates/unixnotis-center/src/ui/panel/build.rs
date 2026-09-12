@@ -8,7 +8,7 @@ use unixnotis_core::{css::hooks, Config};
 
 use super::body::build_panel_sections;
 use super::header::build_panel_header;
-use super::notice::build_reload_notice;
+use super::notice::{build_action_notice, build_reload_notice};
 use super::widgets::PanelWidgets;
 
 pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidgets {
@@ -57,6 +57,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
 
     let header = build_panel_header(&config.panel);
     let reload_notice = build_reload_notice();
+    let action_notice = build_action_notice();
     let sections = build_panel_sections(&config.panel, config.widgets.density);
     // Body chrome wraps the content without becoming part of configurable section ordering
     let body_chrome = build_panel_body_chrome(&sections.body_stack);
@@ -74,6 +75,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
     append_panel_edge_chrome(&overlay, true);
     root.append(&header.root);
     root.append(&reload_notice.revealer);
+    root.append(&action_notice.revealer);
     root.append(&body_chrome);
     root.append(&sections.footer);
     append_panel_edge_chrome(&overlay, false);
@@ -88,6 +90,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
         header,
         sections,
         reload_notice,
+        action_notice,
     };
     // Apply motion after construction so every long-lived revealer receives the same policy
     super::motion::apply_reduced_motion(&panel, config.panel.reduced_motion);

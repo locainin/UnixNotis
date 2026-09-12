@@ -475,7 +475,7 @@ fn popup_suppression_reason_is_rendered_from_the_committed_decision() {
 
     assert_eq!(
         row.popup_status.text().as_str(),
-        "Not shown — Do Not Disturb was enabled"
+        "Popup not shown — Do Not Disturb was enabled"
     );
     assert!(row.popup_status.get_visible());
 }

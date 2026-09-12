@@ -27,6 +27,7 @@ fn reloaded_panel_applies_copy_and_widget_density() {
     );
     assert_eq!(state.panel.header.search.revealer.transition_duration(), 0);
     assert_eq!(state.panel.reload_notice.revealer.transition_duration(), 0);
+    assert_eq!(state.panel.action_notice.revealer.transition_duration(), 0);
     assert_eq!(state.panel.sections.widget_stack.spacing(), 6);
 }
 

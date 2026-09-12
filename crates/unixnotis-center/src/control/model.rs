@@ -21,6 +21,10 @@ pub enum UiEvent {
     NotificationAdded(NotificationView),
     NotificationUpdated(NotificationView),
     NotificationClosed(NotificationKey, CloseReason),
+    /// A notification action completed through the current daemon generation
+    ActionCompleted,
+    /// A notification action failed after reaching the daemon
+    ActionFailed,
     StateChanged(ControlState),
     PanelRequested(PanelRequest),
     GroupToggled(String),

@@ -8,14 +8,20 @@ use zbus::Result as ZbusResult;
 use super::model::UiCommand;
 use crate::diagnostics::panel_debug as debug;
 
+const fn action_result_event(result: &ZbusResult<()>) -> super::model::UiEvent {
+    if result.is_ok() {
+        super::model::UiEvent::ActionCompleted
+    } else {
+        super::model::UiEvent::ActionFailed
+    }
+}
+
 // Cap offline queue length so a dead bus does not keep growing memory use
 const MAX_OFFLINE_COMMANDS: usize = 128;
 
 pub async fn handle_command(
     proxy: &ControlProxy<'_>,
-    // The runtime still passes the UI sender here so the call shape stays uniform
-    // Clear-all recovery no longer needs it because daemon invalidation handles reseed
-    _sender: &async_channel::Sender<super::model::UiEvent>,
+    sender: &async_channel::Sender<super::model::UiEvent>,
     command: UiCommand,
 ) -> ZbusResult<()> {
     match command {
@@ -29,13 +35,15 @@ pub async fn handle_command(
             action_key,
             confirmed,
         } => {
-            timed_dbus_call(proxy.invoke_action_generation(
+            let result = timed_dbus_call(proxy.invoke_action_generation(
                 notification.id,
                 notification.generation,
                 &action_key,
                 confirmed,
             ))
-            .await
+            .await;
+            let _ = sender.send(action_result_event(&result)).await;
+            result
         }
         UiCommand::Reply {
             id,
