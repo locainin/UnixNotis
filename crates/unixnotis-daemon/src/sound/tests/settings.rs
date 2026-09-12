@@ -4,6 +4,21 @@ use crate::system_tools::routing::use_fake_tool_bin;
 use crate::test_support::TempRoot;
 use zbus::zvariant::{OwnedValue, Value};
 
+async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, OwnedValue>) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if sound.play_from_hints(hints, true) {
+                break;
+            }
+            assert!(!last_played_is_set(sound));
+            // Another sound test may briefly hold the process-wide playback permits
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("sound playback should be accepted before the test timeout");
+}
+
 fn settings(enabled: bool, backend: SoundBackend) -> SoundSettings {
     SoundSettings {
         enabled,
@@ -138,7 +153,7 @@ async fn play_from_hints_uses_default_source_and_records_allowed_attempt() {
     let _tools = use_fake_tool_bin(root.path());
     let sound = settings(true, SoundBackend::Canberra);
 
-    assert!(sound.play_from_hints(&HashMap::new(), true));
+    play_until_accepted(&sound, &HashMap::new()).await;
 
     assert!(last_played_is_set(&sound));
 }
@@ -167,7 +182,7 @@ async fn accepted_playback_records_cooldown_and_throttles_immediate_repeat() {
     let _tools = use_fake_tool_bin(root.path());
     let sound = settings(true, SoundBackend::Canberra);
 
-    assert!(sound.play_from_hints(&HashMap::new(), true));
+    play_until_accepted(&sound, &HashMap::new()).await;
     assert!(!sound.play_from_hints(&HashMap::new(), true));
 }
 
@@ -181,7 +196,8 @@ async fn unusable_request_does_not_suppress_next_valid_sound() {
 
     assert!(!sound.play_from_hints(&HashMap::new(), true));
     assert!(!last_played_is_set(&sound));
-    assert!(sound.play_from_hints(&sound_name_hints("message-new"), true));
+    let hints = sound_name_hints("message-new");
+    play_until_accepted(&sound, &hints).await;
     assert!(last_played_is_set(&sound));
 }
 
