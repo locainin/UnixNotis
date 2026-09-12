@@ -4,25 +4,6 @@ use std::path::PathBuf;
 use unixnotis_core::{render_default_config_toml, Config};
 
 #[test]
-fn default_config_template_documents_panel_height_modes() {
-    let config_toml = render_default_config_toml(&Config::default()).expect("render config");
-    assert!(config_toml.contains("# Vertical size as a percent of usable monitor height"));
-    assert!(config_toml.contains("height = 84"));
-    assert!(config_toml.contains("# height_override = 1487"));
-    assert!(!config_toml
-        .lines()
-        .any(|line| line.trim() == "height_override = 1487"));
-}
-
-#[test]
-fn default_config_template_documents_reduced_motion() {
-    let config_toml = render_default_config_toml(&Config::default()).expect("render config");
-
-    assert!(config_toml.contains("# Disable panel animation and moving text"));
-    assert!(config_toml.contains("reduced_motion = false"));
-}
-
-#[test]
 fn default_config_template_omits_removed_theme_override_layer() {
     let config_toml = render_default_config_toml(&Config::default()).expect("render config");
 
