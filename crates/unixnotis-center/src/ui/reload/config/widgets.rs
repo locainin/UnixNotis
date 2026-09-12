@@ -73,5 +73,8 @@ impl UiState {
         self.toggles = toggles;
         self.stats = stats;
         self.cards = cards;
+
+        // Rebuilt widgets must inherit the current panel lifecycle immediately
+        self.sync_widget_watches();
     }
 }

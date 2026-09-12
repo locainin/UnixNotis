@@ -1,5 +1,5 @@
 use gtk::prelude::*;
-use unixnotis_core::EmptyStateAlignment;
+use unixnotis_core::{CommandSpec, EmptyStateAlignment, ToggleWidgetConfig};
 
 use super::support::state;
 
@@ -18,4 +18,24 @@ fn reloaded_list_applies_explicit_empty_alignment() {
     assert_eq!(state.list.no_matching_text, "Nothing found");
     assert_eq!(state.list.empty_overlay.valign(), gtk::Align::End);
     assert_eq!(state.list.empty_overlay.margin_top(), 0);
+}
+
+#[gtk::test]
+fn widget_rebuild_starts_configured_watches_when_panel_is_open() {
+    let mut state = state();
+    state.panel_visible = true;
+    let mut config = state.config.clone();
+    config.widgets.toggles = vec![ToggleWidgetConfig {
+        enabled: true,
+        kind: Some("reload-watch".to_string()),
+        label: "Reload watch".to_string(),
+        state_cmd: Some(CommandSpec::direct("printf", ["0"])),
+        watch_cmd: Some(CommandSpec::direct("sleep", ["2"])),
+        ..ToggleWidgetConfig::default()
+    }];
+
+    state.apply_widget_sections_after_reload(&config, true);
+
+    let toggles = state.toggles.as_ref().expect("toggle grid should rebuild");
+    assert!(!toggles.needs_polling());
 }
