@@ -22,7 +22,12 @@
   padding: 0;
 }
 
-/* GtkSearchEntry has no public icon child, so the native glyphs yield to owned controls */
+/* GtkSearchEntry exposes native image children, so owned controls suppress their space */
 .unixnotis-panel-search-owned-icons {
-  -gtk-icon-source: none;
+  border-spacing: 0;
+}
+
+.unixnotis-panel-search-owned-icons > image {
+  -gtk-icon-size: 1px;
+  opacity: 0;
 }

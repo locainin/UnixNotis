@@ -40,7 +40,7 @@ pub(super) fn build_panel_search(config: &PanelConfig) -> PanelSearchWidgets {
 
     let search_entry = gtk::SearchEntry::new();
     search_entry.add_css_class(hooks::panel_shell::SEARCH);
-    // Native icons have no public child or dedicated CSS node, so owned siblings replace them
+    // Native image children are suppressed by internal structure CSS so owned siblings stay unique
     search_entry.add_css_class(hooks::panel_shell::SEARCH_OWNED_ICONS);
     // Placeholder text keeps the intent obvious before the first query
     search_entry.set_placeholder_text(Some(&config.search_placeholder));
