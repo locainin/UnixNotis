@@ -91,7 +91,7 @@ impl SliderWidgetConfig {
         }
     }
 
-    pub(super) fn default_brightness() -> Self {
+    pub(in crate::config) fn default_brightness() -> Self {
         Self {
             enabled: true,
             label: "Brightness".to_string(),

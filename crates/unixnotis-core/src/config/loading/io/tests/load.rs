@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::Cursor;
 
-use crate::{Config, ConfigError, CURRENT_CONFIG_VERSION, MAX_CONFIG_BYTES};
+use crate::{CommandSpec, Config, ConfigError, CURRENT_CONFIG_VERSION, MAX_CONFIG_BYTES};
 
 use super::super::load::read_config_contents;
 use super::support::{env_lock, test_root, EnvGuard};
@@ -71,6 +71,117 @@ fn parse_returns_the_config_produced_by_the_report_pipeline() {
     .expect("valid config text should parse");
 
     assert_eq!(config.panel.title, "Parsed Title");
+}
+
+#[test]
+fn partial_brightness_uses_brightness_defaults_for_omitted_fields() {
+    let config = Config::parse(&format!(
+        r#"
+        config_version = {CURRENT_CONFIG_VERSION}
+        [widgets.brightness]
+        enabled = false
+        label = "Panel Brightness"
+        min = 10.0
+        max = 85.0
+        "#
+    ))
+    .expect("partial brightness config should parse");
+
+    assert!(!config.widgets.brightness.enabled);
+    assert_eq!(config.widgets.brightness.label, "Panel Brightness");
+    assert_eq!(config.widgets.brightness.min.to_bits(), 10.0_f64.to_bits());
+    assert_eq!(config.widgets.brightness.max.to_bits(), 85.0_f64.to_bits());
+    assert_eq!(
+        config.widgets.brightness.icon,
+        "display-brightness-symbolic"
+    );
+    assert_eq!(config.widgets.brightness.icon_muted, None);
+    assert_eq!(
+        config.widgets.brightness.get_cmd,
+        CommandSpec::direct("brightnessctl", ["-m"])
+    );
+    assert_eq!(
+        config.widgets.brightness.set_cmd,
+        CommandSpec::direct("brightnessctl", ["s", "{value}%"])
+    );
+    assert_eq!(config.widgets.brightness.toggle_cmd, None);
+}
+
+#[test]
+fn partial_brightness_preserves_explicit_custom_commands() {
+    let config = Config::parse(&format!(
+        r#"
+        config_version = {CURRENT_CONFIG_VERSION}
+        [widgets.brightness]
+        get_cmd = {{ mode = "direct", program = "custom-brightness", args = ["get"] }}
+        set_cmd = {{ mode = "direct", program = "custom-brightness", args = ["set", "{{value}}"] }}
+        toggle_cmd = {{ mode = "direct", program = "custom-brightness", args = ["toggle"] }}
+        "#
+    ))
+    .expect("custom brightness commands should parse");
+
+    assert_eq!(
+        config.widgets.brightness.get_cmd,
+        CommandSpec::direct("custom-brightness", ["get"])
+    );
+    assert_eq!(
+        config.widgets.brightness.set_cmd,
+        CommandSpec::direct("custom-brightness", ["set", "{value}"])
+    );
+    assert_eq!(
+        config.widgets.brightness.toggle_cmd,
+        Some(CommandSpec::direct("custom-brightness", ["toggle"]))
+    );
+    assert_eq!(
+        config.widgets.brightness.icon,
+        "display-brightness-symbolic"
+    );
+    assert_eq!(config.widgets.brightness.icon_muted, None);
+}
+
+#[test]
+fn omitted_brightness_section_uses_the_brightness_profile() {
+    let config = Config::parse(&format!(
+        "config_version = {CURRENT_CONFIG_VERSION}\n[widgets]\ntoggle_columns = 3\n"
+    ))
+    .expect("widgets config without brightness should parse");
+
+    assert_eq!(
+        config.widgets.brightness,
+        Config::default().widgets.brightness
+    );
+}
+
+#[test]
+fn partial_brightness_keeps_unknown_key_diagnostics() {
+    let report = Config::parse_with_report(&format!(
+        r#"
+        config_version = {CURRENT_CONFIG_VERSION}
+        [widgets.brightness]
+        label = "Panel Brightness"
+        unknown_brightness_key = true
+        "#
+    ))
+    .expect("unknown brightness keys should not reject the config");
+
+    assert!(report.diagnostics.iter().any(|diagnostic| {
+        diagnostic.code == "config.unknown-key"
+            && diagnostic.path.as_deref() == Some("widgets.brightness.unknown_brightness_key")
+    }));
+}
+
+#[test]
+fn partial_brightness_rejects_invalid_known_field_types() {
+    let error = Config::parse(&format!(
+        r#"
+        config_version = {CURRENT_CONFIG_VERSION}
+        [widgets.brightness]
+        min = "not-a-number"
+        "#
+    ))
+    .expect_err("invalid brightness field types should reject the config");
+
+    assert!(matches!(error, ConfigError::ParseFailed(_)));
 }
 
 #[test]
