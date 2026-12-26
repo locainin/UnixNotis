@@ -1,27 +1,17 @@
 //! Generic popup visual-role matrix
 
-use super::{build_popup_grid, conversation_notification, theme_paths, PopupLayout};
-use crate::ui::entry::presentation::PopupEntryViewModel;
-use crate::ui::UiState;
+use super::{build_popup_content, conversation_notification};
+use crate::ui::support::popup_state;
 use gtk::prelude::*;
 use unixnotis_core::{
     AttributionReason, Config, IdentityAssurance, InteractionPolicies, NotificationAttribution,
 };
-use unixnotis_ui::css::CssManager;
+use unixnotis_ui::presentation::NotificationPresentation;
 
 #[gtk::test]
 fn unresolved_conversation_avatar_stays_in_the_message_lead_slot() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupUnresolvedConversationAvatar")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register unresolved conversation avatar application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-unresolved-conversation-avatar");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupUnresolvedConversationAvatar", config).0;
     let mut notification = conversation_notification();
     notification.attribution = unixnotis_core::NotificationAttribution::unresolved(
         "Example Chat",
@@ -31,7 +21,7 @@ fn unresolved_conversation_avatar_stays_in_the_message_lead_slot() {
     );
     // A claimed desktop id may brand the header without changing the unverified state
     notification.image.claimed_desktop_id = "folder".to_string();
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
     assert_eq!(
         view.trust.level,
@@ -41,16 +31,7 @@ fn unresolved_conversation_avatar_stays_in_the_message_lead_slot() {
         view.visuals.sender,
         unixnotis_ui::presentation::SenderVisualPresentation::ConversationAvatar
     );
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-communication-content",
-            body_lines: 5,
-            show_reply_note: true,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     let header_row = rendered
         .widget
@@ -92,32 +73,14 @@ fn unresolved_conversation_avatar_stays_in_the_message_lead_slot() {
 
 #[gtk::test]
 fn trust_state_does_not_change_conversation_avatar_geometry() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupTrustGeometry")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register trust geometry application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-trust-geometry");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupTrustGeometry", config).0;
 
     for (name, attribution) in trust_attributions() {
         let mut notification = conversation_notification();
         notification.attribution = attribution;
-        let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
-        let rendered = build_popup_grid(
-            &mut state,
-            &notification,
-            &view,
-            PopupLayout {
-                css_class: "unixnotis-popup-communication-content",
-                body_lines: 5,
-                show_reply_note: false,
-            },
-        );
+        let view = NotificationPresentation::from_view_at(&notification, 1_000);
+        let rendered = build_popup_content(&mut state, &notification, &view);
 
         let header_row = rendered
             .widget
@@ -151,32 +114,14 @@ fn trust_state_does_not_change_conversation_avatar_geometry() {
 
 #[gtk::test]
 fn fixed_visual_slots_do_not_consume_short_message_width() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupFixedVisualSlots")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register fixed visual slot application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-fixed-visual-slots");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupFixedVisualSlots", config).0;
     let mut notification = conversation_notification();
     notification.summary = "A".to_string();
     notification.body = "B".to_string();
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-communication-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     let header_row = rendered
         .widget
@@ -210,17 +155,8 @@ fn fixed_visual_slots_do_not_consume_short_message_width() {
 
 #[gtk::test]
 fn conflict_popup_keeps_warning_badge_ahead_of_claimed_branding() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupConflictBranding")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register conflict branding application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-conflict-branding");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupConflictBranding", config).0;
     let mut notification = conversation_notification();
     notification.attribution = unixnotis_core::NotificationAttribution::conflict(
         "Example Chat",
@@ -230,17 +166,8 @@ fn conflict_popup_keeps_warning_badge_ahead_of_claimed_branding() {
         "conflict:example-chat".to_string(),
     );
     notification.image.claimed_theme_icon = "folder".to_string();
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-communication-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     let header_row = rendered
         .widget
@@ -268,17 +195,8 @@ fn conflict_popup_keeps_warning_badge_ahead_of_claimed_branding() {
 
 #[gtk::test]
 fn conversation_avatar_and_content_image_use_separate_popup_lanes() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupVisualLanes")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register visual lane application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-visual-lanes");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupVisualLanes", config).0;
     let mut notification = conversation_notification();
     notification.image.content_image = unixnotis_core::ImageData {
         width: 2,
@@ -289,18 +207,9 @@ fn conversation_avatar_and_content_image_use_separate_popup_lanes() {
         channels: 4,
         data: [9, 8, 7, 255].repeat(4),
     };
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-communication-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     let message_row = rendered
         .widget
@@ -329,17 +238,8 @@ fn conversation_avatar_and_content_image_use_separate_popup_lanes() {
 
 #[gtk::test]
 fn invalid_conversation_pixels_remove_the_popup_avatar_cell() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupInvalidConversationAvatar")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register invalid avatar application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-invalid-conversation-avatar");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupInvalidConversationAvatar", config).0;
     let mut notification = conversation_notification();
     notification.image.sender_visual = unixnotis_core::ImageData {
         width: 0,
@@ -347,18 +247,9 @@ fn invalid_conversation_pixels_remove_the_popup_avatar_cell() {
         data: vec![1, 2, 3, 255],
         ..unixnotis_core::ImageData::default()
     };
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-communication-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     assert!(rendered.widget.child_at(0, 0).is_some());
     let message_row = rendered
@@ -374,33 +265,15 @@ fn invalid_conversation_pixels_remove_the_popup_avatar_cell() {
 
 #[gtk::test]
 fn ordinary_notifications_do_not_gain_a_second_avatar_row() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupOrdinaryNotification")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register ordinary notification application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-ordinary-notification");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupOrdinaryNotification", config).0;
     let mut notification = conversation_notification();
     notification.category.clear();
     notification.image.sender_visual_role = unixnotis_core::NotificationVisualRole::None;
     notification.image.sender_visual = unixnotis_core::ImageData::default();
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-utility-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     assert!(rendered.widget.child_at(0, 0).is_some());
     let message_row = rendered
@@ -415,20 +288,12 @@ fn ordinary_notifications_do_not_gain_a_second_avatar_row() {
 
 #[gtk::test]
 fn content_only_popup_keeps_media_below_message_without_avatar_slot() {
-    let app = gtk::Application::builder()
-        .application_id("org.unixnotis.PopupContentOnly")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register content-only application");
     let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-content-only");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut state = popup_state("org.unixnotis.PopupContentOnly", config).0;
     let mut notification = conversation_notification();
     notification.image.sender_visual_role = unixnotis_core::NotificationVisualRole::None;
     notification.image.sender_visual = unixnotis_core::ImageData::default();
+    notification.category = "media.player".into();
     notification.image.content_image = unixnotis_core::ImageData {
         width: 1,
         height: 1,
@@ -438,18 +303,9 @@ fn content_only_popup_keeps_media_below_message_without_avatar_slot() {
         channels: 4,
         data: vec![8, 9, 10, 255],
     };
-    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let view = NotificationPresentation::from_view_at(&notification, 1_000);
 
-    let rendered = build_popup_grid(
-        &mut state,
-        &notification,
-        &view,
-        PopupLayout {
-            css_class: "unixnotis-popup-media-content",
-            body_lines: 5,
-            show_reply_note: false,
-        },
-    );
+    let rendered = build_popup_content(&mut state, &notification, &view);
 
     assert!(rendered.widget.child_at(0, 0).is_some());
     let message_row = rendered

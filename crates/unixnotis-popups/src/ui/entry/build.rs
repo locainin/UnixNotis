@@ -11,14 +11,15 @@ use unixnotis_ui::CutCorner;
 use super::super::popups::PopupHideTimer;
 use super::super::window::refresh_popup_input_region;
 use super::super::UiState;
+use super::actions::build_action_row;
 use super::activation::connect_default_action;
-use super::builders::{
-    build_action_row, build_close_button, build_inline_reply, build_popup_content,
-};
 use super::commands::try_send_command;
-use super::presentation::PopupEntryViewModel;
+use super::layout::build_popup_content;
+use super::reply::build_inline_reply;
+use super::widgets::build_close_button;
 use super::PopupVisibilityBinding;
 use crate::dbus::UiCommand;
+use unixnotis_ui::presentation::NotificationPresentation;
 
 pub(in crate::ui) struct PopupEntry {
     // Keep the last payload so seed reconcile can detect real content changes
@@ -68,16 +69,15 @@ impl UiState {
     }
 
     pub(in crate::ui) fn build_popup_root(&mut self, notification: &NotificationView) -> gtk::Box {
-        let view = PopupEntryViewModel::for_notification(notification);
+        let view = NotificationPresentation::from_view(notification);
         let root = build_card_root(&view);
         let close = build_close_button();
         let rendered = build_popup_content(self, notification, &view);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         content.set_hexpand(true);
 
-        // Builder results feed stable state classes used by user themes
-        set_class_state(&root, hooks::popup_card::HAS_ICON, rendered.has_icon);
-        set_class_state(&root, hooks::popup_card::NO_ICON, !rendered.has_icon);
+        // The header always includes a semantic badge or fallback icon
+        root.add_css_class(hooks::popup_card::HAS_ICON);
         set_class_state(&root, hooks::popup_card::HAS_IMAGE, rendered.has_image);
         content.append(&rendered.widget);
 
@@ -105,7 +105,6 @@ impl UiState {
         // The close control floats above content and never consumes metadata width
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&content));
-        close.set_halign(gtk::Align::End);
         close.set_valign(gtk::Align::Start);
         close.set_margin_top(2);
         close.set_margin_end(2);
@@ -294,7 +293,7 @@ fn queue_hover_event(
     });
 }
 
-fn build_card_root(view: &PopupEntryViewModel) -> gtk::Box {
+fn build_card_root(view: &NotificationPresentation) -> gtk::Box {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
     root.add_css_class("unixnotis-popup-card");
     root.add_css_class(view.kind.css_class());
@@ -319,9 +318,9 @@ fn build_card_root(view: &PopupEntryViewModel) -> gtk::Box {
     set_class_state(
         &root,
         hooks::popup_card::HAS_ACTIONS,
-        view.trust.reply == super::presentation::ReplyPresentation::Available
-            || !view.primary_actions.is_empty()
-            || !view.overflow_actions.is_empty(),
+        view.trust.reply == unixnotis_ui::presentation::ReplyPresentation::Available
+            || !view.actions.primary.is_empty()
+            || !view.actions.overflow.is_empty(),
     );
     root
 }
