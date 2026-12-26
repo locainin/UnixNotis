@@ -4,12 +4,12 @@ use std::os::unix::fs::PermissionsExt;
 use unixnotis_core::service_manager::{ServiceManagerKind, ServiceManagerPaths};
 
 use super::super::super::backends::sync_runit;
-use super::super::support::TempToolDir;
 use crate::system_tools::routing::use_fake_tool_bin;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn runit_sync_writes_private_envdir_files_and_restarts_service() {
-    let tools = TempToolDir::new("runit-sync");
+    let tools = TempDirGuard::new("runit-sync");
     tools.write_executable("sv", "#!/bin/sh\nexit 0\n");
     let service = tools.create_dir("services/unixnotis-daemon");
     let manager = ServiceManagerPaths {

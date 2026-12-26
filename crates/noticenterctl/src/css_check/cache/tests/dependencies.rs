@@ -25,7 +25,7 @@ fn dependency_scan_rejects_fifo_import_without_blocking() {
     mkfifoat(CWD, &fifo, Mode::RUSR | Mode::WUSR).expect("create FIFO");
     let css_path = root.write(
         "config/base.css",
-        &format!("@import \"{}\";", fifo.display()),
+        format!("@import \"{}\";", fifo.display()),
     );
 
     let started = Instant::now();
@@ -45,7 +45,7 @@ fn dependency_scan_rejects_import_depth_over_limit() {
         } else {
             format!("@import \"{}.css\";", index + 1)
         };
-        root.write(&format!("config/{index}.css"), &contents);
+        root.write(format!("config/{index}.css"), &contents);
     }
 
     let error = collect_import_dependency_states(&root.path().join("config/0.css"))
@@ -63,7 +63,7 @@ fn dependency_scan_accepts_the_exact_import_depth_limit() {
         } else {
             format!("@import \"{}.css\";", index + 1)
         };
-        root.write(&format!("config/{index}.css"), &contents);
+        root.write(format!("config/{index}.css"), &contents);
     }
 
     let dependencies = collect_import_dependency_states(&root.path().join("config/0.css"))

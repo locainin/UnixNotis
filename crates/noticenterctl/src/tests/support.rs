@@ -89,6 +89,16 @@ impl TempDirGuard {
         Self { path }
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn create_dir(&self, relative: impl AsRef<Path>) -> PathBuf {
+        let path = self.path.join(relative);
+        fs::create_dir_all(&path).expect("create fixture directory");
+        path
+    }
+
     pub fn write_executable(&self, name: &str, contents: &str) {
         let path = self.write(name, contents);
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("mark executable");

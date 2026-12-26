@@ -2,14 +2,14 @@ use std::fs;
 use std::path::Path;
 
 use super::super::super::backends::sync_systemd;
-use super::super::support::TempToolDir;
 use crate::system_tools::routing::use_fake_tool_bin;
+use crate::test_support::TempDirGuard;
 use crate::test_support::{test_env_lock, EnvGuard};
 
 #[test]
 fn systemd_sync_imports_present_allowlisted_values_and_restarts() {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("systemd-sync");
+    let tools = TempDirGuard::new("systemd-sync");
     let log = tools.path().join("commands.log");
     write_logging_tools(&tools, &log);
     let _wayland = EnvGuard::set("WAYLAND_DISPLAY", "wayland-1");
@@ -39,7 +39,7 @@ fn systemd_sync_imports_present_allowlisted_values_and_restarts() {
 #[test]
 fn systemd_sync_keeps_manager_state_when_calling_bus_address_is_missing() {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("systemd-sync-preserves-bus");
+    let tools = TempDirGuard::new("systemd-sync-preserves-bus");
     let log = tools.path().join("commands.log");
     write_logging_tools(&tools, &log);
     let _wayland = EnvGuard::set("WAYLAND_DISPLAY", "wayland-1");
@@ -69,7 +69,7 @@ fn systemd_sync_keeps_manager_state_when_calling_bus_address_is_missing() {
 #[test]
 fn systemd_sync_rejects_empty_import_set_without_running_manager_commands() {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("systemd-sync-empty");
+    let tools = TempDirGuard::new("systemd-sync-empty");
     let log = tools.path().join("commands.log");
     write_logging_tools(&tools, &log);
     let _wayland = EnvGuard::remove("WAYLAND_DISPLAY");
@@ -92,7 +92,7 @@ fn systemd_sync_rejects_empty_import_set_without_running_manager_commands() {
 #[test]
 fn systemd_sync_rejects_invalid_bus_before_running_manager_commands() {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("systemd-sync-invalid-bus");
+    let tools = TempDirGuard::new("systemd-sync-invalid-bus");
     let log = tools.path().join("commands.log");
     write_logging_tools(&tools, &log);
     let _wayland = EnvGuard::set("WAYLAND_DISPLAY", "wayland-1");
@@ -123,7 +123,7 @@ fn systemd_sync_stops_before_restart_when_manager_import_fails() {
 
 fn assert_systemd_sync_stops_before_restart(failing_tool: &str) {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("systemd-sync-import-failure");
+    let tools = TempDirGuard::new("systemd-sync-import-failure");
     let log = tools.path().join("commands.log");
     write_status_tools(&tools, &log, failing_tool);
     let _wayland = EnvGuard::set("WAYLAND_DISPLAY", "wayland-1");
@@ -142,11 +142,11 @@ fn assert_systemd_sync_stops_before_restart(failing_tool: &str) {
     assert!(!calls.contains("restart"));
 }
 
-fn write_logging_tools(tools: &TempToolDir, log: &Path) {
+fn write_logging_tools(tools: &TempDirGuard, log: &Path) {
     write_status_tools(tools, log, "");
 }
 
-fn write_status_tools(tools: &TempToolDir, log: &Path, failing_tool: &str) {
+fn write_status_tools(tools: &TempDirGuard, log: &Path, failing_tool: &str) {
     // A single fake manager fixture keeps command assertions consistent across cases
     for name in ["dbus-update-activation-environment", "systemctl"] {
         let status = i32::from(name == failing_tool) * 17;

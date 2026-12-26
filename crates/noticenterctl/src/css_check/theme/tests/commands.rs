@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn warns_when_command_path_points_outside_config_root() {
@@ -47,7 +47,7 @@ fn warns_when_command_path_is_host_specific_under_config_root() {
     fs::write(&script_path, "#!/bin/sh\necho 42\n").expect("write script");
     root.write(
         "xdg/unixnotis/config.toml",
-        &format!(
+        format!(
             "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),

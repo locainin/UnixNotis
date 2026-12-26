@@ -1,5 +1,5 @@
 use super::super::files::{collect_css_files, display_config_root, format_display_path};
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 use std::fs;
 use std::path::{Path, PathBuf};
 

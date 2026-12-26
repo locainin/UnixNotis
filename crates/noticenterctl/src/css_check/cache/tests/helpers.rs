@@ -8,7 +8,7 @@ use super::super::session::run_cached_parse_session;
 use crate::css_check::files::Stylesheet;
 use crate::css_check::report::CssCheckDiagnostic;
 
-pub(super) use crate::css_check::fixtures::TempDirGuard;
+pub(super) use crate::test_support::TempDirGuard;
 
 pub(super) fn pause_for_metadata_tick() {
     // Fast file swaps can land in the same timestamp slot on some filesystems

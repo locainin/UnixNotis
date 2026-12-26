@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn warns_when_css_asset_ref_leaves_config_root() {
