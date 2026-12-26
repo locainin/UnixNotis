@@ -98,9 +98,6 @@ impl IconResolverInner {
     }
 
     fn resolve_icon_name(&self, name: &str, size: i32, scale: i32) -> Option<IconResolution> {
-        if !icon_name_is_usable(name) {
-            return None;
-        }
         let key = icon_key_for_name(name, size, scale)?;
         if self.missing_names.borrow_mut().contains(&key) {
             return None;
@@ -143,10 +140,6 @@ impl IconResolverInner {
             }
         }
     }
-}
-
-const fn icon_name_is_usable(name: &str) -> bool {
-    !name.is_empty()
 }
 
 #[cfg(test)]
