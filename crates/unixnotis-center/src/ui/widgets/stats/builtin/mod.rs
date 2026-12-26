@@ -10,4 +10,5 @@ mod model;
 mod network;
 pub(in crate::ui::widgets::stats) mod worker;
 
+pub(super) use battery::BatteryState;
 pub(super) use model::{BuiltinStat, BuiltinStatKey};

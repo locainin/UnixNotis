@@ -5,7 +5,7 @@ use std::thread;
 use crossbeam_channel::TrySendError;
 use tracing::warn;
 
-use super::BuiltinStat;
+use super::{BatteryState, BuiltinStat};
 
 pub(in crate::ui::widgets::stats) struct BuiltinJob {
     // Reader state moves to the worker for one sample
@@ -20,6 +20,8 @@ pub(in crate::ui::widgets::stats) struct BuiltinSample {
     pub(in crate::ui::widgets::stats) stat: BuiltinStat,
     // Missing values represent reader failure rather than display text
     pub(in crate::ui::widgets::stats) value: Option<String>,
+    // Only a completed battery scan may change the panel power classes
+    pub(in crate::ui::widgets::stats) battery: Option<BatteryState>,
 }
 
 pub(in crate::ui::widgets::stats) struct BuiltinWorker {
@@ -75,13 +77,6 @@ impl BuiltinWorker {
             Err(TrySendError::Full(_job)) => SubmitOutcome::QueueFull,
             Err(TrySendError::Disconnected(_job)) => SubmitOutcome::WorkerUnavailable,
         }
-    }
-}
-
-impl BuiltinSample {
-    pub(in crate::ui::widgets::stats) fn read(mut stat: BuiltinStat) -> Self {
-        let value = stat.read();
-        Self { stat, value }
     }
 }
 

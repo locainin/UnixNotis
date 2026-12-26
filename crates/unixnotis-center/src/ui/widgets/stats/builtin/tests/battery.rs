@@ -1,6 +1,6 @@
 //! Battery reader tests
 
-use super::read_battery_from;
+use super::{read_battery_from, BatteryState};
 use std::fs;
 use std::path::Path;
 
@@ -28,7 +28,9 @@ fn battery_energy_values_are_weighted_by_full_capacity() {
         ],
     );
 
-    let percent = read_battery_from(temp.path()).expect("battery percent missing");
+    let percent = read_battery_from(temp.path())
+        .level
+        .expect("battery percent missing");
 
     assert_eq!(percent, "40%");
 }
@@ -59,7 +61,9 @@ fn battery_mixed_units_fall_back_to_reported_capacity() {
         ],
     );
 
-    let percent = read_battery_from(temp.path()).expect("battery percent missing");
+    let percent = read_battery_from(temp.path())
+        .level
+        .expect("battery percent missing");
 
     assert_eq!(percent, "43%");
 }
@@ -78,7 +82,7 @@ fn battery_reader_skips_devices_reported_as_absent() {
         ],
     );
 
-    assert!(read_battery_from(temp.path()).is_none());
+    assert!(read_battery_from(temp.path()).level.is_none());
 }
 
 #[test]
@@ -98,7 +102,7 @@ fn charge_and_capacity_only_packs_both_contribute() {
         "BAT1",
         &[("type", "Battery"), ("capacity", "25")],
     );
-    assert_eq!(read_battery_from(temp.path()).as_deref(), Some("50%"));
+    assert_eq!(read_battery_from(temp.path()).level.as_deref(), Some("50%"));
 }
 
 #[test]
@@ -114,7 +118,7 @@ fn peripheral_batteries_do_not_change_laptop_charge() {
         "mouse",
         &[("type", "Battery"), ("scope", "Device"), ("capacity", "17")],
     );
-    assert_eq!(read_battery_from(temp.path()).as_deref(), Some("81%"));
+    assert_eq!(read_battery_from(temp.path()).level.as_deref(), Some("81%"));
 }
 
 #[test]
@@ -129,7 +133,56 @@ fn charge_above_design_capacity_stays_bounded() {
             ("energy_full", "18446744073709551614"),
         ],
     );
-    assert_eq!(read_battery_from(temp.path()).as_deref(), Some("100%"));
+    assert_eq!(
+        read_battery_from(temp.path()).level.as_deref(),
+        Some("100%")
+    );
+}
+
+#[test]
+fn only_present_host_packs_report_direction() {
+    let temp = tempfile::tempdir().expect("battery fixture");
+    let root = temp.path();
+    for (name, ignored) in [("mouse", ("scope", "Device")), ("absent", ("present", "0"))] {
+        write_device(
+            root,
+            name,
+            &[("type", "Battery"), ("status", "Discharging"), ignored],
+        );
+    }
+    write_device(
+        root,
+        "wire",
+        &[("type", "Mains"), ("status", "Discharging")],
+    );
+    write_device(
+        root,
+        "BAT0",
+        &[("type", "Battery"), ("status", "Charging\n")],
+    );
+    // A status-only driver can still report direction
+    let reading = read_battery_from(root);
+    assert!(reading.level.is_none());
+    assert_eq!(reading.state, BatteryState::Charging);
+    for status in ["Full", "Not charging", "Unknown", "invalid"] {
+        fs::write(root.join("BAT0/status"), status).expect("set battery status");
+        assert_eq!(read_battery_from(root).state, BatteryState::Neutral);
+    }
+}
+
+#[test]
+fn conflicting_directions_are_neutral() {
+    let temp = tempfile::tempdir().expect("battery fixture");
+    let root = temp.path();
+    write_device(
+        root,
+        "BAT0",
+        &[("type", "Battery"), ("status", "Discharging")],
+    );
+    write_device(root, "BAT1", &[("type", "Battery"), ("status", "Full")]);
+    assert_eq!(read_battery_from(root).state, BatteryState::Discharging);
+    fs::write(root.join("BAT1/status"), "Charging").expect("start charging");
+    assert_eq!(read_battery_from(root).state, BatteryState::Neutral);
 }
 
 fn write_device(root: &Path, name: &str, entries: &[(&str, &str)]) {
