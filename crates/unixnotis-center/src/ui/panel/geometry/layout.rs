@@ -93,7 +93,7 @@ pub(in crate::ui::panel) fn apply_anchor(
 
 pub fn apply_panel_config(panel: &PanelWidgets, config: &Config, reserved: Option<Margins>) {
     let height = configure_window(panel, config, reserved);
-    size_content(panel, height, config.panel.fit_content);
+    size_content(panel, height, &config.panel);
 }
 
 pub(in crate::ui) fn configure_window(
@@ -121,15 +121,19 @@ pub(in crate::ui) fn configure_window(
     height
 }
 
-fn feed_limits(height: i32, chrome: i32) -> (i32, i32) {
+fn feed_limits(height: i32, chrome: i32, minimum: u16) -> (i32, i32) {
     let available = height.saturating_sub(chrome).max(1);
-    (available.min(148), available)
+    (i32::from(minimum).clamp(1, available), available)
 }
 
-pub(in crate::ui) fn size_content(panel: &PanelWidgets, height: i32, fit: bool) {
+pub(in crate::ui) fn size_content(
+    panel: &PanelWidgets,
+    height: i32,
+    config: &unixnotis_core::PanelConfig,
+) {
     let width = requested_panel_width(&panel.root);
     let scroller = &panel.sections.scroller;
-    let fit = fit && height > 0;
+    let fit = config.fit_content && height > 0;
     let policy = if fit {
         gtk::PolicyType::Automatic
     } else {
@@ -145,7 +149,7 @@ pub(in crate::ui) fn size_content(panel: &PanelWidgets, height: i32, fit: bool) 
         // CSS padding and borders can raise the shell minimum above the requested width
         let outer = width.max(panel.root.measure(gtk::Orientation::Horizontal, -1).0);
         let chrome = panel.root.measure(axis, outer).0 - scroller.measure(axis, outer).0;
-        let (min, max) = feed_limits(height, chrome);
+        let (min, max) = feed_limits(height, chrome, config.feed_min_height);
         scroller.set_max_content_height(max);
         scroller.set_min_content_height(min);
     }

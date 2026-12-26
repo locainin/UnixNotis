@@ -182,3 +182,12 @@ fn reveal_settings_update_live_and_release_a_blocked_toggle() {
         0
     );
 }
+
+#[gtk::test]
+fn fitted_feed_can_shrink_below_the_stock_minimum() {
+    let (_dir, state) = state();
+    let config = unixnotis_core::Config::parse("[panel]\nfit_content=true\nfeed_min_height=48")
+        .expect("fitted panel config");
+    crate::ui::panel::geometry::apply_panel_config(&state.panel, &config, None);
+    assert_eq!(state.panel.sections.scroller.min_content_height(), 48);
+}

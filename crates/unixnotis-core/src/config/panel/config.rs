@@ -50,6 +50,8 @@ pub struct PanelConfig {
     pub activity_strip: bool,
     /// Use the panel height as a ceiling for a content-sized notification list
     pub fit_content: bool,
+    /// Minimum feed height in logical pixels, capped by the space left below the controls
+    pub feed_min_height: u16,
     /// Disable panel motion effects without requiring GTK 4.20 media queries
     pub reduced_motion: bool,
     /// Duration of the search and quick settings reveal in milliseconds
@@ -143,6 +145,7 @@ impl Default for PanelConfig {
             action_row_visible: true,
             activity_strip: false,
             fit_content: false,
+            feed_min_height: 148,
             reduced_motion: false,
             reveal_duration_ms: 180,
             notification_section_visible: false,

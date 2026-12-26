@@ -52,7 +52,7 @@ impl UiState {
         self.clear_reload_notice(ReloadNoticeKind::Config);
         self.apply_css_reload_notice(&css);
         // The feed receives only the space left by the new header, notices and widget sections
-        geometry::size_content(&self.panel, height, self.config.panel.fit_content);
+        geometry::size_content(&self.panel, height, &self.config.panel);
         ConfigReloadOutcome::Applied {
             diagnostics: reload.diagnostics,
             css,
