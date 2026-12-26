@@ -10,13 +10,13 @@ use unixnotis_ui::presentation::{
 use crate::control::UiCommand;
 use crate::ui::icons::IconResolver;
 
-use super::super::super::super::item::RowData;
 use super::super::state::{IconSignature, NotificationRowWidgets};
 use super::actions::{update_actions, visible_action_count_from};
 use super::labels::update_notification_text;
 use super::metadata::update_metadata_labels;
 use super::thumbnail::{has_content_thumbnail, panel_lead_visual, PanelLeadVisual};
 use super::visual::{apply_visual_state, set_widget_visible_if_changed};
+use crate::ui::notifications::item::RowData;
 
 pub(in crate::ui::notifications) fn clear_notification_row(
     row: &NotificationRowWidgets,

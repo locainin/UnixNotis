@@ -4,10 +4,10 @@ use gtk::prelude::*;
 use unixnotis_core::{hooks, NotificationView, Urgency};
 use unixnotis_ui::presentation::{NotificationPresentation, TrustLevel};
 
-use super::super::super::super::item::RowData;
 use super::super::stack::{set_stack_layer_margins, stack_layer_visibility};
 use super::super::state::NotificationRowWidgets;
 use super::labels::has_visible_text;
+use crate::ui::notifications::item::RowData;
 
 pub(super) fn apply_visual_state(
     row: &NotificationRowWidgets,

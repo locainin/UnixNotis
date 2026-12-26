@@ -5,11 +5,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use unixnotis_core::{NotificationMetadataConfig, NotificationView, Urgency};
 use unixnotis_ui::presentation::NotificationPresentation;
 
-use super::super::super::super::item::RowData;
 use super::super::state::NotificationRowWidgets;
 use super::actions::visible_action_count_from;
 use super::labels::{set_label_text_if_changed, set_label_visible_if_changed};
 use super::visual::set_widget_visible_if_changed;
+use crate::ui::notifications::item::RowData;
 
 pub(super) fn update_metadata_labels(
     row: &NotificationRowWidgets,

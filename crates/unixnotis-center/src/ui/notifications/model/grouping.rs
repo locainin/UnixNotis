@@ -120,7 +120,7 @@ impl NotificationList {
         })
     }
 
-    pub(in crate::ui::notifications) fn filter_active(&self) -> bool {
+    pub(in crate::ui::notifications) const fn filter_active(&self) -> bool {
         self.filter_query.is_some() || self.time_slice.is_some()
     }
 
@@ -138,7 +138,7 @@ impl NotificationList {
                 total,
                 filter_active: false,
             };
-        };
+        }
         // Count notifications rather than GTK rows because each group adds a header row
         let matching = self
             .active_order

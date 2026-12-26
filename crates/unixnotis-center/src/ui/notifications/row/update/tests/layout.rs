@@ -62,8 +62,10 @@ fn notification_layout_reorders_images_and_resets_recycled_text_limits() {
 #[gtk::test]
 fn compact_actions_restore_stack_for_multiple_buttons() {
     let (_root, row) = notification_row();
-    let mut layout = unixnotis_core::PanelNotificationLayout::default();
-    layout.inline_actions = true;
+    let layout = unixnotis_core::PanelNotificationLayout {
+        inline_actions: true,
+        ..Default::default()
+    };
     row.actions_box.append(&gtk::Button::with_label("Open"));
     super::super::layout::apply_notification_layout(&row, layout);
     assert_eq!(
@@ -72,8 +74,5 @@ fn compact_actions_restore_stack_for_multiple_buttons() {
     );
     row.actions_box.append(&gtk::Button::with_label("Reply"));
     super::super::layout::apply_notification_layout(&row, layout);
-    assert_eq!(
-        row.actions_box.parent(),
-        Some(row.text_stack.clone().upcast())
-    );
+    assert_eq!(row.actions_box.parent(), Some(row.text_stack.upcast()));
 }
