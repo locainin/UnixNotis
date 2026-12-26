@@ -20,46 +20,50 @@ pub(super) fn resolve_toggle_icon_name(config: &ToggleWidgetConfig) -> String {
         return requested.to_string();
     };
     let theme = gtk::IconTheme::for_display(&display);
-    // Kind is inferred once and reused across airplane overrides and fallbacks
+    // Only airplane requests prefer symbolic flightmode icons over a matching theme icon
+    let airplane = contains_token(requested, "airplane");
+    let available = theme.has_icon(requested);
+    if available && !airplane {
+        return requested.to_owned();
+    }
     let kind = infer_toggle_icon_kind(config, requested);
-
-    // Prefer flightmode aliases for airplane when available
-    // Several icon themes provide better airplane visuals under these names
-    if kind == ToggleIconKind::Airplane {
-        if let Some(preferred) = preferred_airplane_icon_name(requested, &theme) {
-            return preferred;
+    if airplane && kind == ToggleIconKind::Airplane {
+        if let Some(preferred) = FLIGHT_ICONS.iter().find(|icon| theme.has_icon(icon)) {
+            return (*preferred).to_owned();
+        }
+    }
+    if available {
+        return requested.to_owned();
+    }
+    if !requested.ends_with("-symbolic") {
+        let symbolic = format!("{requested}-symbolic");
+        if theme.has_icon(&symbolic) {
+            return symbolic;
         }
     }
 
-    // Keep configured icon when the active theme has it
-    // This preserves user and default config intent, including airplane styling
-    if theme.has_icon(requested) {
-        return requested.to_string();
-    }
-
-    // Some themes expose only symbolic or only non-symbolic aliases
-    if let Some(alias) = resolve_symbolic_alias(requested, &theme) {
-        return alias;
-    }
-
-    // Infer semantic kind from kind/label/requested name so custom configs still map well
-    for fallback in toggle_icon_fallbacks(kind) {
-        if theme.has_icon(fallback) {
-            return fallback.to_string();
-        }
-    }
-
-    // Always attempt safe generic symbols before returning a possibly-missing request
-    // This prevents red missing-icon placeholders when themes omit airplane aliases
-    for fallback in common_icon_fallbacks() {
-        if theme.has_icon(fallback) {
-            return fallback.to_string();
-        }
-    }
-
-    // Keep original request as the absolute final fallback
-    requested.to_string()
+    // Try semantic matches before generic symbols in themes with limited coverage
+    toggle_icon_fallbacks(kind)
+        .iter()
+        .chain(COMMON_ICONS)
+        .find(|icon| theme.has_icon(icon))
+        .copied()
+        .unwrap_or(requested)
+        .to_owned()
 }
+
+const FLIGHT_ICONS: &[&str] = &[
+    "network-flightmode-on-symbolic",
+    "network-flightmode-off-symbolic",
+    "network-flightmode-on",
+    "flightmode-on",
+];
+
+const COMMON_ICONS: &[&str] = &[
+    "applications-system-symbolic",
+    "preferences-system-symbolic",
+    "network-wireless-symbolic",
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ToggleIconKind {
@@ -70,99 +74,38 @@ enum ToggleIconKind {
     Unknown,
 }
 
-fn resolve_symbolic_alias(requested: &str, theme: &gtk::IconTheme) -> Option<String> {
-    // Preserve symbolic icon intent for toggle styling consistency
-    if requested.ends_with("-symbolic") {
-        return None;
-    }
-
-    // Try adding -symbolic for themes that only expose symbolic names
-    {
-        let symbolic = format!("{requested}-symbolic");
-        if theme.has_icon(&symbolic) {
-            return Some(symbolic);
-        }
-    }
-    None
-}
-
 fn infer_toggle_icon_kind(config: &ToggleWidgetConfig, requested: &str) -> ToggleIconKind {
-    // Normalize all signal sources so matching is case-insensitive
-    let kind = config
-        .kind
-        .as_deref()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let label = config.label.to_ascii_lowercase();
-    let requested = requested.to_ascii_lowercase();
-    // Sources include kind, label, and icon to support older custom configs
-    let sources = [kind.as_str(), label.as_str(), requested.as_str()];
-
-    // Bluetooth is matched first to avoid wireless overlap ambiguity
-    if matches_any(&sources, &["bluetooth", "bluez", "network-bluetooth"]) {
-        return ToggleIconKind::Bluetooth;
-    }
-    // Airplane includes multiple aliases for legacy and custom config names
-    if matches_any(
-        &sources,
-        &[
-            "airplane",
-            "flightmode",
-            "flight-mode",
-            "flight_mode",
-            "network-flightmode",
-        ],
-    ) {
-        return ToggleIconKind::Airplane;
-    }
-    // Backend aliases only affect icon choice; commands still come from config
-    if matches_any(
-        &sources,
-        &["night", "sunset", "gamma", "wlsunset", "hyprsunset"],
-    ) {
-        return ToggleIconKind::Night;
-    }
-    // Wifi falls back last because many icon names include generic network terms
-    if matches_any(
-        &sources,
-        &["wifi", "wi-fi", "wireless", "wlan", "network-wireless"],
-    ) {
-        return ToggleIconKind::Wifi;
+    let sources = [
+        config.kind.as_deref().unwrap_or_default(),
+        &config.label,
+        requested,
+    ];
+    // Bluetooth names can also contain "wireless", so priority matters
+    for (kind, tokens) in [
+        (ToggleIconKind::Bluetooth, &["bluetooth", "bluez"][..]),
+        (
+            ToggleIconKind::Airplane,
+            &["airplane", "flightmode", "flight-mode", "flight_mode"],
+        ),
+        (ToggleIconKind::Night, &["night", "sunset", "gamma"]),
+        (ToggleIconKind::Wifi, &["wifi", "wi-fi", "wireless", "wlan"]),
+    ] {
+        if sources
+            .iter()
+            .any(|source| tokens.iter().any(|token| contains_token(source, token)))
+        {
+            return kind;
+        }
     }
     ToggleIconKind::Unknown
 }
 
-fn matches_any(sources: &[&str], needles: &[&str]) -> bool {
-    // Substring matching handles values like network-flightmode-on and flight_mode
-    sources.iter().copied().any(|source| {
-        needles
-            .iter()
-            .copied()
-            .any(|needle| source.contains(needle))
-    })
-}
-
-fn preferred_airplane_icon_name(requested: &str, theme: &gtk::IconTheme) -> Option<String> {
-    let requested = requested.to_ascii_lowercase();
-    if !requested.contains("airplane") {
-        // Limit this override to airplane-labeled requests only
-        return None;
-    }
-
-    for candidate in [
-        // Prefer symbolic flightmode aliases to avoid dark hardcoded airplane glyphs
-        "network-flightmode-on-symbolic",
-        "network-flightmode-off-symbolic",
-        // Keep non-symbolic fallbacks for themes without symbolic variants
-        "network-flightmode-on",
-        "flightmode-on",
-    ] {
-        if theme.has_icon(candidate) {
-            // First match keeps icon selection stable across refreshes
-            return Some(candidate.to_string());
-        }
-    }
-    None
+fn contains_token(source: &str, token: &str) -> bool {
+    // Static ASCII tokens also match compound names such as network-flightmode-on
+    source
+        .as_bytes()
+        .windows(token.len())
+        .any(|part| part.eq_ignore_ascii_case(token.as_bytes()))
 }
 
 const fn toggle_icon_fallbacks(kind: ToggleIconKind) -> &'static [&'static str] {
@@ -224,15 +167,6 @@ const fn toggle_icon_fallbacks(kind: ToggleIconKind) -> &'static [&'static str] 
         ],
         ToggleIconKind::Unknown => &[],
     }
-}
-
-const fn common_icon_fallbacks() -> &'static [&'static str] {
-    &[
-        // Generic symbols prevent missing-icon placeholders when kind-specific names are absent
-        "applications-system-symbolic",
-        "preferences-system-symbolic",
-        "network-wireless-symbolic",
-    ]
 }
 
 #[cfg(test)]

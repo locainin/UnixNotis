@@ -138,27 +138,18 @@ fn sign_can_start_token(bytes: &[u8], start: usize) -> bool {
 }
 
 pub(in super::super) fn parse_muted(text: &str) -> bool {
-    // Keep checks allocation-free since this runs on every refresh cycle
-    contains_ascii_case_insensitive(text, "muted")
-        || contains_ascii_case_insensitive(text, "mute: yes")
-}
-
-fn contains_ascii_case_insensitive(haystack: &str, needle: &str) -> bool {
-    // ASCII byte scan avoids extra allocations and locale-sensitive behavior
-    let haystack = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
-        return true;
+    // Match whole wpctl and pactl markers so "unmuted" cannot select the muted icon
+    let mut previous = "";
+    for word in text.split_ascii_whitespace() {
+        let token = word.trim_matches(['[', ']', '(', ')']);
+        if (token.eq_ignore_ascii_case("muted") && !previous.eq_ignore_ascii_case("not"))
+            || (token.eq_ignore_ascii_case("yes") && previous.eq_ignore_ascii_case("mute:"))
+        {
+            return true;
+        }
+        previous = token;
     }
-    if haystack.len() < needle.len() {
-        return false;
-    }
-    haystack.windows(needle.len()).any(|window| {
-        window
-            .iter()
-            .zip(needle)
-            .all(|(lhs, rhs)| lhs.to_ascii_lowercase() == *rhs)
-    })
+    false
 }
 
 #[cfg(test)]
