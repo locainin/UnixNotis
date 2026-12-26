@@ -36,6 +36,10 @@ pub struct PanelConfig {
     pub search_magnifier_icon: String,
     /// Show the search entry without requiring the search toggle first
     pub search_visible: bool,
+    /// Show the total and filtered count beside the title
+    pub count_visible: bool,
+    /// Initial state of the quick settings area
+    pub widgets_collapsed: bool,
     /// Show the compact utility action row below the header
     pub action_row_visible: bool,
     /// Interactive distribution of notification arrival times
@@ -44,6 +48,8 @@ pub struct PanelConfig {
     pub fit_content: bool,
     /// Disable panel motion effects without requiring GTK 4.20 media queries
     pub reduced_motion: bool,
+    /// Duration of the search and quick settings reveal in milliseconds
+    pub reveal_duration_ms: u32,
     /// Wrap the notification list in a titled section
     pub notification_section_visible: bool,
     /// Let the notification list consume remaining vertical panel space
@@ -124,10 +130,13 @@ impl Default for PanelConfig {
             search_placeholder: "Search app, title, or message".to_string(),
             search_magnifier_icon: "system-search-symbolic".to_string(),
             search_visible: false,
+            count_visible: true,
+            widgets_collapsed: false,
             action_row_visible: true,
             activity_strip: false,
             fit_content: false,
             reduced_motion: false,
+            reveal_duration_ms: 180,
             notification_section_visible: false,
             notification_list_expand: true,
             notification_metadata_visible: false,

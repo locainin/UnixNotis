@@ -32,9 +32,8 @@ fn popup_defaults_include_edge_clearance_for_card_shadow() {
 }
 
 #[test]
-fn popup_config_without_hover_setting_enables_pause_for_upgrade_compatibility() {
-    let popup: PopupConfig = toml::from_str("width = 420")
-        .expect("popup config written before hover pause should parse");
+fn omitted_hover_setting_preserves_pause() {
+    let popup: PopupConfig = toml::from_str("width = 420").expect("parse partial popup config");
 
     assert!(popup.pause_on_hover);
     assert_eq!(popup.width, 420);
@@ -54,4 +53,13 @@ fn popup_composition_options_parse_as_small_bounded_choices() {
     assert_eq!(popup.max_primary_actions, 1);
     assert_eq!(popup.transition, PopupTransition::SlideDown);
     assert_eq!(popup.transition_duration_ms, 320);
+}
+
+#[test]
+fn popup_avatar_size_is_bounded_and_zero_disables_it() {
+    for (requested, expected) in [(0, 0), (1, 16), (40, 40), (255, 96)] {
+        let config = crate::Config::parse(&format!("[popups]\navatar_size = {requested}"))
+            .expect("parse avatar size");
+        assert_eq!(config.popups.avatar_size, expected);
+    }
 }

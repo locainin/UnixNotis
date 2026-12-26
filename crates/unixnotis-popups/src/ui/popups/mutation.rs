@@ -152,6 +152,10 @@ impl UiState {
             self.add_popup_internal(notification, refresh_visibility);
             return false;
         };
+        if new_generation {
+            // Even queued rows may have a running timer from an earlier appearance
+            entry.clear_hide_state();
+        }
         entry.notification = notification;
         entry.icon_source_generation = self.icon_source_generation;
         let rebuilt_visible_row = entry.is_materialized() && self.rebuild_materialized_popup(id);
@@ -207,10 +211,10 @@ impl UiState {
     }
 
     pub(in crate::ui) fn hide_popup_if_generation(&mut self, key: NotificationKey) {
-        let matches = self
-            .popups
-            .get(&key.id)
-            .is_some_and(|entry| entry.notification.key() == key);
+        // A pending hide can outlive a daemon reconnect that reuses the same key
+        let matches = self.popups.get(&key.id).is_some_and(|entry| {
+            entry.notification.key() == key && entry.hide_timer_callback_fired()
+        });
         if !matches {
             return;
         }

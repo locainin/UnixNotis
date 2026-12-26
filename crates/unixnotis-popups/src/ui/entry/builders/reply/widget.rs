@@ -17,6 +17,7 @@ pub(in crate::ui::entry) fn build_inline_reply(
     notification: &NotificationView,
     view: &PopupEntryViewModel,
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
+    duration_ms: u32,
 ) -> Option<gtk::Box> {
     if view.kind != PopupKind::Communication || view.trust.reply != ReplyPresentation::Available {
         return None;
@@ -32,7 +33,7 @@ pub(in crate::ui::entry) fn build_inline_reply(
     let revealer = gtk::Revealer::new();
     revealer.set_reveal_child(false);
     revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
-    revealer.set_transition_duration(200);
+    revealer.set_transition_duration(duration_ms);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let input_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let entry = gtk::Entry::new();

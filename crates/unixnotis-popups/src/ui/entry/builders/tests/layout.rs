@@ -52,7 +52,8 @@ fn popup_separates_application_identity_from_conversation_avatar() {
         .build();
     app.register(None::<&gtk::gio::Cancellable>)
         .expect("register avatar grid application");
-    let config = Config::default();
+    let config = Config::parse("[popups]\navatar_size = 32\ntimestamp_visible = false")
+        .expect("parse popup appearance");
     let root = std::env::temp_dir().join("unixnotis-popup-avatar-grid");
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
@@ -101,6 +102,38 @@ fn popup_separates_application_identity_from_conversation_avatar() {
     assert!(!application_icon.has_css_class("unixnotis-popup-conversation-avatar"));
     assert!(application_identity.has_css_class("unixnotis-popup-application-icon-slot"));
     assert!(conversation_icon.has_css_class("unixnotis-popup-conversation-avatar"));
+    assert_eq!(conversation_icon.pixel_size(), 32);
+    let trailing = header_row.last_child().expect("trailing controls");
+    assert!(!trailing
+        .first_child()
+        .is_some_and(|c| c.has_css_class("unixnotis-popup-time")));
+    state.config.popups = Config::parse("[popups]\navatar_size = 0")
+        .expect("hide avatar")
+        .popups;
+    let compact = build_popup_grid(
+        &mut state,
+        &notification,
+        &view,
+        PopupLayout {
+            css_class: "unixnotis-popup-communication-content",
+            body_lines: 5,
+            show_reply_note: true,
+        },
+    );
+    assert!(compact
+        .widget
+        .child_at(0, 1)
+        .expect("message row")
+        .first_child()
+        .expect("message")
+        .has_css_class("unixnotis-popup-message"));
+    assert!(compact
+        .widget
+        .child_at(0, 0)
+        .expect("application row")
+        .first_child()
+        .expect("identity slot")
+        .has_css_class("unixnotis-popup-application-icon-slot"));
     assert!(!conversation_avatar.has_css_class("unixnotis-identity-avatar"));
     assert!(message_row.last_child().is_some());
     assert!(header_row.has_css_class("unixnotis-popup-header-row"));

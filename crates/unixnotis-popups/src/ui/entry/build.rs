@@ -81,7 +81,16 @@ impl UiState {
         set_class_state(&root, hooks::popup_card::HAS_IMAGE, rendered.has_image);
         content.append(&rendered.widget);
 
-        if let Some(reply) = build_inline_reply(notification, &view, &self.command_tx) {
+        if let Some(reply) = build_inline_reply(
+            notification,
+            &view,
+            &self.command_tx,
+            popup_duration(
+                self.config.panel.reduced_motion,
+                self.config.popups.transition,
+                self.config.popups.transition_duration_ms,
+            ),
+        ) {
             content.append(&reply);
         }
         if let Some(actions) = build_action_row(
@@ -185,25 +194,36 @@ impl UiState {
     }
 }
 
+const fn popup_duration(
+    reduced_motion: bool,
+    transition: PopupTransition,
+    duration_ms: u32,
+) -> u32 {
+    if reduced_motion || matches!(transition, PopupTransition::None) {
+        0
+    } else {
+        duration_ms
+    }
+}
+
 fn configure_popup_transition(
     revealer: &gtk::Revealer,
     reduced_motion: bool,
     transition: PopupTransition,
     duration_ms: u32,
 ) {
-    if reduced_motion {
-        // Accessibility policy always removes motion, regardless of theme choice
-        revealer.set_transition_type(gtk::RevealerTransitionType::None);
-        revealer.set_transition_duration(0);
-        return;
-    }
-
-    let (transition_type, duration) = match transition {
-        PopupTransition::Fade => (gtk::RevealerTransitionType::Crossfade, duration_ms),
-        PopupTransition::SlideDown => (gtk::RevealerTransitionType::SlideDown, duration_ms),
-        PopupTransition::None => (gtk::RevealerTransitionType::None, 0),
+    use gtk::RevealerTransitionType as Motion;
+    let duration = popup_duration(reduced_motion, transition, duration_ms);
+    let kind = match transition {
+        _ if duration == 0 => Motion::None,
+        PopupTransition::Fade => Motion::Crossfade,
+        PopupTransition::SlideDown => Motion::SlideDown,
+        PopupTransition::SlideUp => Motion::SlideUp,
+        PopupTransition::SlideLeft => Motion::SlideLeft,
+        PopupTransition::SlideRight => Motion::SlideRight,
+        PopupTransition::None => Motion::None,
     };
-    revealer.set_transition_type(transition_type);
+    revealer.set_transition_type(kind);
     revealer.set_transition_duration(duration);
 }
 

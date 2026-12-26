@@ -211,3 +211,22 @@ pub(super) fn notification() -> NotificationView {
         popup_hide_after_ms: 0,
     }
 }
+
+#[gtk::test]
+fn directional_popup_transitions_respect_reduced_motion() {
+    use gtk::RevealerTransitionType as Transition;
+    let revealer = gtk::Revealer::new();
+    for (name, kind) in [
+        ("slide_up", Transition::SlideUp),
+        ("slide_left", Transition::SlideLeft),
+        ("slide_right", Transition::SlideRight),
+    ] {
+        let config = unixnotis_core::Config::parse(&format!("[popups]\ntransition = '{name}'"))
+            .expect("parse transition");
+        super::configure_popup_transition(&revealer, false, config.popups.transition, 125);
+        assert_eq!(revealer.transition_type(), kind);
+        assert_eq!(revealer.transition_duration(), 125);
+        super::configure_popup_transition(&revealer, true, config.popups.transition, 125);
+        assert_eq!(revealer.transition_type(), Transition::None);
+    }
+}

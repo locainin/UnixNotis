@@ -32,3 +32,15 @@ fn full_template_accepts_an_appended_rule() {
     let parsed = Config::parse(&text).expect("append rule");
     assert_eq!(parsed.rules[0].silent, Some(true));
 }
+
+#[test]
+fn editing_guides_include_the_available_layout_choices() {
+    let starter = crate::render_starter_config_toml().expect("starter");
+    let full = render_default_config_toml(&Config::default()).expect("full example");
+    assert!(full.contains("Search and quick settings reveal"));
+    for text in [starter, full] {
+        assert!(text.contains("flat"));
+        assert!(text.contains("slide_up"));
+        assert!(text.contains("grouping = \"collapsed\""));
+    }
+}

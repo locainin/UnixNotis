@@ -13,6 +13,9 @@ const MAX_METADATA_TEXT_CHARS: usize = 128;
 const MAX_ICON_NAME_CHARS: usize = 128;
 
 pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
+    // The stack has two rear widgets and GTK measures gaps as part of each row
+    panel.notification_layout.stack_layers = panel.notification_layout.stack_layers.min(2);
+    panel.notification_layout.row_spacing = panel.notification_layout.row_spacing.min(32);
     // Text limits bound the height of a single notification card
     panel.notification_layout.title_lines = panel.notification_layout.title_lines.clamp(1, 12);
     panel.notification_layout.body_lines = panel.notification_layout.body_lines.clamp(1, 12);

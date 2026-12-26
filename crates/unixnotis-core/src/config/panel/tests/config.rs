@@ -157,3 +157,16 @@ fn notification_layout_omissions_preserve_defaults_and_bounds() {
             .is_err()
     );
 }
+
+#[test]
+fn notification_grouping_and_spacing_are_checked() {
+    let report = crate::Config::parse_with_report(
+        "[panel.notification_layout]\ngrouping = 'expanded'\nstack_layers = 4\nrow_spacing = 60",
+    )
+    .expect("parse notification layout");
+    let layout = report.config.panel.notification_layout;
+    assert_eq!(layout.grouping, crate::NotificationGrouping::Expanded);
+    assert_eq!(layout.stack_layers, 2);
+    assert_eq!(layout.row_spacing, 32);
+    assert!(crate::Config::parse("[panel.notification_layout]\ngrouping = 'other'").is_err());
+}
