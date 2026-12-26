@@ -2,10 +2,9 @@
 
 use std::path::Path;
 
-use crate::filesystem::{make_file_executable, write_file_atomic};
+use crate::filesystem::{make_file_executable, write_file_atomic, write_file_if_missing};
 use crate::{Config, DEFAULT_SCRIPTS};
 
-use super::script_migrations::is_legacy_stock_script;
 use super::ConfigError;
 
 impl Config {
@@ -17,12 +16,12 @@ impl Config {
     pub fn ensure_default_scripts_in(config_dir: &Path) -> Result<(), ConfigError> {
         for script in DEFAULT_SCRIPTS {
             let path = config_dir.join(script.relative_path);
-            // Known stock versions can move forward while all edited helpers stay untouched
-            if !path.exists() || is_legacy_stock_script(&path, script.relative_path) {
-                write_default_script(&path, script.contents)?;
+            // Preserve existing helpers even if another process creates one during startup
+            let created = write_file_if_missing(&path, script.contents.as_bytes(), 0o755)
+                .map_err(|err| ConfigError::ReadFailed(err.to_string()))?;
+            if !created {
+                set_executable(&path)?;
             }
-            // Relative commands run the helper directly, so execute bits must be present
-            set_executable(&path)?;
         }
         Ok(())
     }
@@ -41,8 +40,6 @@ impl Config {
 }
 
 fn write_default_script(path: &Path, contents: &str) -> Result<(), ConfigError> {
-    // Script reset uses the same atomic path as startup provisioning
-    // This keeps installer resets from leaving half-written helpers behind
     write_file_atomic(path, contents.as_bytes(), 0o755)
         .map_err(|err| ConfigError::ReadFailed(err.to_string()))?;
     set_executable(path)
