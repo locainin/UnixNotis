@@ -15,7 +15,7 @@ use super::output::{
 };
 use super::process::{kill_child_process, kill_process_group};
 
-pub(in crate::ui::widgets::command_runtime::command) fn build_command_runtime() -> Option<Runtime> {
+pub(in crate::ui::widgets::command_runtime) fn build_command_runtime() -> Option<Runtime> {
     // A current-thread runtime keeps frequent widget probes lightweight
     tokio::runtime::Builder::new_current_thread()
         .enable_io()
@@ -31,7 +31,7 @@ pub(in crate::ui::widgets::command_runtime::command) fn build_command_runtime() 
         .ok()
 }
 
-pub(in crate::ui::widgets::command_runtime::command) fn run_command_with_timeout(
+pub(in crate::ui::widgets::command_runtime) fn run_command_with_timeout(
     cmd: &CommandSpec,
     timeout: Duration,
     runtime: Option<&Runtime>,

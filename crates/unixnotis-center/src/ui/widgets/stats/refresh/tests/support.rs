@@ -2,7 +2,7 @@
 
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
 use crate::ui::widgets::stats::builtin::BuiltinStat;
-use crate::ui::widgets::stats::card::StatItem;
+use crate::ui::widgets::stats::StatItem;
 use unixnotis_core::StatWidgetConfig;
 
 static GTK_INIT: std::sync::Once = std::sync::Once::new();

@@ -17,9 +17,7 @@ const SHELL_FALLBACK_CACHE_LIMIT: usize = 64;
 
 static COMMAND_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-pub(in crate::ui::widgets::command_runtime::command) fn set_command_config_dir(
-    config_dir: PathBuf,
-) -> bool {
+pub(in crate::ui::widgets::command_runtime) fn set_command_config_dir(config_dir: PathBuf) -> bool {
     // Widget commands are built after startup, so retain the active custom config root
     if COMMAND_CONFIG_DIR.get() == Some(&config_dir) {
         return true;
@@ -37,9 +35,7 @@ pub(super) fn spawn_capture_command(cmd: &CommandSpec) -> std::io::Result<Child>
     command.spawn()
 }
 
-pub(in crate::ui::widgets::command_runtime::command) fn build_command(
-    cmd: &CommandSpec,
-) -> Command {
+pub(in crate::ui::widgets::command_runtime) fn build_command(cmd: &CommandSpec) -> Command {
     let mut command = match cmd {
         CommandSpec::Direct { program, args, env } => {
             let mut command = Command::new(resolve_direct_program(program));
@@ -149,7 +145,7 @@ fn resolve_direct_program(program: &Path) -> PathBuf {
     resolve_direct_program_from_root(command_config_dir().as_deref(), program)
 }
 
-pub(in crate::ui::widgets::command_runtime::command) fn command_config_dir() -> Option<PathBuf> {
+pub(in crate::ui::widgets::command_runtime) fn command_config_dir() -> Option<PathBuf> {
     if let Some(config_dir) = COMMAND_CONFIG_DIR.get() {
         return Some(config_dir.clone());
     }

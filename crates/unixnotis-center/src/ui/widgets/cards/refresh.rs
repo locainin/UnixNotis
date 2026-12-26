@@ -11,7 +11,7 @@ use super::common::apply_cached_value;
 use super::CardItem;
 use crate::diagnostics::panel_debug as debug;
 use crate::ui::widgets::command_runtime::backoff::INFLIGHT_REFRESH_RECHECK;
-use crate::ui::widgets::command_runtime::command::{
+use crate::ui::widgets::command_runtime::{
     run_command_capture_async, run_command_capture_with_timeout_async,
 };
 use crate::ui::widgets::plugin::{parse_card_plugin_payload, PluginOutputLimits};

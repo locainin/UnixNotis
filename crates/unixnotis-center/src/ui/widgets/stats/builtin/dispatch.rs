@@ -1,7 +1,10 @@
 //! Built-in reader dispatch and stateful sample formatting
 
-use super::{read_battery, read_cpu_sample, read_loadavg, read_memory, read_network};
-use crate::ui::widgets::stats::builtin::model::{BuiltinStat, BuiltinStatKind, BuiltinState};
+use super::model::{BuiltinStat, BuiltinStatKind, BuiltinState};
+use super::{
+    battery::read_battery, cpu::read_cpu_sample, load::read_loadavg, memory::read_memory,
+    network::read_network,
+};
 
 impl BuiltinStat {
     pub(in crate::ui::widgets::stats) fn read(&mut self) -> Option<String> {

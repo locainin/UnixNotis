@@ -9,7 +9,7 @@ use tracing::warn;
 use unixnotis_core::CommandSpec;
 
 use super::worker::CommandJob;
-use crate::ui::widgets::command_runtime::command::CommandKind;
+use crate::ui::widgets::command_runtime::CommandKind;
 
 // Keep refresh overflow bounded
 const COALESCED_REFRESH_CAPACITY: usize = 256;

@@ -7,7 +7,7 @@ use super::{
     next_delayed_wake, next_ready_delayed_job_index, try_enqueue_delayed_job, DelayedSlowQueue,
     DelayedState,
 };
-use crate::ui::widgets::command_runtime::command::{CommandKind, CommandPlan};
+use crate::ui::widgets::command_runtime::{CommandKind, CommandPlan};
 use unixnotis_core::CommandSpec;
 
 fn job(cmd: &str) -> CommandJob {

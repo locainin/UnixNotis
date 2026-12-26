@@ -1,7 +1,7 @@
 //! Built-in statistic source detection
 
 use super::model::{BuiltinStat, BuiltinStatKind};
-use super::readers::extract_iface;
+use super::network::extract_iface;
 
 impl BuiltinStat {
     pub(in crate::ui::widgets::stats) fn from_command(cmd: &str) -> Option<Self> {

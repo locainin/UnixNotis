@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::Path;
 
-pub(in crate::ui::widgets::stats::builtin) fn read_battery() -> Option<String> {
+pub(super) fn read_battery() -> Option<String> {
     read_battery_from(Path::new("/sys/class/power_supply"))
 }
 

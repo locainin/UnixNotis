@@ -10,7 +10,7 @@ use unixnotis_core::{
     css::hooks, CommandSpec, IconAssetResolver, PanelDebugLevel, ToggleLayout, ToggleWidgetConfig,
 };
 
-use super::super::command_runtime::command::run_action_command_with_completion;
+use super::super::command_runtime::run_action_command_with_completion;
 use super::super::command_runtime::watch::{start_command_watch, CommandWatch};
 use super::super::icon_image::image_from_icon_config;
 use crate::diagnostics::panel_debug as debug;

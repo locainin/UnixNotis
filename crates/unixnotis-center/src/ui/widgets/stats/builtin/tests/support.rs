@@ -4,12 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(in crate::ui::widgets::stats::builtin::readers) struct TempDir {
+pub(in crate::ui::widgets::stats::builtin) struct TempDir {
     path: PathBuf,
 }
 
 impl TempDir {
-    pub(in crate::ui::widgets::stats::builtin::readers) fn new(prefix: &str) -> Self {
+    pub(in crate::ui::widgets::stats::builtin) fn new(prefix: &str) -> Self {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -19,7 +19,7 @@ impl TempDir {
         Self { path }
     }
 
-    pub(in crate::ui::widgets::stats::builtin::readers) fn path(&self) -> &Path {
+    pub(in crate::ui::widgets::stats::builtin) fn path(&self) -> &Path {
         &self.path
     }
 }
@@ -31,7 +31,7 @@ impl Drop for TempDir {
     }
 }
 
-pub(in crate::ui::widgets::stats::builtin::readers) fn write_device(
+pub(in crate::ui::widgets::stats::builtin) fn write_device(
     root: &Path,
     name: &str,
     entries: &[(&str, &str)],

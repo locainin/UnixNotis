@@ -6,12 +6,9 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use super::super::model::BuiltinState;
+use super::model::BuiltinState;
 
-pub(in crate::ui::widgets::stats::builtin) fn read_network(
-    state: &mut BuiltinState,
-    iface: &mut Option<String>,
-) -> Option<String> {
+pub(super) fn read_network(state: &mut BuiltinState, iface: &mut Option<String>) -> Option<String> {
     if iface.is_none() {
         // Choose a stable default interface once to avoid flicker between refreshes
         *iface = pick_default_iface();
@@ -171,7 +168,7 @@ fn format_rate(rate: f64) -> String {
     }
 }
 
-pub(in crate::ui::widgets::stats::builtin) fn extract_iface(cmd: &str) -> Option<String> {
+pub(super) fn extract_iface(cmd: &str) -> Option<String> {
     let marker = "/sys/class/net/";
     let start = cmd.find(marker)? + marker.len();
     let rest = &cmd[start..];

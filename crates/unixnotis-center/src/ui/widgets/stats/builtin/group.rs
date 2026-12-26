@@ -7,7 +7,7 @@ use gtk::glib;
 
 use super::worker::{BuiltinJob, BuiltinSample, BuiltinWorker, SubmitOutcome};
 use super::{BuiltinStat, BuiltinStatKey};
-use crate::ui::widgets::stats::card::StatItem;
+use crate::ui::widgets::stats::StatItem;
 
 pub(in crate::ui::widgets::stats) struct RefreshGroup {
     // One reader is enough for every card that points at the same source

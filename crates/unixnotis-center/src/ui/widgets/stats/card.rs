@@ -3,17 +3,14 @@
 use gtk::prelude::*;
 use unixnotis_core::{css::hooks, IconAssetResolver, StatWidgetConfig};
 
-use super::super::builtin::BuiltinStat;
-use super::super::style::stat_kind_css_class;
+use super::builtin::BuiltinStat;
+use super::style::stat_kind_css_class;
 use super::StatItem;
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
 use crate::ui::widgets::icon_image::image_from_icon_config;
 
 impl StatItem {
-    pub(in crate::ui::widgets::stats) fn new(
-        config: StatWidgetConfig,
-        icon_resolver: &IconAssetResolver,
-    ) -> Self {
+    pub(super) fn new(config: StatWidgetConfig, icon_resolver: &IconAssetResolver) -> Self {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.add_css_class(hooks::stat_card::ROOT);
         if config.plugin.is_some() {
@@ -84,7 +81,7 @@ impl StatItem {
         }
     }
 
-    pub(in crate::ui::widgets::stats) const fn root(&self) -> &gtk::Box {
+    pub(super) const fn root(&self) -> &gtk::Box {
         &self.root
     }
 }

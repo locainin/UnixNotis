@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::super::value::format_command_value;
-use crate::ui::widgets::command_runtime::command::run_action_command_with_completion;
+use crate::ui::widgets::command_runtime::run_action_command_with_completion;
 use unixnotis_core::{CommandSpec, PanelDebugLevel};
 
 use crate::diagnostics::panel_debug as debug;

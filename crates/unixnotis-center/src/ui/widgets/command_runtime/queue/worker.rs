@@ -87,7 +87,7 @@ impl CommandWorker {
     }
 }
 
-pub(in crate::ui::widgets::command_runtime::command) fn enqueue_command(
+pub(in crate::ui::widgets::command_runtime) fn enqueue_command(
     cmd: CommandSpec,
     plan: CommandPlan,
     respond: Option<async_channel::Sender<Result<std::process::Output, std::io::Error>>>,

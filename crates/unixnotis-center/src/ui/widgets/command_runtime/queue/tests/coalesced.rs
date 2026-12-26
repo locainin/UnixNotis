@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use super::super::worker::CommandJob;
 use super::{insert_coalesced_job, CoalescedRefreshState};
-use crate::ui::widgets::command_runtime::command::{CommandKind, CommandPlan};
+use crate::ui::widgets::command_runtime::{CommandKind, CommandPlan};
 use unixnotis_core::CommandSpec;
 
 fn job(cmd: CommandSpec, kind: CommandKind) -> CommandJob {
