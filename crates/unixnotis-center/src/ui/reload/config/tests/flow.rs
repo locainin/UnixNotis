@@ -200,3 +200,36 @@ fn grid_spacing_reloads_for_every_widget_kind() {
         }
     }
 }
+
+#[gtk::test]
+fn fit_content_reserves_space_for_reloaded_widgets() {
+    let (_dir, mut state) = state();
+    state.panel_visible = true;
+    let mut config = state.config.clone();
+    config.panel.fit_content = true;
+    config.panel.height_override = Some(640);
+    config.panel.respect_work_area = false;
+    config.panel.reduced_motion = true;
+    let mut reload = |config: &unixnotis_core::Config| {
+        write_config(&state.config_path, config);
+        assert!(matches!(
+            state.reload_config(),
+            ConfigReloadOutcome::Applied { .. }
+        ));
+        state.panel.sections.scroller.max_content_height()
+    };
+
+    let empty = reload(&config);
+    config.widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        subtitle: Some("Notes".into()),
+        ..CardWidgetConfig::default()
+    });
+    let with_card = reload(&config);
+    assert!(
+        with_card < empty,
+        "feed budget stayed at {with_card} of {empty}"
+    );
+    config.widgets.cards.clear();
+    assert_eq!(reload(&config), empty);
+}
