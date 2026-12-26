@@ -4,8 +4,8 @@ use crate::test_support::{test_env_lock, EnvGuard};
 
 #[test]
 fn import_runner_reports_a_missing_bundle() {
-    let missing = std::env::temp_dir().join("unixnotis-missing-runner-bundle.unixnotis");
-    let _ = fs::remove_file(&missing);
+    let root = TempDirGuard::new("runner");
+    let missing = root.path.join("missing.unixnotis");
 
     let error = crate::preset::import::run_import(&missing, &[], true, false, false)
         .expect_err("missing bundle should fail");

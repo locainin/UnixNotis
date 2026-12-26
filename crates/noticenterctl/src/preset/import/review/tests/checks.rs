@@ -1,32 +1,16 @@
 use super::super::checks::{review_import_config, ImportedExecContent};
 use crate::preset::archive::BundleFile;
+use crate::preset::tests::lexical_root;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn temp_root(name: &str) -> PathBuf {
-    // Unique absolute paths keep these lexical checks stable under parallel cargo runs
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock moved backwards")
-        .as_nanos();
-    let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!(
-        "unixnotis-preset-import-checks-{name}-{stamp}-{serial}"
-    ))
-}
-
 fn review<'a>(config: &[u8], files: &'a [BundleFile]) -> anyhow::Result<ImportedExecContent<'a>> {
-    review_import_config(&temp_root("review"), config, files.iter().collect())
+    review_import_config(&lexical_root("review"), config, files.iter().collect())
 }
 
 #[test]
 fn imported_theme_checks_reject_parent_traversal_targets() {
     // `../` theme paths should be treated the same as any other root escape
-    let config_dir = temp_root("relative-escape");
+    let config_dir = lexical_root("relative-escape");
     let config = b"[theme]\nbase_css = \"../escaped-base.css\"\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n";
 
     let error = review_import_config(&config_dir, config, Vec::new())
@@ -40,7 +24,7 @@ fn imported_theme_checks_reject_parent_traversal_targets() {
 #[test]
 fn imported_command_checks_reject_absolute_plugin_command() {
     // Shared presets should not carry explicit command paths that leave the config root
-    let config_dir = temp_root("outside-command");
+    let config_dir = lexical_root("outside-command");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n";
 
     let error = review_import_config(&config_dir, config, Vec::new())

@@ -1,13 +1,14 @@
+use crate::preset::tests::lexical_root;
 use std::path::PathBuf;
 
 use super::super::tokens::{collect_outside_env_path_tokens, validate_env_path_semantics};
-use super::support::temp_root;
+
 use crate::test_support::direct_command;
 use unixnotis_core::CommandSpec;
 
 #[test]
 fn env_path_token_collector_finds_ld_preload_outside_root() {
-    let config_dir = temp_root("ld-preload-token");
+    let config_dir = lexical_root("ld-preload-token");
 
     let outside = collect_outside_env_path_tokens(
         &config_dir,
@@ -79,7 +80,7 @@ fn validation_rejects_shell_startup_path_expansions() {
 
 #[test]
 fn env_path_token_collector_ignores_invalid_env_assignment_names() {
-    let config_dir = temp_root("invalid-env-token");
+    let config_dir = lexical_root("invalid-env-token");
 
     let outside =
         collect_outside_env_path_tokens(&config_dir, &direct_command("/tmp/with=equals /bin/true"));
@@ -89,7 +90,7 @@ fn env_path_token_collector_ignores_invalid_env_assignment_names() {
 
 #[test]
 fn env_path_token_collector_ignores_commands_with_carriage_returns() {
-    let config_dir = temp_root("carriage-return-env-token");
+    let config_dir = lexical_root("carriage-return-env-token");
 
     let outside = collect_outside_env_path_tokens(
         &config_dir,
@@ -101,7 +102,7 @@ fn env_path_token_collector_ignores_commands_with_carriage_returns() {
 
 #[test]
 fn env_path_token_collector_ignores_unknown_env_names() {
-    let config_dir = temp_root("unknown-env-token");
+    let config_dir = lexical_root("unknown-env-token");
 
     let outside = collect_outside_env_path_tokens(
         &config_dir,
@@ -121,7 +122,7 @@ fn validation_ignores_loader_tokens_in_unknown_environment_variables() {
 
 #[test]
 fn env_path_token_collector_fails_closed_for_shell_assignment_scope() {
-    let config_dir = temp_root("complex-env-token");
+    let config_dir = lexical_root("complex-env-token");
 
     let outside = collect_outside_env_path_tokens(
         &config_dir,

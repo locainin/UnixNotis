@@ -1,66 +1,9 @@
 use super::{
     capture_file_overrides, restore_file_overrides, rewrite_host_specific_script_paths_in_sources,
 };
-use crate::preset::config_root::PresetFileSource;
+use crate::preset::tests::make_source;
+use crate::test_support::TempDirGuard;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(name: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("unixnotis-script-rewrite-{name}-{stamp}-{serial}"));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn write_bytes(&self, relative_path: &str, contents: &[u8]) -> PathBuf {
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(&path, contents).expect("write file");
-        path
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
-fn make_source(root: &TempDirGuard, relative_path: &str, contents: &[u8]) -> PresetFileSource {
-    let source_path = root.write_bytes(relative_path, contents);
-    let metadata = fs::metadata(&source_path).expect("metadata");
-    #[cfg(unix)]
-    let mode = metadata.permissions().mode() & 0o777;
-    #[cfg(not(unix))]
-    let mode = 0o644;
-
-    PresetFileSource {
-        relative_path: PathBuf::from(relative_path),
-        source_path,
-        size: metadata.len(),
-        mode,
-        source_contents: contents.to_vec(),
-        contents_override: None,
-    }
-}
 
 #[test]
 fn script_rewrite_skips_non_utf8_files_instead_of_corrupting_them() {

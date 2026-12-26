@@ -9,48 +9,11 @@ use crate::preset::filesystem::secure::{
     empty_dir_cleanup_is_complete, read_open_flags, secure_anchor_resolve_flags,
     secure_resolve_flags, temp_file_open_flags,
 };
+use crate::test_support::TempDirGuard;
 use rustix::fs::{OFlags, ResolveFlags};
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(name: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "unixnotis-preset-filesystem-secure-{name}-{stamp}-{serial}"
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn write(&self, relative_path: &str, contents: &str) {
-        // Plain test writes keep the fixture setup simple and separate from the secure helpers
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(path, contents).expect("write file");
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 #[test]
 fn secure_atomic_write_replaces_existing_file() {

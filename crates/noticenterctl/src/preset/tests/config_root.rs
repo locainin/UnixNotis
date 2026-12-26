@@ -1,9 +1,8 @@
+use crate::test_support::TempDirGuard;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::super::config_root::{
     checked_export_total, collect_selected_config_files_from_root,
@@ -12,8 +11,6 @@ use super::super::config_root::{
 use super::super::filesystem::open_secure_dir_all;
 use super::super::pathing::format_relative_path;
 use std::collections::BTreeMap;
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 fn collect_selected_config_files(
     config_dir: &Path,
@@ -46,39 +43,6 @@ fn collect_selected_config_files_with_captures(
         exclusions,
         captures,
     )
-}
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(name: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "unixnotis-preset-filesystem-{name}-{stamp}-{serial}"
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn write(&self, relative_path: &str, contents: &str) {
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(path, contents).expect("write file");
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
 }
 
 #[test]

@@ -8,6 +8,11 @@ use crate::test_support::TempDirGuard;
 use std::fs;
 use std::path::PathBuf;
 
+// Path-only checks never touch the filesystem and need no temporary directory
+pub(super) fn lexical_root(name: &str) -> PathBuf {
+    PathBuf::from("/config/unixnotis").join(name)
+}
+
 pub(super) fn make_source(
     root: &TempDirGuard,
     relative_path: &str,

@@ -35,7 +35,3 @@ pub(in crate::preset) struct ExportConfirmers {
     // Prompt hook for script text rewrite flow
     pub(super) prompt_fix_host_specific_script_paths: PromptFixScriptPathsFn,
 }
-
-#[cfg(test)]
-#[path = "tests/model.rs"]
-mod tests;

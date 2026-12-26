@@ -2,8 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::super::source::ExportSourceSnapshot;
-use super::super::tests::support::TempDirGuard;
 use crate::preset::config_root::SecureFileCapture;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn config_capture_keeps_the_bytes_that_were_validated() {

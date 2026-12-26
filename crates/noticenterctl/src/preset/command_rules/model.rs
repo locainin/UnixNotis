@@ -30,7 +30,3 @@ pub struct HostSpecificCommandPath {
     // Resolved first-token path under the config root
     pub(crate) resolved_path: PathBuf,
 }
-
-#[cfg(test)]
-#[path = "tests/model.rs"]
-mod tests;

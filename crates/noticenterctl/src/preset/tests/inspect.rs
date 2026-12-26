@@ -1,8 +1,7 @@
+use crate::test_support::TempDirGuard;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -11,42 +10,6 @@ use tar::{Builder, Header};
 use super::super::export::flow::export_preset_from;
 use super::super::inspect::inspect_preset_at;
 use super::super::manifest::{PresetManifest, PresetManifestFile};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(name: &str) -> Self {
-        // Unique temp roots keep inspect tests independent from export and import tests
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("unixnotis-preset-inspect-{name}-{stamp}-{serial}"));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn write(&self, relative_path: &str, contents: &str) {
-        // Helper keeps the test body focused on the reported output
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(path, contents.as_bytes()).expect("write file");
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 #[test]
 fn inspect_lists_bundle_metadata_and_commands() {

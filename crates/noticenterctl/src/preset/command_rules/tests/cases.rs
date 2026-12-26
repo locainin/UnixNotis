@@ -1,10 +1,11 @@
+use crate::preset::tests::lexical_root;
 use unixnotis_core::CommandSpec;
 
 use super::super::{
     collect_command_references_from_config, collect_host_specific_command_paths,
     collect_outside_command_paths, rewrite_host_specific_command_paths,
 };
-use super::support::{temp_root, validate_command_paths_in_config_bytes};
+use super::support::validate_command_paths_in_config_bytes;
 
 #[test]
 fn collects_widget_command_references() {
@@ -29,7 +30,7 @@ fn collects_widget_command_references() {
 
 #[test]
 fn outside_command_paths_include_absolute_plugin_command() {
-    let config_dir = temp_root("outside-plugin");
+    let config_dir = lexical_root("outside-plugin");
     let config = "\
 [theme]\nbase_css = \"base.css\"\n\
 [[widgets.stats]]\nlabel = \"Probe\"\n\
@@ -44,7 +45,7 @@ fn outside_command_paths_include_absolute_plugin_command() {
 
 #[test]
 fn validation_rejects_relative_command_path_that_leaves_root() {
-    let config_dir = temp_root("relative-command");
+    let config_dir = lexical_root("relative-command");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = { mode = \"direct\", program = \"../outside-watch\" }\n";
 
     let error =
@@ -58,7 +59,7 @@ fn validation_rejects_relative_command_path_that_leaves_root() {
 
 #[test]
 fn validation_error_does_not_echo_rejected_command_text() {
-    let config_dir = temp_root("redacted-command");
+    let config_dir = lexical_root("redacted-command");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = { mode = \"direct\", program = \"../outside-watch\", args = [\"--token\", \"private-value\"] }\n";
 
     let error =
@@ -74,7 +75,7 @@ fn validation_error_does_not_echo_rejected_command_text() {
 
 #[test]
 fn validation_rejects_absolute_command_path_with_equals_that_leaves_root() {
-    let config_dir = temp_root("equals-command-path");
+    let config_dir = lexical_root("equals-command-path");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = { mode = \"direct\", program = \"/tmp/tool=evil\", args = [\"--run\"] }\n";
 
     let error =
@@ -88,7 +89,7 @@ fn validation_rejects_absolute_command_path_with_equals_that_leaves_root() {
 
 #[test]
 fn host_specific_command_paths_include_absolute_path_inside_root() {
-    let config_dir = temp_root("inside-root-host-specific");
+    let config_dir = lexical_root("inside-root-host-specific");
     let script_path = config_dir.join("scripts/unixnotis-thermal-stat");
     let config = format!(
         "\
@@ -107,7 +108,7 @@ fn host_specific_command_paths_include_absolute_path_inside_root() {
 
 #[test]
 fn rewrite_host_specific_command_paths_makes_commands_config_relative() {
-    let config_dir = temp_root("rewrite");
+    let config_dir = lexical_root("rewrite");
     let script_path = config_dir.join("scripts/unixnotis-thermal-stat");
     let config = format!(
         "\
@@ -133,7 +134,7 @@ fn rewrite_host_specific_command_paths_makes_commands_config_relative() {
 
 #[test]
 fn rewrite_host_specific_command_inside_env_wrapper_preserves_assignments() {
-    let config_dir = temp_root("rewrite-env-wrapper");
+    let config_dir = lexical_root("rewrite-env-wrapper");
     let script_path = config_dir.join("scripts/probe tool");
     let config = format!(
         "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {{ mode = \"direct\", program = \"env\", args = [\"MODE=two words\", {:?}, \"--json\"] }}\n",
@@ -155,7 +156,7 @@ fn rewrite_host_specific_command_inside_env_wrapper_preserves_assignments() {
 
 #[test]
 fn rewrite_host_specific_command_inside_env_wrapper_preserves_options() {
-    let config_dir = temp_root("rewrite-env-options");
+    let config_dir = lexical_root("rewrite-env-options");
     let script_path = config_dir.join("scripts/probe");
     let config = format!(
         "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {{ mode = \"direct\", program = \"env\", args = [\"-u\", \"HOME\", \"MODE=safe\", {:?}, \"--json\"] }}\n",
@@ -177,7 +178,7 @@ fn rewrite_host_specific_command_inside_env_wrapper_preserves_options() {
 
 #[test]
 fn rewrite_host_specific_toggle_command_paths_makes_commands_config_relative() {
-    let config_dir = temp_root("rewrite-toggle-command");
+    let config_dir = lexical_root("rewrite-toggle-command");
     let script_path = config_dir.join("scripts/unixnotis-toggle-action");
     let config = format!(
         "\
@@ -201,7 +202,7 @@ fn rewrite_host_specific_toggle_command_paths_makes_commands_config_relative() {
 
 #[test]
 fn host_specific_command_paths_include_toggle_command() {
-    let config_dir = temp_root("toggle-command-host-specific");
+    let config_dir = lexical_root("toggle-command-host-specific");
     let script_path = config_dir.join("scripts/unixnotis-toggle-action");
     let config = format!(
         "\

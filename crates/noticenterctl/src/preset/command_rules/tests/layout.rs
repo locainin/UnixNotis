@@ -1,12 +1,13 @@
 use super::super::tokens::{
     first_command_token, split_env_assignment, validate_env_command_layout,
 };
-use super::support::{temp_root, validate_command_paths_in_config_bytes};
+use super::support::validate_command_paths_in_config_bytes;
+use crate::preset::tests::lexical_root;
 use crate::test_support::direct_command;
 
 #[test]
 fn validation_does_not_mistake_env_option_values_for_the_child_program() {
-    let config_dir = temp_root("env-option-program");
+    let config_dir = lexical_root("env-option-program");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-u\", \"HOME\", \"/tmp/outside-probe\"] }\n";
 
     let error =
@@ -20,7 +21,7 @@ fn validation_does_not_mistake_env_option_values_for_the_child_program() {
 
 #[test]
 fn validation_checks_env_assignments_that_follow_options() {
-    let config_dir = temp_root("env-option-assignment");
+    let config_dir = lexical_root("env-option-assignment");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-i\", \"LD_PRELOAD=/tmp/evil.so\", \"scripts/probe\"] }\n";
 
     let error =
@@ -34,7 +35,7 @@ fn validation_checks_env_assignments_that_follow_options() {
 
 #[test]
 fn validation_rejects_nonportable_env_reinterpretation_options() {
-    let config_dir = temp_root("env-nonportable-options");
+    let config_dir = lexical_root("env-nonportable-options");
     for command in [
         "env -C scripts ./probe",
         "env --chdir=scripts ./probe",
@@ -59,7 +60,7 @@ fn validation_rejects_nonportable_env_reinterpretation_options() {
 
 #[test]
 fn validation_accepts_supported_env_options_before_a_portable_program() {
-    let config_dir = temp_root("env-supported-options");
+    let config_dir = lexical_root("env-supported-options");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-iv\", \"-u\", \"HOME\", \"MODE=safe\", \"scripts/probe\"] }\n";
 
     validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")

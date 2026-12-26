@@ -1,20 +1,6 @@
 use super::*;
 
 #[test]
-fn run_import_reports_missing_bundle_instead_of_succeeding() {
-    let missing = std::env::temp_dir().join("unixnotis-missing-import-bundle.unixnotis");
-    let _ = fs::remove_file(&missing);
-
-    let error = crate::preset::import::run_import(&missing, &[], true, false, false)
-        .expect_err("missing bundle should fail");
-
-    assert!(
-        error.to_string().contains("does not exist")
-            || error.to_string().contains("read preset bundle")
-    );
-}
-
-#[test]
 fn import_dry_run_reports_create_and_overwrite_counts() {
     // Dry-run should plan writes without changing the target tree
     let export_root = TempDirGuard::new("dry-run-export");
@@ -141,7 +127,7 @@ fn import_rejects_bundled_absolute_theme_paths_before_writing() {
     let outside_theme = export_root.path.join("outside-theme.css");
     export_root.write(
         "config.toml",
-        &format!(
+        format!(
             // The bundle looks normal on the surface, but one theme slot points outside the root
             "[theme]\nbase_css = {:?}\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n",
             outside_theme.display().to_string()
@@ -191,7 +177,7 @@ fn import_rejects_kept_local_config_that_points_outside_root() {
     let outside_theme = import_root.path.with_file_name("outside-theme.css");
     import_root.write(
         "config.toml",
-        &format!(
+        format!(
             "[theme]\nbase_css = {:?}\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n",
             outside_theme.display().to_string()
         ),

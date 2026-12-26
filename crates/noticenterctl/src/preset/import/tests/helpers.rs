@@ -1,9 +1,6 @@
 //! Test-only import helpers with deterministic prompts
-
 pub(in crate::preset::import) use std::fs;
 pub(in crate::preset::import) use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 
@@ -13,6 +10,7 @@ pub(in crate::preset::import) use crate::preset::config_root::{
 };
 pub(in crate::preset::import) use crate::preset::export::flow::export_preset_from;
 pub(in crate::preset::import) use crate::preset::manifest::{PresetManifest, PresetManifestFile};
+pub(in crate::preset::import) use crate::test_support::TempDirGuard;
 
 use super::super::super::css_asset_refs::ExternalCssAssetRef;
 use super::super::command::summary::{build_summary, ImportSummary};
@@ -20,42 +18,6 @@ use super::super::review::checks::ImportedExecContent;
 use super::super::transaction::apply::{apply_import_plan, finalize_import_transaction};
 use super::super::transaction::prepare::prepare_import;
 use super::super::transaction::prepare::ImportTrustPolicy;
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-pub(in crate::preset::import) struct TempDirGuard {
-    pub(in crate::preset::import) path: PathBuf,
-}
-
-impl TempDirGuard {
-    pub(in crate::preset::import) fn new(name: &str) -> Self {
-        // Unique temp roots keep import tests isolated from the live config tree
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("unixnotis-preset-import-{name}-{stamp}-{serial}"));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    pub(in crate::preset::import) fn write(&self, relative_path: &str, contents: &str) {
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(path, contents.as_bytes()).expect("write test file");
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        // Cleanup is best effort because assertions should keep the original failure
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 pub(in crate::preset::import) fn write_collected_bundle(
     root: &TempDirGuard,

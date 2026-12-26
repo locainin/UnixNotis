@@ -21,7 +21,3 @@ pub struct HostSpecificCssAssetRef {
     // Replacement path written into the bundled stylesheet
     pub(crate) rewritten_ref: String,
 }
-
-#[cfg(test)]
-#[path = "tests/model.rs"]
-mod tests;
