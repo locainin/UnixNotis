@@ -70,6 +70,8 @@ pub struct PanelConfig {
     pub quick_actions_label: String,
     /// Heading shown above stat cards
     pub system_status_label: String,
+    /// Optional heading above the card grid
+    pub cards_label: String,
     /// Heading shown above the notification list
     pub recent_notifications_label: String,
     /// Optional passive footer label. Empty hides the footer
@@ -147,6 +149,7 @@ impl Default for PanelConfig {
             clear_button_placement: PanelClearButtonPlacement::ActionRow,
             quick_actions_label: "Quick settings".to_string(),
             system_status_label: "System health".to_string(),
+            cards_label: String::new(),
             recent_notifications_label: "Notifications".to_string(),
             footer_label: String::new(),
             section_order: default_panel_section_order(),

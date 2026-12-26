@@ -20,7 +20,7 @@ fn partial_widgets_toml_keeps_explicit_values_and_current_missing_fields() {
     let widgets: WidgetsConfig = toml::from_str(
         r#"
         toggle_layout = "vertical"
-        density = "compact"
+        density = "comfortable"
         toggle_columns = 3
         refresh_interval_ms = 2500
         "#,
@@ -28,7 +28,7 @@ fn partial_widgets_toml_keeps_explicit_values_and_current_missing_fields() {
     .expect("partial widgets config should parse");
 
     assert_eq!(widgets.toggle_layout, ToggleLayout::Vertical);
-    assert_eq!(widgets.density, WidgetDensity::Compact);
+    assert_eq!(widgets.density, WidgetDensity::Comfortable);
     assert_eq!(widgets.toggle_columns, 3);
     assert_eq!(widgets.refresh_interval_ms, 2500);
     assert_eq!(widgets.stat_columns, 3);

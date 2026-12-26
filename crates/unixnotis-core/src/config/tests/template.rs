@@ -39,6 +39,10 @@ fn editing_guides_include_the_available_layout_choices() {
     let full = render_default_config_toml(&Config::default()).expect("full example");
     assert!(full.contains("Search and quick settings reveal"));
     for text in [starter, full] {
+        assert!(text.contains("[widgets]"));
+        assert!(text.contains("density = \"compact\""));
+        assert!(text.contains("section_spacing"));
+        assert!(text.contains("slider_spacing"));
         assert!(text.contains("flat"));
         assert!(text.contains("slide_up"));
         assert!(text.contains("grouping = \"collapsed\""));

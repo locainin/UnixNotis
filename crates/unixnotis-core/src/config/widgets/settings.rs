@@ -9,9 +9,9 @@ use super::{
 #[serde(rename_all = "kebab-case")]
 pub enum WidgetDensity {
     /// Preserve roomy touch targets and section spacing
-    #[default]
     Comfortable,
     /// Reduce non-interactive padding while keeping controls usable
+    #[default]
     Compact,
 }
 
@@ -22,6 +22,10 @@ pub struct WidgetsConfig {
     pub density: WidgetDensity,
     /// Horizontal and vertical gap between cells in each widget grid, in logical pixels
     pub grid_spacing: u32,
+    /// Override vertical space between widget sections, otherwise follow density
+    pub section_spacing: Option<u16>,
+    /// Override vertical space between sliders, otherwise follow density
+    pub slider_spacing: Option<u16>,
     pub volume: SliderWidgetConfig,
     pub brightness: SliderWidgetConfig,
     /// Controls whether toggle buttons expose GTK tooltips on hover
@@ -52,8 +56,10 @@ impl Default for WidgetsConfig {
     fn default() -> Self {
         Self {
             // Compact density keeps the complete stock control set visible on common displays
-            density: WidgetDensity::Compact,
+            density: WidgetDensity::default(),
             grid_spacing: 8,
+            section_spacing: None,
+            slider_spacing: None,
             volume: SliderWidgetConfig::default_volume(),
             brightness: SliderWidgetConfig::default_brightness(),
             // Tooltips stay opt-in so compact panels do not add hover-only noise

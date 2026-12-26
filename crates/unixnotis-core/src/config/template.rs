@@ -7,6 +7,11 @@ use super::Config;
 
 const GROUPING: &str =
     "# Group by app with \"collapsed\" or \"expanded\", or show individual cards with \"flat\"\n";
+const DENSITY: &str =
+    "# Choose compact or comfortable, or override individual gaps in logical pixels (0 to 64)
+# section_spacing = 6
+# slider_spacing = 6
+";
 const TRANSITIONS: &str = "# Choose fade, slide_up, slide_down, slide_left, slide_right or none\n";
 
 const HEADER: &str = "# Check edits with `noticenterctl config check`
@@ -35,6 +40,10 @@ widgets_collapsed = {}
 [panel.notification_layout]
 {GROUPING}grouping = {}
 row_spacing = {}
+
+[widgets]
+{DENSITY}density = {}
+grid_spacing = {}
 
 [popups]
 # Try "top-left", "bottom-left" or "bottom-right"
@@ -65,6 +74,8 @@ max_entries = {}
         config.panel.widgets_collapsed,
         toml::Value::try_from(config.panel.notification_layout.grouping)?,
         config.panel.notification_layout.row_spacing,
+        toml::Value::try_from(config.widgets.density)?,
+        config.widgets.grid_spacing,
         toml::Value::try_from(config.popups.anchor)?,
         config.popups.max_visible,
         config.popups.default_timeout_ms,
@@ -94,12 +105,18 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
             "height",
             "# Vertical size as a percent of usable monitor height after margins\n# Exact pixel height override for advanced users\n# height_override = 1487\n",
         ),
+        ("widgets", "density", DENSITY),
+        ("widgets", "refresh_interval_ms", "# Slider polling in milliseconds, 0 disables periodic reads\n"),
+        ("widgets", "refresh_interval_slow_ms", "# Toggle, stat and card polling in milliseconds, 0 keeps only initial reads and events\n"),
         ("widgets", "grid_spacing", "# Space between toggle, stat and card rows and columns, from 0 to 64 logical pixels\n"),
         ("panel", "widgets_collapsed", "# Set to true to start with quick settings collapsed\n"),
         ("panel", "count_visible", "# Show the notification count beside the title\n"),
         ("panel", "reduced_motion", "# Disable panel animation and moving text, including popup transitions\n"),
         ("panel", "reveal_duration_ms", "# Search and quick settings reveal duration, from 0 to 5000 milliseconds\n"),
+        ("panel", "cards_label", "# Heading above the cards, empty hides the heading\n"),
         ("panel.notification_layout", "grouping", GROUPING),
+        ("panel.notification_layout", "avatar_size", "# Conversation avatars, 16 to 96 logical pixels\n"),
+        ("panel.notification_layout", "thumbnail_size", "# Content and decorative images, 16 to 192 logical pixels when panel.notification_thumbnails_visible is true\n"),
         (
             "panel.notification_layout",
             "stack_layers",

@@ -33,6 +33,10 @@ pub struct PanelNotificationLayout {
     pub stack_layers: u8,
     /// Space below each header or card in logical pixels
     pub row_spacing: u8,
+    /// Side of the conversation avatar slot in logical pixels
+    pub avatar_size: u8,
+    /// Side of the content image or decorative sender slot in logical pixels
+    pub thumbnail_size: u8,
     pub title_lines: u8,
     pub body_lines: u8,
     /// Place a single short action alongside horizontal message content
@@ -47,6 +51,8 @@ impl Default for PanelNotificationLayout {
             grouping: NotificationGrouping::default(),
             stack_layers: 2,
             row_spacing: 8,
+            avatar_size: 56,
+            thumbnail_size: 56,
             title_lines: 2,
             body_lines: 5,
             inline_actions: false,

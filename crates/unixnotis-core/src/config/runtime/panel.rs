@@ -16,6 +16,10 @@ pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
     // The stack has two rear widgets and GTK measures gaps as part of each row
     panel.notification_layout.stack_layers = panel.notification_layout.stack_layers.min(2);
     panel.notification_layout.row_spacing = panel.notification_layout.row_spacing.min(32);
+    // Visibility is configured separately from the size of each visual role
+    panel.notification_layout.avatar_size = panel.notification_layout.avatar_size.clamp(16, 96);
+    panel.notification_layout.thumbnail_size =
+        panel.notification_layout.thumbnail_size.clamp(16, 192);
     // Text limits bound the height of a single notification card
     panel.notification_layout.title_lines = panel.notification_layout.title_lines.clamp(1, 12);
     panel.notification_layout.body_lines = panel.notification_layout.body_lines.clamp(1, 12);
@@ -141,7 +145,10 @@ fn sanitize_action_config(config: &mut PanelActionConfig, defaults: fn() -> Pane
 }
 
 pub(super) fn sanitize_widget_grid(widgets: &mut WidgetsConfig) {
-    widgets.grid_spacing = widgets.grid_spacing.min(64);
+    const MAX_GAP: u16 = 64;
+    widgets.grid_spacing = widgets.grid_spacing.min(u32::from(MAX_GAP));
+    widgets.section_spacing = widgets.section_spacing.map(|gap| gap.min(MAX_GAP));
+    widgets.slider_spacing = widgets.slider_spacing.map(|gap| gap.min(MAX_GAP));
     widgets.toggle_columns = sanitize_column_count(
         widgets.toggle_columns,
         WidgetsConfig::DEFAULT_TOGGLE_COLUMNS,
