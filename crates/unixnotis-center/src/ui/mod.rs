@@ -16,6 +16,7 @@ mod panel;
 mod state;
 
 mod widget_builders;
+mod widget_layout;
 mod widgets;
 
 pub use command::try_send_command;

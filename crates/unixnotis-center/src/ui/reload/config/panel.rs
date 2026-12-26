@@ -1,7 +1,7 @@
 //! Panel presentation updates applied after a configuration reload
 
 use gtk::prelude::*;
-use unixnotis_core::{css::hooks, Config, PanelDebugLevel, PanelWidgetSection};
+use unixnotis_core::{css::hooks, Config, PanelDebugLevel};
 
 use crate::ui::{panel, UiState};
 
@@ -105,7 +105,9 @@ impl UiState {
             .notification_container
             .set_vexpand(config.panel.notification_list_expand);
         panel::apply::apply_reloaded_body_order(&self.panel, &config.panel.section_order);
-        self.apply_widget_order(&config.panel.widget_order);
+        if config.panel.widget_order != self.config.panel.widget_order {
+            self.apply_widget_order(&config.panel.widget_order);
+        }
         panel::body::apply_widget_density(
             &self.panel.sections.widget_stack,
             &self.panel.sections.quick_controls,
@@ -129,27 +131,5 @@ impl UiState {
         // Section headers are built once and updated in place on config reload
         header.set_label(label);
         header.set_visible(!label.is_empty());
-    }
-
-    fn apply_widget_order(&self, order: &[PanelWidgetSection]) {
-        let mut previous: Option<gtk::Widget> = None;
-        for section in order {
-            // Config enum values map to the long-lived container built at startup
-            let child: gtk::Widget = match section {
-                PanelWidgetSection::Media => self.panel.sections.media_container.clone().upcast(),
-                PanelWidgetSection::Toggles => {
-                    self.panel.sections.toggle_container.clone().upcast()
-                }
-                PanelWidgetSection::Sliders => self.panel.sections.quick_controls.clone().upcast(),
-                PanelWidgetSection::Stats => self.panel.sections.stat_container.clone().upcast(),
-                PanelWidgetSection::Cards => self.panel.sections.card_container.clone().upcast(),
-            };
-            self.panel
-                .sections
-                .widget_stack
-                .reorder_child_after(&child, previous.as_ref());
-            // The next child is inserted after the child placed in this iteration
-            previous = Some(child);
-        }
     }
 }
