@@ -207,13 +207,20 @@ jobs:
               cargo test --workspace --all-targets --all-features
             '
 
-      - name: Check showcase import in an empty profile
+      - name: Import and validate every bundled preset in a fresh profile
         run: |
           set -euo pipefail
-          profile=$(mktemp -d)
-          trap 'rm -rf -- "$profile"' EXIT
-          XDG_CONFIG_HOME="$profile" cargo run --locked -p noticenterctl -- \
-            preset import presets/showcase.unixnotis --dry-run --allow-exec
+          cargo build --locked -p noticenterctl -p unixnotis-ui --bins
+          profiles=$(mktemp -d)
+          trap 'rm -rf -- "$profiles"' EXIT
+          for bundle in presets/*.unixnotis; do
+            echo "Checking $bundle"
+            export XDG_CONFIG_HOME="$profiles/${bundle##*/}"
+            target/debug/noticenterctl preset import "$bundle" --dry-run --allow-exec
+            # A real import also checks every installed stylesheet with GTK
+            xvfb-run -a dbus-run-session -- target/debug/noticenterctl preset import "$bundle" --allow-exec
+            target/debug/noticenterctl config check
+          done
 
       - name: Run dependency audit
         run: cargo audit --deny warnings
