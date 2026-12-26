@@ -110,7 +110,7 @@ fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
 }
 
 #[gtk::test]
-fn hidden_media_keeps_only_the_latest_snapshot_and_forgets_disabled_players() {
+fn hidden_media_keeps_only_the_latest_snapshot() {
     let (_config_dir, mut state) = media_state();
     state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First")]));
     state.handle_event(UiEvent::MediaUpdated(Vec::new()));
@@ -120,12 +120,66 @@ fn hidden_media_keeps_only_the_latest_snapshot_and_forgets_disabled_players() {
         state.pending_media.as_ref().expect("pending snapshot")[0].title,
         "Second"
     );
+}
+
+#[gtk::test]
+fn reenable_media_restores_an_unchanged_player() {
+    let (_dir, mut state) = media_state();
+    state.panel_visible = true;
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Still playing")]));
     let mut config = state.config.clone();
     config.media.enabled = false;
     state.apply_media_config(&config);
+    assert!(state.panel.sections.media_container.first_child().is_none());
+
+    // The runtime suppresses duplicate snapshots even after a full refresh
+    config.media.enabled = true;
+    state.apply_media_config(&config);
+    let shell = state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("media shell");
+    assert!(shell.get_visible());
+    let title = find_with_class::<gtk::Label>(&shell, hooks::media_shell::TITLE).expect("title");
+    assert_eq!(title.text(), "Still playing");
     assert!(state.pending_media.is_none());
-    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Late")]));
-    assert!(state.pending_media.is_none());
+}
+
+#[gtk::test]
+fn reenable_media_uses_updates_received_while_disabled() {
+    let (_dir, mut state) = media_state();
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First")]));
+    let mut config = state.config.clone();
+    config.media.enabled = false;
+    state.apply_media_config(&config);
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Second")]));
+    state.apply_panel_request(unixnotis_core::PanelRequest::open());
+    assert!(state.media.is_none());
+    config.media.enabled = true;
+    state.apply_media_config(&config);
+    let shell = state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("media shell");
+    let title = find_with_class::<gtk::Label>(&shell, hooks::media_shell::TITLE).expect("title");
+    assert_eq!(title.text(), "Second");
+
+    config.media.enabled = false;
+    state.apply_media_config(&config);
+    state.handle_event(UiEvent::MediaUpdated(Vec::new()));
+    config.media.enabled = true;
+    state.apply_media_config(&config);
+    assert!(!state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("empty shell")
+        .get_visible());
 }
 
 #[gtk::test]

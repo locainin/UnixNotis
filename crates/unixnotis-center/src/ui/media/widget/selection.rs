@@ -3,7 +3,7 @@ use crate::media::MediaInfo;
 #[derive(Default)]
 pub(super) struct MediaSelection {
     // The live player snapshot mirrors the latest media runtime update
-    players: Vec<MediaInfo>,
+    pub(super) players: Vec<MediaInfo>,
     // The card only needs one active slot at a time
     current_index: usize,
 }

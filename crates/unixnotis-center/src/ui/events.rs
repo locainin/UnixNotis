@@ -170,14 +170,8 @@ impl UiState {
                 self.log_debug(PanelDebugLevel::Verbose, || {
                     format!("media updated: {} players", infos.len())
                 });
-                // Only the latest snapshot matters when the panel reopens
-                if let Some(widget) = self.media.as_mut() {
-                    if self.panel_visible {
-                        widget.update(infos);
-                    } else {
-                        self.pending_media = Some(infos);
-                    }
-                }
+                self.pending_media = Some(infos);
+                self.apply_pending_media();
             }
             UiEvent::ClickOutside => {
                 // The watcher may have queued this event before a reload disabled closing
