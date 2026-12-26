@@ -23,19 +23,22 @@ use crate::daemon::{
 use crate::dnd_expiration::DndExpirationScheduler;
 use crate::expire::ExpirationScheduler;
 use crate::sound::SoundSettings;
-use unixnotis_core::{Config, CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME};
+use unixnotis_core::{
+    StartupConfig, CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME,
+};
 
 pub(super) async fn run_daemon(
     args: &Args,
-    config: Config,
+    startup: StartupConfig,
     connection: &Connection,
     dbus_proxy: &DBusProxy<'_>,
     desktop_identity_index: Arc<ArcSwap<DesktopIdentityIndex>>,
     watched_desktop_directories: Vec<PathBuf>,
     preauthorized_control_owner: Option<String>,
 ) -> Result<()> {
-    // Resolve sound settings once to avoid repeated filesystem work
-    let sound_settings = SoundSettings::from_config(&config, args.config.as_deref());
+    // Resolve the initial sound backend before accepting notifications
+    let config = startup.report.config;
+    let sound_settings = SoundSettings::from_config(&config, Some(&startup.path));
     let state = DaemonState::new(
         connection.clone(),
         config,

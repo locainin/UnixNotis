@@ -44,8 +44,7 @@ use unixnotis_core::Config;
 async fn main() -> Result<()> {
     let args = Args::parse();
     let startup = Config::load_for_startup(args.config.clone()).context("load config")?;
-    let config = startup.report.config;
-    init_tracing(&config);
+    init_tracing(&startup.report.config);
     unixnotis_core::log_config_diagnostics(&startup.report.diagnostics);
     info!(
         config_source = startup.source.label(),
@@ -66,5 +65,5 @@ async fn main() -> Result<()> {
     ensure_wayland_session(Duration::from_secs(20))
         .await
         .context("wait for Wayland session")?;
-    Box::pin(runtime::run(&args, config)).await
+    Box::pin(runtime::run(&args, startup)).await
 }
