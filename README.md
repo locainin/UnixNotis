@@ -80,6 +80,11 @@ TOML and prints configuration diagnostics to stderr, so there is no need to run
 both commands to see them. Missing stylesheets and CSS errors fail this check.
 Warnings alone leave the exit status at zero.
 
+After you save a theme change, both UIs follow the new paths automatically.
+The watcher tracks the active stylesheets, nested local imports and local files
+referenced by `url(...)`. Each surface scans up to 64 MiB of stylesheets and tracks
+up to 256 extra imports and 256 local URL targets.
+
 ### Notification layouts
 
 For a compact list with a search box and individual cards, merge these keys into
@@ -91,13 +96,19 @@ widgets_collapsed = true
 count_visible = false
 search_visible = true
 reveal_duration_ms = 120
+cards_label = "Schedule"
+notification_thumbnails_visible = true
 
 [panel.notification_layout]
 grouping = "flat"
 row_spacing = 4
+avatar_size = 36
+thumbnail_size = 72
 
 [widgets]
 grid_spacing = 4
+section_spacing = 6
+slider_spacing = 8
 
 [popups]
 transition = "slide_up"
@@ -112,9 +123,24 @@ timestamp_visible = false
 - **Spacing** defaults to 8 logical pixels. Set `row_spacing` from 0 to 32.
   In grouped layouts, `stack_layers` controls how many cards peek out behind a
   collapsed group. The default is 2. Set it to 0 to hide the effect.
+- **Panel images** default to 56 logical pixels. Set `avatar_size` from 16 to 96
+  and `thumbnail_size` from 16 to 192 under `[panel.notification_layout]`.
+  In `[panel]`, `notification_avatars_visible` defaults to true and
+  `notification_thumbnails_visible` defaults to false.
 - **Widget grids** use `grid_spacing` for the horizontal and vertical gaps between
   toggles, stats and cards. It defaults to 8 logical pixels and accepts 0 to 64.
   Adjust `toggle_columns`, `stat_columns` and `card_columns` independently.
+- **Widget sections** use 6 pixels between sections and sliders in the default
+  compact layout. Setting `density = "comfortable"` uses 8 and 10 respectively.
+  Override either gap independently with `section_spacing` or `slider_spacing` from 0 to 64.
+  Leave `panel.cards_label` empty to hide the card heading.
+- **Polling** can be turned off separately for sliders (`widgets.refresh_interval_ms`)
+  and toggles, stats and cards (`widgets.refresh_interval_slow_ms`). Set the
+  interval to 0 to keep the initial read on open, watch events and calendar
+  changes without periodic command runs. If a watcher exits, its widget falls
+  back to polling when that interval is enabled.
+- **Slider icons** can run a command on click. Set `toggle_cmd` under
+  `[widgets.brightness]` or `[widgets.volume]` to choose the command.
 - **Panel controls** start with quick settings and the count visible. Manual
   choices for quick settings and groups survive unrelated config edits. Closing
   the panel clears text and time filters and restores `search_visible`.
