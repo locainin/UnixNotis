@@ -1,0 +1,17 @@
+.unixnotis-popup-card {
+  background: @paper;
+  color: @ink;
+  border: 1px solid @line;
+  border-radius: 12px;
+  padding: 12px 16px 14px 20px;
+  box-shadow: inset 6px 0 @orange;
+}
+.unixnotis-popup-card:hover { background: white; }
+.unixnotis-popup-card.critical { background: #ffe3d9; box-shadow: inset 6px 0 @red; }
+.unixnotis-popup-app-name { color: @unixnotis-muted; font-weight: 750; }
+.unixnotis-popup-card .unixnotis-popup-time, .unixnotis-popup-trust-chip { color: @unixnotis-muted; font-size: 12px; }
+.unixnotis-popup-time { margin-right: 32px; }
+.unixnotis-popup-summary { font-size: 17px; font-weight: 750; }
+.unixnotis-popup-body { color: #474846; font-size: 14px; }
+.unixnotis-popup-card .unixnotis-popup-close { color: @unixnotis-muted; background: transparent; border: 0; box-shadow: none; padding: 4px; }
+.unixnotis-popup-card .unixnotis-popup-close:hover { color: white; background: @red; }
