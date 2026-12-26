@@ -1,209 +1,113 @@
-use super::super::parse::CssCustomProperties;
+//! One CSS box per widget, shared by panel width and media height checks
 
-// Geometry lint only needs left and right edges for width math
-#[derive(Clone, Copy, Default)]
-pub(in super::super) struct HorizontalEdges {
-    pub(in super::super) left: f32,
-    pub(in super::super) right: f32,
-}
-
-impl HorizontalEdges {
-    pub(in super::super) fn total_px(self) -> i32 {
-        // Rounding once keeps tiny float noise out of the warning math
-        (self.left + self.right).round() as i32
-    }
-}
-
-// Media height lint only needs top and bottom edges for vertical pressure math
-#[derive(Clone, Copy, Default)]
-pub(in super::super) struct VerticalEdges {
-    pub(in super::super) top: f32,
-    pub(in super::super) bottom: f32,
-}
-
-impl VerticalEdges {
-    pub(in super::super) fn total_px(self) -> i32 {
-        // One rounding pass keeps calc noise out of the final warning math
-        (self.top + self.bottom).round() as i32
-    }
-}
+use super::super::parse::{parse_border_width, parse_single_length, CssCustomProperties, Edges};
 
 #[derive(Clone, Copy, Default)]
-pub(in super::super) struct HorizontalBoxMetrics {
-    // Width and min-width are tracked separately so GTK fallback rules stay intact
+pub(in super::super) struct BoxMetrics {
     width: Option<f32>,
     min_width: Option<f32>,
-    margin: HorizontalEdges,
-    padding: HorizontalEdges,
-    border: HorizontalEdges,
-}
-
-impl HorizontalBoxMetrics {
-    pub(in super::super) fn apply_property(
-        &mut self,
-        name: &str,
-        value: &str,
-        custom_properties: &CssCustomProperties,
-    ) {
-        // Only horizontal size inputs matter for this lint pass
-        match name {
-            "width" => {
-                self.width = super::super::parse::parse_single_length(value, custom_properties);
-            }
-            "min-width" => {
-                self.min_width = super::super::parse::parse_single_length(value, custom_properties);
-            }
-            "margin" => {
-                // Shorthand values can set both left and right in one pass
-                if let Some(edges) = super::super::parse::parse_box_edges(value, custom_properties)
-                {
-                    self.margin = edges;
-                }
-            }
-            "margin-left" => {
-                super::super::parse::set_edge(&mut self.margin.left, value, custom_properties);
-            }
-            "margin-right" => {
-                super::super::parse::set_edge(&mut self.margin.right, value, custom_properties);
-            }
-            "padding" => {
-                // Padding still eats panel width even when child content stays the same
-                if let Some(edges) = super::super::parse::parse_box_edges(value, custom_properties)
-                {
-                    self.padding = edges;
-                }
-            }
-            "padding-left" => {
-                super::super::parse::set_edge(&mut self.padding.left, value, custom_properties);
-            }
-            "padding-right" => {
-                super::super::parse::set_edge(&mut self.padding.right, value, custom_properties);
-            }
-            "border" | "border-width" => {
-                if let Some(edges) = super::super::parse::parse_box_edges(value, custom_properties)
-                {
-                    self.border = edges;
-                }
-            }
-            "border-left" | "border-left-width" => {
-                super::super::parse::set_edge(&mut self.border.left, value, custom_properties);
-            }
-            "border-right" | "border-right-width" => {
-                super::super::parse::set_edge(&mut self.border.right, value, custom_properties);
-            }
-            _ => {}
-        }
-    }
-
-    pub(in super::super) fn outer_width_px(self, fallback_px: i32) -> i32 {
-        self.content_width_px(fallback_px)
-            + self.margin.total_px()
-            + self.padding.total_px()
-            + self.border.total_px()
-    }
-
-    pub(in super::super) fn outer_insets_px(self) -> i32 {
-        // Outer insets affect the parent width budget directly
-        self.margin.total_px() + self.padding.total_px() + self.border.total_px()
-    }
-
-    pub(in super::super) fn inner_insets_px(self) -> i32 {
-        // Panel padding and borders shrink the width left for child widgets
-        self.padding.total_px() + self.border.total_px()
-    }
-
-    const fn content_width_px(self, fallback_px: i32) -> i32 {
-        // GTK can honor either width or min-width, so keep the larger one
-        match (self.width, self.min_width) {
-            (Some(width), Some(min_width)) => width.max(min_width).round() as i32,
-            (Some(width), None) => width.round() as i32,
-            (None, Some(min_width)) => min_width.round() as i32,
-            (None, None) => fallback_px,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-pub(in super::super) struct VerticalBoxMetrics {
-    // Height and min-height are tracked separately for the same GTK sizing reason as width
     height: Option<f32>,
     min_height: Option<f32>,
-    margin: VerticalEdges,
-    padding: VerticalEdges,
-    border: VerticalEdges,
+    margin: Edges,
+    padding: Edges,
+    border: Edges,
 }
 
-impl VerticalBoxMetrics {
+impl BoxMetrics {
     pub(in super::super) fn apply_property(
         &mut self,
         name: &str,
         value: &str,
-        custom_properties: &CssCustomProperties,
+        properties: &CssCustomProperties,
     ) {
+        let length = || parse_single_length(value, properties);
+        let set_side = |side: &mut f32| {
+            let width = match name {
+                "border-top" | "border-bottom" | "border-left" | "border-right" => {
+                    parse_border_width(value, properties)
+                }
+                _ => length(),
+            };
+            if let Some(width) = width {
+                *side = width;
+            }
+        };
         match name {
-            "height" => {
-                self.height = super::super::parse::parse_single_length(value, custom_properties);
-            }
-            "min-height" => {
-                self.min_height =
-                    super::super::parse::parse_single_length(value, custom_properties);
-            }
-            "margin" => {
-                if let Some(edges) =
-                    super::super::parse::parse_box_vertical_edges(value, custom_properties)
-                {
-                    self.margin = edges;
+            "width" => self.width = length(),
+            "min-width" => self.min_width = length(),
+            "height" => self.height = length(),
+            "min-height" => self.min_height = length(),
+            "margin" | "padding" | "border-width" => {
+                if let Some(edges) = Edges::parse(value, properties) {
+                    match name {
+                        "margin" => self.margin = edges,
+                        "padding" => self.padding = edges,
+                        _ => self.border = edges,
+                    }
                 }
             }
-            "margin-top" => {
-                super::super::parse::set_edge(&mut self.margin.top, value, custom_properties);
-            }
-            "margin-bottom" => {
-                super::super::parse::set_edge(&mut self.margin.bottom, value, custom_properties);
-            }
-            "padding" => {
-                if let Some(edges) =
-                    super::super::parse::parse_box_vertical_edges(value, custom_properties)
-                {
-                    self.padding = edges;
+            "border" => {
+                if let Some(width) = parse_border_width(value, properties) {
+                    self.border = Edges::uniform(width);
                 }
             }
-            "padding-top" => {
-                super::super::parse::set_edge(&mut self.padding.top, value, custom_properties);
-            }
-            "padding-bottom" => {
-                super::super::parse::set_edge(&mut self.padding.bottom, value, custom_properties);
-            }
-            "border" | "border-width" => {
-                if let Some(edges) =
-                    super::super::parse::parse_box_vertical_edges(value, custom_properties)
-                {
-                    self.border = edges;
-                }
-            }
-            "border-top" | "border-top-width" => {
-                super::super::parse::set_edge(&mut self.border.top, value, custom_properties);
-            }
-            "border-bottom" | "border-bottom-width" => {
-                super::super::parse::set_edge(&mut self.border.bottom, value, custom_properties);
-            }
+            "margin-left" => set_side(&mut self.margin.left),
+            "margin-right" => set_side(&mut self.margin.right),
+            "margin-top" => set_side(&mut self.margin.top),
+            "margin-bottom" => set_side(&mut self.margin.bottom),
+            "padding-left" => set_side(&mut self.padding.left),
+            "padding-right" => set_side(&mut self.padding.right),
+            "padding-top" => set_side(&mut self.padding.top),
+            "padding-bottom" => set_side(&mut self.padding.bottom),
+            "border-left" | "border-left-width" => set_side(&mut self.border.left),
+            "border-right" | "border-right-width" => set_side(&mut self.border.right),
+            "border-top" | "border-top-width" => set_side(&mut self.border.top),
+            "border-bottom" | "border-bottom-width" => set_side(&mut self.border.bottom),
             _ => {}
         }
     }
 
-    pub(in super::super) fn outer_height_px(self, fallback_px: i32) -> i32 {
-        self.content_height_px(fallback_px)
-            + self.margin.total_px()
-            + self.padding.total_px()
-            + self.border.total_px()
+    pub(in super::super) fn outer_width_px(&self, fallback_px: i64) -> i64 {
+        content_size(self.width, self.min_width, fallback_px) + self.outer_insets_px()
     }
 
-    const fn content_height_px(self, fallback_px: i32) -> i32 {
-        match (self.height, self.min_height) {
-            (Some(height), Some(min_height)) => height.max(min_height).round() as i32,
-            (Some(height), None) => height.round() as i32,
-            (None, Some(min_height)) => min_height.round() as i32,
-            (None, None) => fallback_px,
-        }
+    pub(in super::super) fn outer_insets_px(&self) -> i64 {
+        self.margin.horizontal() + self.inner_insets_px()
+    }
+
+    pub(in super::super) fn inner_insets_px(&self) -> i64 {
+        self.padding.horizontal() + self.border.horizontal()
+    }
+
+    pub(in super::super) fn outer_height_px(&self, fallback_px: i64) -> i64 {
+        content_size(self.height, self.min_height, fallback_px)
+            + self.margin.vertical()
+            + self.padding.vertical()
+            + self.border.vertical()
+    }
+}
+
+impl Edges {
+    // Round each pair once to retain fractional widths from CSS calculations
+    fn horizontal(self) -> i64 {
+        pixels(self.left + self.right)
+    }
+
+    fn vertical(self) -> i64 {
+        pixels(self.top + self.bottom)
+    }
+}
+
+// An individual GTK allocation fits i32, but its edges, siblings and nested
+// containers can exceed that limit when measuring an arbitrary stylesheet
+const fn pixels(value: f32) -> i64 {
+    value.round() as i32 as i64
+}
+
+const fn content_size(size: Option<f32>, minimum: Option<f32>, fallback: i64) -> i64 {
+    match (size, minimum) {
+        (Some(value), Some(min)) => pixels(value.max(min)),
+        (Some(value), None) | (None, Some(value)) => pixels(value),
+        (None, None) => fallback,
     }
 }

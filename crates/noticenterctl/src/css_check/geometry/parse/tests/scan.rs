@@ -249,3 +249,48 @@ fn compound_selector_uses_target_scoped_custom_properties() {
         44
     );
 }
+
+#[test]
+fn unresolved_geometry_never_drops_or_shifts_an_edge() {
+    let scopes = collect_custom_property_scopes("");
+    for (property, value) in [
+        ("padding", "10px var(--unknown) 15px 4px"),
+        ("margin", "1px 2px 3px 4px 5px"),
+        ("width", "invalid 12px"),
+        ("min-width", "min(1px,,3px)"),
+        ("min-width", "calc(1e38px * 10)"),
+        ("width", "4px,"),
+    ] {
+        assert!(
+            !can_model_horizontal_size_value(".unixnotis-toggle", property, value, &scopes),
+            "{property}: {value}"
+        );
+    }
+}
+
+#[test]
+fn unitless_zero_occupies_its_own_side() {
+    let mut model = GeometryModel::default();
+    let css = ".unixnotis-toggle { width: 10px; padding: 0 4px 0 8px; border: 1px solid red; }";
+    collect_geometry_from_contents(css, &mut model);
+    let toggle = model.target_mut(".unixnotis-toggle").expect("toggle");
+    assert_eq!(toggle.outer_width_px(0), 24);
+}
+
+#[test]
+fn media_label_keeps_height_in_a_rule_with_horizontal_properties() {
+    let mut model = GeometryModel::default();
+    let css = ".unixnotis-media-title { min-height: 25px; margin: 3px 0; }";
+    collect_geometry_from_contents(css, &mut model);
+    let title = model.target_mut(".unixnotis-media-title").expect("title");
+    assert_eq!(title.outer_height_px(0), 31);
+}
+
+#[test]
+fn clamp_with_inverted_bounds_prefers_the_minimum() {
+    let mut model = GeometryModel::default();
+    let css = ".unixnotis-toggle { min-width: clamp(18px, 12px, 6px); }";
+    collect_geometry_from_contents(css, &mut model);
+    let toggle = model.target_mut(".unixnotis-toggle").expect("toggle");
+    assert_eq!(toggle.outer_width_px(0), 18);
+}

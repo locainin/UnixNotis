@@ -170,27 +170,16 @@ pub(super) fn split_top_level_list(
     input: &str,
     separator: char,
 ) -> Result<Vec<&str>, CssScanError> {
-    let mut split_points = Vec::new();
-    // Nested functions and attribute selectors keep their internal separators
-    scan_css(input, |index, character, state| {
-        if character == separator && state.is_top_level() {
-            split_points.push(index);
-        }
-    })?;
-
     let mut parts = Vec::new();
     let mut start = 0;
-    for index in split_points {
-        let part = input[start..index].trim();
-        if !part.is_empty() {
-            parts.push(part);
+    // Preserve empty arguments so invalid function calls cannot silently change arity
+    scan_css(input, |index, character, state| {
+        if character == separator && state.is_top_level() {
+            parts.push(input[start..index].trim());
+            start = index + separator.len_utf8();
         }
-        start = index + separator.len_utf8();
-    }
-    let tail = input[start..].trim();
-    if !tail.is_empty() {
-        parts.push(tail);
-    }
+    })?;
+    parts.push(input[start..].trim());
     Ok(parts)
 }
 

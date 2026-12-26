@@ -10,9 +10,7 @@ mod tracking;
 pub(in crate::css_check::geometry) use super::stock::baselines::{
     stock_config, stock_geometry_model,
 };
-pub(in crate::css_check::geometry) use box_metrics::{
-    HorizontalBoxMetrics, HorizontalEdges, VerticalBoxMetrics, VerticalEdges,
-};
+use box_metrics::BoxMetrics;
 pub(in crate::css_check::geometry) use state::width_warning;
 pub(in crate::css_check) use state::GeometryModel;
 

@@ -4,13 +4,15 @@ use super::tokenize::consume_balanced_group;
 use super::units::parse_atomic_value;
 use super::CssCustomProperties;
 
-pub(in crate::css_check::geometry::parse) fn parse_length_expression(
+const MAX_DEPTH: usize = 8;
+
+pub(super) fn parse_length_expression(
     value: &str,
     custom_properties: &CssCustomProperties,
     depth: usize,
 ) -> Option<ResolvedCssValue> {
     let trimmed = value.trim();
-    if trimmed.is_empty() || depth > 8 {
+    if trimmed.is_empty() || depth > MAX_DEPTH {
         // Recursion limits keep broken variable loops from spinning forever
         return None;
     }
@@ -19,7 +21,7 @@ pub(in crate::css_check::geometry::parse) fn parse_length_expression(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::css_check::geometry::parse) enum ResolvedCssValue {
+pub(super) enum ResolvedCssValue {
     // Length values may participate in compatible arithmetic and become geometry
     Length(f32),
     // Scalars are valid only as intermediate scale or divisor values
@@ -30,7 +32,7 @@ impl ResolvedCssValue {
     pub(super) const fn into_length(self) -> Option<f32> {
         match self {
             Self::Length(value) => Some(value),
-            // Plain scalars only make sense while calc math is still in progress
+            Self::Scalar(0.0) => Some(0.0),
             Self::Scalar(_) => None,
         }
     }
@@ -96,8 +98,8 @@ impl ResolvedCssValue {
     }
 
     pub(super) fn clamp_between(self, lower: Self, upper: Self) -> Option<Self> {
-        // clamp() keeps the value inside the two bounds once all three share one type
-        lower.max_with(self)?.min_with(upper)
+        // CSS gives the minimum priority when the bounds are inverted
+        lower.max_with(self.min_with(upper)?)
     }
 }
 
@@ -123,8 +125,9 @@ impl<'a> LengthExpressionParser<'a> {
     fn parse(mut self) -> Option<ResolvedCssValue> {
         let value = self.parse_additive_expression()?;
         self.skip_whitespace();
-        // Partial parses are rejected so geometry only trusts whole expressions
-        (self.cursor == self.input.len()).then_some(value)
+        // Ignore partial expressions and arithmetic outside the representable range
+        let (ResolvedCssValue::Length(n) | ResolvedCssValue::Scalar(n)) = value;
+        (self.cursor == self.input.len() && n.is_finite()).then_some(value)
     }
 
     fn parse_additive_expression(&mut self) -> Option<ResolvedCssValue> {
@@ -182,12 +185,18 @@ impl<'a> LengthExpressionParser<'a> {
         }
 
         if self.consume_char('(') {
+            // Parentheses and nested CSS functions share one recursion limit
+            if self.depth >= MAX_DEPTH {
+                return None;
+            }
+            self.depth += 1;
             let value = self.parse_additive_expression()?;
+            self.depth -= 1;
             self.skip_whitespace();
             self.consume_char(')').then_some(value.apply_sign(sign))
         } else {
             let token = self.consume_token()?;
-            parse_atomic_value(token, self.custom_properties, self.depth + 1)
+            parse_atomic_value(token, self.custom_properties, self.depth)
                 .map(|value| value.apply_sign(sign))
         }
     }
@@ -239,3 +248,7 @@ impl<'a> LengthExpressionParser<'a> {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "tests/expression.rs"]
+mod tests;

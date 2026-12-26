@@ -42,16 +42,16 @@ impl GeometryModel {
         ))
     }
 
-    fn media_minimum_panel_width_px(&self, config: &Config) -> i32 {
+    fn media_minimum_panel_width_px(&self, config: &Config) -> i64 {
         let pressure = self.media_minimum_pressure_px(config);
         let stock = stock_geometry_model();
         let stock_config = stock_config();
         let stock_pressure = stock.media_minimum_pressure_px(stock_config);
 
-        stock_config.panel.width + (pressure - stock_pressure)
+        i64::from(stock_config.panel.width) + (pressure - stock_pressure)
     }
 
-    pub(super) fn media_minimum_pressure_px(&self, config: &Config) -> i32 {
+    pub(super) fn media_minimum_pressure_px(&self, config: &Config) -> i64 {
         // The shell snapshot keeps the width math deterministic across helper calls
         let shell = ModeledMediaShell::from_config(&config.media);
         // The runtime title lane grows with the panel, but minimum-width lint must stay
@@ -142,9 +142,9 @@ impl GeometryModel {
     fn media_side_rail_width_px(
         &self,
         shell: ModeledMediaShell,
-        controls_width_px: i32,
-        nav_inline_width_px: i32,
-    ) -> Option<i32> {
+        controls_width_px: i64,
+        nav_inline_width_px: i64,
+    ) -> Option<i64> {
         let include_controls = shell.controls_position == ModeledMediaControlsPosition::Side;
         let include_nav = shell.navigation_position == ModeledMediaNavigationPosition::Side;
         if !include_controls && !include_nav {
@@ -164,9 +164,9 @@ impl GeometryModel {
     fn media_bottom_strip_width_px(
         &self,
         shell: ModeledMediaShell,
-        controls_width_px: i32,
-        nav_inline_width_px: i32,
-    ) -> i32 {
+        controls_width_px: i64,
+        nav_inline_width_px: i64,
+    ) -> i64 {
         let include_controls = shell.controls_position == ModeledMediaControlsPosition::Bottom;
         let include_nav = shell.navigation_position == ModeledMediaNavigationPosition::Bottom;
         if !include_controls && !include_nav {
