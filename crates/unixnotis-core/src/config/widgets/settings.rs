@@ -20,6 +20,8 @@ pub enum WidgetDensity {
 pub struct WidgetsConfig {
     /// Shared density profile applied before theme-specific CSS
     pub density: WidgetDensity,
+    /// Horizontal and vertical gap between cells in each widget grid, in logical pixels
+    pub grid_spacing: u32,
     pub volume: SliderWidgetConfig,
     pub brightness: SliderWidgetConfig,
     /// Controls whether toggle buttons expose GTK tooltips on hover
@@ -51,6 +53,7 @@ impl Default for WidgetsConfig {
         Self {
             // Compact density keeps the complete stock control set visible on common displays
             density: WidgetDensity::Compact,
+            grid_spacing: 8,
             volume: SliderWidgetConfig::default_volume(),
             brightness: SliderWidgetConfig::default_brightness(),
             // Tooltips stay opt-in so compact panels do not add hover-only noise

@@ -596,3 +596,15 @@ fn widget_toggle_tooltips_parse_cleanly() {
         ))
     );
 }
+
+#[test]
+fn widget_grid_spacing_has_a_bounded_pixel_range() {
+    for (text, expected) in [
+        ("", 8),
+        ("[widgets]\ngrid_spacing = 0", 0),
+        ("[widgets]\ngrid_spacing = 999", 64),
+    ] {
+        let config = Config::parse(text).expect("grid options");
+        assert_eq!(config.widgets.grid_spacing, expected);
+    }
+}
