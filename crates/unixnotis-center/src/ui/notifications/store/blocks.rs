@@ -3,29 +3,59 @@
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
+use gio::prelude::{Cast, ListModelExt};
+
 use super::item::RowData;
-use super::types::{NotificationList, RowKey};
+use super::types::{NotificationEntry, NotificationList};
 use super::RowItem;
 
 impl NotificationList {
-    pub(super) fn append_group_block(
-        &mut self,
-        key: &Rc<str>,
-        items: &mut Vec<RowItem>,
-        keys: &mut Vec<RowKey>,
-    ) -> usize {
+    pub(super) fn group_is_expanded(&self, key: &Rc<str>) -> bool {
+        self.group_expanded.get(key).copied().unwrap_or(
+            self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Expanded,
+        )
+    }
+
+    pub(super) fn refresh_card(&self, entry: &NotificationEntry, count: usize, expanded: bool) {
+        entry.item.update(RowData::notification(
+            entry.app_key.clone(),
+            entry.view.clone(),
+            !expanded && count > 1,
+            collapsed_stack_depth(count, expanded),
+            expanded,
+            entry.is_active,
+            self.row_presentation(entry.received_at_ms),
+        ));
+    }
+
+    pub(super) fn append_flat_rows(&self, items: &mut Vec<RowItem>) {
+        // A single pass preserves interleaved applications and keeps history below live rows
+        for id in self.active_order.iter().chain(&self.history_order) {
+            let entry = &self.entries[id];
+            if self.entry_matches_filter(&entry.view) {
+                self.refresh_card(entry, 1, false);
+                items.push(entry.item.clone());
+            }
+        }
+    }
+
+    pub(super) fn append_group_block(&mut self, key: &Rc<str>, items: &mut Vec<RowItem>) -> usize {
         // The display order only contains groups with visible entries. Borrow
         // unfiltered IDs directly and append rows into the shared splice buffers
         let ids = self.visible_ids_for_group(&self.grouped_cache[key]);
         let Some(first_entry) = ids.first().and_then(|id| self.entries.get(id)) else {
             return 0;
         };
-        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
+        let expanded = self.group_is_expanded(key);
         let len = block_len(expanded, ids.len());
         items.reserve(len);
-        keys.reserve(len);
-        let data =
-            RowData::group_header(key.clone(), ids.len(), expanded, first_entry.view.clone());
+        let data = RowData::group_header(
+            key.clone(),
+            ids.len(),
+            expanded,
+            first_entry.view.clone(),
+            self.row_presentation(0),
+        );
         let header = match self.group_headers.entry(key.clone()) {
             Entry::Occupied(entry) => {
                 entry.get().update(data);
@@ -34,28 +64,12 @@ impl NotificationList {
             Entry::Vacant(entry) => entry.insert(RowItem::new(data)),
         };
         items.push(header.clone());
-        keys.push(RowKey::GroupHeader { group: key.clone() });
 
         // Collapsed groups render the newest content row under their shared header
-        let collapsed_group_preview = !expanded && ids.len() > 1;
-        let stack_depth = collapsed_stack_depth(ids.len(), expanded);
         for id in ids.iter().take(len - 1) {
-            let Some(entry) = self.entries.get(id) else {
-                continue;
-            };
-            let presentation = self.row_presentation(entry.received_at_ms);
-            let row = RowData::notification(
-                entry.app_key.clone(),
-                entry.view.clone(),
-                collapsed_group_preview,
-                stack_depth,
-                expanded,
-                entry.is_active,
-                presentation,
-            );
-            entry.item.update(row);
+            let entry = &self.entries[id];
+            self.refresh_card(entry, ids.len(), expanded);
             items.push(entry.item.clone());
-            keys.push(RowKey::Notification { id: *id });
         }
 
         len
@@ -66,32 +80,14 @@ impl NotificationList {
         key: &Rc<str>,
         ids: &[u32],
     ) -> usize {
-        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
+        let expanded = self.group_is_expanded(key);
         block_len(expanded, ids.len())
     }
 
-    pub(in crate::ui::notifications) fn remove_block(&mut self, start: usize, len: usize) {
-        if len == 0 {
-            return;
+    pub(super) fn insert_block(&self, start: usize, items: &[RowItem]) -> usize {
+        if !items.is_empty() {
+            self.store.splice(start as u32, 0, items);
         }
-        // Store and key vectors must change in the same window
-        self.store
-            .splice(start as u32, len as u32, &[] as &[RowItem]);
-        self.current_keys.drain(start..start + len);
-    }
-
-    pub(in crate::ui::notifications) fn insert_block(
-        &mut self,
-        start: usize,
-        items: &[RowItem],
-        keys: &[RowKey],
-    ) -> usize {
-        if items.is_empty() {
-            return 0;
-        }
-        // GTK accepts RowItem directly and takes its own references
-        self.store.splice(start as u32, 0, items);
-        self.current_keys.splice(start..start, keys.iter().cloned());
         items.len()
     }
 }
@@ -115,26 +111,16 @@ pub(in crate::ui::notifications) fn collapsed_stack_depth(count: usize, expanded
     count.saturating_sub(1).min(2) as u8
 }
 
-pub(in crate::ui::notifications) fn common_prefix_suffix(
-    current: &[RowKey],
-    next: &[RowKey],
-) -> (usize, usize) {
-    // Compute shared prefix and suffix so splices touch only the changed window
-    let prefix = current
-        .iter()
-        .zip(next.iter())
-        .take_while(|(left, right)| left == right)
+pub(super) fn common_prefix_suffix(store: &gio::ListStore, next: &[RowItem]) -> (usize, usize) {
+    // Reusing an ID does not mean a recycled card is still bound to the same GTK object
+    let len = store.n_items() as usize;
+    let shared = len.min(next.len());
+    let matches =
+        |index: usize, row: &RowItem| store.item(index as u32).as_ref() == Some(row.upcast_ref());
+    let prefix = (0..shared).take_while(|&i| matches(i, &next[i])).count();
+    let suffix = (0..shared - prefix)
+        .take_while(|&i| matches(len - i - 1, &next[next.len() - i - 1]))
         .count();
-
-    let suffix_limit = current.len().min(next.len()).saturating_sub(prefix);
-    let suffix = current
-        .iter()
-        .rev()
-        .zip(next.iter().rev())
-        .take(suffix_limit)
-        .take_while(|(left, right)| left == right)
-        .count();
-
     (prefix, suffix)
 }
 

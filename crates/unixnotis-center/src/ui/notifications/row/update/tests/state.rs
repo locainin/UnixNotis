@@ -71,7 +71,7 @@ fn claimed_application_branding_refreshes_a_recycled_row_icon_signature() {
     );
     first.image.claimed_desktop_id = "org.example.First.desktop".to_string();
     let mut first_data = row_data(Rc::new(first), RowFlags::default());
-    first_data.app_header_present = false;
+    first_data.presentation.layout.grouping = unixnotis_core::NotificationGrouping::Flat;
 
     update_notification_row(&row, &first_data, &resolver, &command_tx);
     let first_signature = row.icon_sig.borrow().clone();
@@ -86,7 +86,7 @@ fn claimed_application_branding_refreshes_a_recycled_row_icon_signature() {
     );
     second.image.claimed_desktop_id = "org.example.Second.desktop".to_string();
     let mut second_data = row_data(Rc::new(second), RowFlags::default());
-    second_data.app_header_present = false;
+    second_data.presentation.layout.grouping = unixnotis_core::NotificationGrouping::Flat;
 
     update_notification_row(&row, &second_data, &resolver, &command_tx);
 

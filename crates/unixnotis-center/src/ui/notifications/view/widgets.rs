@@ -22,12 +22,15 @@ use crate::ui::icons::IconResolver;
 
 /// GTK wrapper widgets for each row type
 pub(super) struct RowWidgets {
-    kind: RowKind,
     root: gtk::Box,
-    group: Option<GroupRowWidgets>,
-    notification: Option<NotificationRowWidgets>,
+    content: RowContent,
     handler: RefCell<Option<(RowItem, gtk::glib::SignalHandlerId)>>,
-    command_tx: mpsc::Sender<UiCommand>,
+}
+
+// A recycled list item owns exactly one kind of widget tree
+enum RowContent {
+    Group(GroupRowWidgets),
+    Notification(Box<NotificationRowWidgets>, mpsc::Sender<UiCommand>),
 }
 
 // Weak item references prevent destroyed list items from keeping entries alive
@@ -45,61 +48,47 @@ impl RowWidgets {
         command_tx: mpsc::Sender<UiCommand>,
         event_tx: Sender<UiEvent>,
     ) -> Self {
-        match kind {
-            RowKind::GroupHeader => Self::new_group(command_tx, event_tx),
-            RowKind::Notification => Self::new_notification(command_tx),
+        let (root, content) = match kind {
+            RowKind::GroupHeader => {
+                let (root, group) = build_group_row(event_tx);
+                (root, RowContent::Group(group))
+            }
+            RowKind::Notification => {
+                let (root, row) = build_notification_row(command_tx.clone());
+                (root, RowContent::Notification(Box::new(row), command_tx))
+            }
+        };
+        Self {
+            root,
+            content,
+            handler: RefCell::new(None),
         }
     }
 
-    fn new_group(command_tx: mpsc::Sender<UiCommand>, event_tx: Sender<UiEvent>) -> Self {
-        let (root, group) = build_group_row(event_tx);
-
-        Self {
-            kind: RowKind::GroupHeader,
-            root,
-            group: Some(group),
-            notification: None,
-            handler: RefCell::new(None),
-            command_tx,
-        }
-    }
-
-    fn new_notification(command_tx: mpsc::Sender<UiCommand>) -> Self {
-        let (root, notification) = build_notification_row(command_tx.clone());
-
-        Self {
-            kind: RowKind::Notification,
-            root,
-            group: None,
-            notification: Some(notification),
-            handler: RefCell::new(None),
-            command_tx,
+    const fn kind(&self) -> RowKind {
+        match self.content {
+            RowContent::Group(_) => RowKind::GroupHeader,
+            RowContent::Notification(..) => RowKind::Notification,
         }
     }
 
     fn refresh(&self, data: &RowData, icon_resolver: &IconResolver) {
-        match self.kind {
-            RowKind::GroupHeader => {
-                if let Some(group) = &self.group {
-                    update_group_row(group, &self.root, data, icon_resolver);
-                }
-            }
-            RowKind::Notification => {
-                if let Some(notification) = &self.notification {
-                    update_notification_row(notification, data, icon_resolver, &self.command_tx);
-                }
+        // GTK includes these margins when measuring recycled list rows
+        self.root
+            .set_margin_bottom(i32::from(data.presentation.layout.row_spacing));
+        match &self.content {
+            RowContent::Group(group) => update_group_row(group, &self.root, data, icon_resolver),
+            RowContent::Notification(row, sender) => {
+                update_notification_row(row, data, icon_resolver, sender);
             }
         }
     }
 
     pub(super) fn unbind(&self, icon_resolver: &IconResolver) {
         self.disconnect();
-        if let Some(group) = &self.group {
-            // Unbind is a real ownership boundary even when no empty model update arrives
-            clear_group_identity(group, icon_resolver);
-        }
-        if let Some(notification) = &self.notification {
-            clear_notification_row(notification, icon_resolver);
+        match &self.content {
+            RowContent::Group(group) => clear_group_identity(group, icon_resolver),
+            RowContent::Notification(row, _) => clear_notification_row(row, icon_resolver),
         }
     }
 
@@ -110,6 +99,12 @@ impl RowWidgets {
     }
 }
 
+impl Drop for RowWidgets {
+    fn drop(&mut self) {
+        self.disconnect();
+    }
+}
+
 pub(super) fn ensure_row_widgets(
     item: &gtk::ListItem,
     kind: RowKind,
@@ -117,7 +112,7 @@ pub(super) fn ensure_row_widgets(
     event_tx: Sender<UiEvent>,
 ) -> Rc<RowWidgets> {
     if let Some(existing) = get_row_widgets(item) {
-        if existing.kind == kind {
+        if existing.kind() == kind {
             return existing;
         }
     }
@@ -136,12 +131,12 @@ pub(super) fn bind_row(
 ) {
     widgets.disconnect();
     widgets.refresh(data, &icon_resolver);
-    let item_clone = item.clone();
-    let widgets_clone = widgets.clone();
-    let icon_resolver = icon_resolver;
-    let handler = item.connect_local("updated", false, move |_| {
-        let data = item_clone.data();
-        widgets_clone.refresh(&data, &icon_resolver);
+    // The row owns this connection. The signal must retain neither endpoint
+    let binding = Rc::downgrade(&widgets);
+    let handler = item.connect_local("updated", false, move |args| {
+        let widgets = binding.upgrade()?;
+        let item = args.first()?.get::<RowItem>().ok()?;
+        widgets.refresh(&item.data(), &icon_resolver);
         None
     });
     *widgets.handler.borrow_mut() = Some((item.clone(), handler));

@@ -45,23 +45,11 @@ pub(super) fn append_stack_layers(
 
 pub(super) fn set_stack_layer_margins(
     foreground: &unixnotis_ui::CutCorner,
-    middle: &gtk::Box,
-    back: &gtk::Box,
-    collapsed: bool,
+    has_layers: bool,
     grouped: bool,
 ) {
-    // Rear layers keep their measured positive peeks in every row state
-    back.set_margin_top(0);
-    back.set_margin_start(20);
-    back.set_margin_end(20);
-    back.set_margin_bottom(0);
-    middle.set_margin_top(6);
-    middle.set_margin_start(14);
-    middle.set_margin_end(14);
-    middle.set_margin_bottom(0);
-
-    // Only a collapsed preview needs the foreground's positive inset
-    foreground.set_margin_top(if collapsed { 12 } else { 0 });
+    // Static rear offsets are set once at construction. A zero-layer preview needs no inset
+    foreground.set_margin_top(if has_layers { 12 } else { 0 });
     foreground.set_margin_start(if grouped { 8 } else { 0 });
     foreground.set_margin_end(if grouped { 8 } else { 0 });
     foreground.set_margin_bottom(0);

@@ -30,7 +30,13 @@ fn notification(id: u32) -> Rc<NotificationView> {
 #[test]
 fn row_data_group_header_sets_expected_fields() {
     let sample = notification(7);
-    let data = RowData::group_header(Rc::from("terminal"), 4, true, sample.clone());
+    let data = RowData::group_header(
+        Rc::from("terminal"),
+        4,
+        true,
+        sample.clone(),
+        Default::default(),
+    );
 
     assert_eq!(data.kind, RowKind::GroupHeader);
     assert_eq!(data.count, 4);
@@ -146,7 +152,7 @@ fn row_data_equivalence_requires_every_rendered_field_to_match() {
     assert!(!base.is_equivalent(&changed));
 
     let mut changed = base.clone();
-    changed.app_header_present = false;
+    changed.presentation.layout.grouping = unixnotis_core::NotificationGrouping::Flat;
     assert!(!base.is_equivalent(&changed));
 
     let mut changed = base.clone();

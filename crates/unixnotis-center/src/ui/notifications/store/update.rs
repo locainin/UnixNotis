@@ -19,7 +19,12 @@ impl NotificationList {
         }
         self.needs_rebuild = false;
         let mut group_order = std::mem::take(&mut self.group_order);
-        self.collect_group_order(&mut group_order);
+        let flat = self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat;
+        if flat {
+            group_order.clear();
+        } else {
+            self.collect_group_order(&mut group_order);
+        }
 
         // Only mutations can remove groups between snapshots. An empty disconnect
         // flush has no dirty groups and must preserve expansion until the next seed
@@ -30,7 +35,7 @@ impl NotificationList {
             }
         }
 
-        if should_rebuild_from_scratch(self.store.n_items(), self.group_ranges.len()) {
+        if flat || should_rebuild_from_scratch(self.store.n_items(), self.group_ranges.len()) {
             self.rebuild_list(&group_order);
         } else {
             self.apply_updates(&group_order);
@@ -48,26 +53,20 @@ impl NotificationList {
     fn rebuild_list(&mut self, group_order: &[Rc<str>]) {
         let mut items = std::mem::take(&mut self.items_scratch);
         items.clear();
-        let mut keys = std::mem::take(&mut self.keys_scratch);
-        keys.clear();
         self.group_ranges.clear();
+        // Flat rows reuse the same minimal splice and item identity as grouped rebuilds
+        if self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat {
+            self.append_flat_rows(&mut items);
+        }
         for key in group_order {
             let start = items.len();
-            let len = self.append_group_block(key, &mut items, &mut keys);
+            let len = self.append_group_block(key, &mut items);
             self.group_ranges
                 .insert(key.clone(), GroupRange { start, len });
         }
 
-        let mut current_keys = std::mem::take(&mut self.current_keys);
         let store_len = self.store.n_items() as usize;
-        let keys_match_store = store_len == current_keys.len();
-        // If the GTK store length drifted, cached keys can no longer define a safe splice window
-        // Replace the visible store from scratch while keeping the logical keys authoritative
-        let (prefix, suffix) = if keys_match_store {
-            blocks::common_prefix_suffix(&current_keys, &keys)
-        } else {
-            (0, 0)
-        };
+        let (prefix, suffix) = blocks::common_prefix_suffix(&self.store, &items);
         // Common edges are disjoint and bounded by both lengths
         let current_mid = store_len - prefix - suffix;
         let next_mid = &items[prefix..items.len() - suffix];
@@ -76,9 +75,6 @@ impl NotificationList {
                 .splice(prefix as u32, current_mid as u32, next_mid);
         }
 
-        current_keys.clear();
-        self.current_keys = keys;
-        self.keys_scratch = current_keys;
         items.clear();
         self.items_scratch = items;
 
@@ -107,34 +103,34 @@ impl NotificationList {
             keep
         });
         for range in merge_adjacent_ranges(remove_ranges).into_iter().rev() {
-            self.remove_block(range.start, range.len);
+            self.store.splice(
+                range.start as u32,
+                range.len as u32,
+                &[] as &[super::RowItem],
+            );
         }
 
         let mut cursor = 0;
         let mut pending_items = std::mem::take(&mut self.items_scratch);
-        let mut pending_keys = std::mem::take(&mut self.keys_scratch);
         self.group_ranges = kept;
         for key in group_order {
             if let Some(range) = self.group_ranges.get_mut(key) {
                 // Insert the contiguous batch before the next unchanged group
                 range.start = cursor + pending_items.len();
                 let len = range.len;
-                cursor += self.insert_block(cursor, &pending_items, &pending_keys);
+                cursor += self.insert_block(cursor, &pending_items);
                 pending_items.clear();
-                pending_keys.clear();
                 cursor += len;
             } else {
                 let start = cursor + pending_items.len();
-                let len = self.append_group_block(key, &mut pending_items, &mut pending_keys);
+                let len = self.append_group_block(key, &mut pending_items);
                 self.group_ranges
                     .insert(key.clone(), GroupRange { start, len });
             }
         }
-        self.insert_block(cursor, &pending_items, &pending_keys);
+        self.insert_block(cursor, &pending_items);
         pending_items.clear();
-        pending_keys.clear();
         self.items_scratch = pending_items;
-        self.keys_scratch = pending_keys;
 
         // Each range carries the desired span from the model, independent of GTK
         let expected_len: usize = self.group_ranges.values().map(|range| range.len).sum();

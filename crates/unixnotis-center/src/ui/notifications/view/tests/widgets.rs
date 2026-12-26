@@ -212,6 +212,7 @@ fn unbind_clears_group_identity_before_async_work_can_repaint_it() {
         2,
         false,
         notification,
+        Default::default(),
     ));
     let resolver = Rc::new(IconResolver::new());
 
@@ -228,4 +229,43 @@ fn unbind_clears_group_identity_before_async_work_can_repaint_it() {
 
     assert!(!icon.get_visible());
     assert!(icon.paintable().is_none());
+}
+
+#[gtk::test]
+fn dropping_a_binding_without_unbind_releases_the_widget_tree() {
+    let (command_tx, event_tx) = support::channels();
+    let widgets = Rc::new(RowWidgets::new(RowKind::Notification, command_tx, event_tx));
+    let weak = Rc::downgrade(&widgets);
+    let item = RowItem::new(RowData::default());
+    bind_row(
+        widgets.clone(),
+        &item,
+        &item.data(),
+        Rc::new(IconResolver::new()),
+    );
+    drop(widgets);
+    assert!(weak.upgrade().is_none());
+}
+
+#[gtk::test]
+fn both_row_kinds_apply_spacing_when_recycled() {
+    let layout = unixnotis_core::Config::parse("[panel.notification_layout]\nrow_spacing = 3")
+        .expect("layout")
+        .panel
+        .notification_layout;
+    for kind in [RowKind::Notification, RowKind::GroupHeader] {
+        let (command_tx, event_tx) = support::channels();
+        let widgets = RowWidgets::new(kind, command_tx, event_tx);
+        let resolver = IconResolver::new();
+        let mut data = RowData {
+            kind,
+            ..Default::default()
+        };
+        data.presentation.layout = layout;
+        widgets.refresh(&data, &resolver);
+        assert_eq!(widgets.root.margin_bottom(), 3);
+        data.presentation.layout = Default::default();
+        widgets.refresh(&data, &resolver);
+        assert_eq!(widgets.root.margin_bottom(), 8);
+    }
 }

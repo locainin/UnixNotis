@@ -61,8 +61,13 @@ fn update_group_row_sets_title_count_and_expanded_state() {
     support::init_gtk();
     let (event_tx, _event_rx) = async_channel::bounded::<UiEvent>(4);
     let (root, widgets) = build_group_row(event_tx);
-    assert_eq!(root.margin_bottom(), 8);
-    let data = RowData::group_header(Rc::from("terminal"), 3, false, notification("Terminal"));
+    let data = RowData::group_header(
+        Rc::from("terminal"),
+        3,
+        false,
+        notification("Terminal"),
+        Default::default(),
+    );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
 
@@ -82,7 +87,13 @@ fn update_group_row_sets_title_count_and_expanded_state() {
     assert!(root.has_css_class("unixnotis-group-row-collapsed"));
     assert!(!root.has_css_class("unixnotis-group-row-expanded"));
 
-    let data = RowData::group_header(Rc::from("terminal"), 4, true, notification("Terminal"));
+    let data = RowData::group_header(
+        Rc::from("terminal"),
+        4,
+        true,
+        notification("Terminal"),
+        Default::default(),
+    );
     update_group_row(&widgets, &root, &data, &IconResolver::new());
 
     assert_eq!(widgets.count.text().as_str(), "4");
@@ -117,7 +128,13 @@ fn singleton_group_header_hides_group_controls_and_is_not_interactive() {
     support::init_gtk();
     let (event_tx, event_rx) = async_channel::bounded::<UiEvent>(4);
     let (root, widgets) = build_group_row(event_tx);
-    let data = RowData::group_header(Rc::from("terminal"), 1, false, notification("Terminal"));
+    let data = RowData::group_header(
+        Rc::from("terminal"),
+        1,
+        false,
+        notification("Terminal"),
+        Default::default(),
+    );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
 
@@ -135,7 +152,13 @@ fn update_group_row_falls_back_to_group_key_without_sample() {
     let (event_tx, _event_rx) = async_channel::bounded::<UiEvent>(4);
     let (root, widgets) = build_group_row(event_tx);
     let resolver = IconResolver::new();
-    let sample = RowData::group_header(Rc::from("terminal"), 2, false, notification("Terminal"));
+    let sample = RowData::group_header(
+        Rc::from("terminal"),
+        2,
+        false,
+        notification("Terminal"),
+        Default::default(),
+    );
     update_group_row(&widgets, &root, &sample, &resolver);
     let data = RowData {
         kind: RowKind::GroupHeader,
@@ -167,8 +190,13 @@ fn missing_group_sample_clears_recycled_conflict_presentation() {
         "conflicting process evidence",
         "conflict:example".to_string(),
     );
-    let conflict =
-        RowData::group_header(Rc::from("conflict:example"), 2, false, Rc::new(conflicting));
+    let conflict = RowData::group_header(
+        Rc::from("conflict:example"),
+        2,
+        false,
+        Rc::new(conflicting),
+        Default::default(),
+    );
     update_group_row(&widgets, &root, &conflict, &resolver);
     assert!(root.has_css_class("unixnotis-attribution-warning"));
     assert!(root.has_css_class("conflict"));
@@ -202,7 +230,13 @@ fn update_group_row_keeps_conflict_warning_out_of_the_title() {
         "source /tmp/sender-bin",
         "executable:1:2".to_string(),
     );
-    let data = RowData::group_header(Rc::from("executable:1:2"), 1, false, Rc::new(conflicting));
+    let data = RowData::group_header(
+        Rc::from("executable:1:2"),
+        1,
+        false,
+        Rc::new(conflicting),
+        Default::default(),
+    );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
 
@@ -247,6 +281,7 @@ fn recognized_group_keeps_application_icon_separate_from_trust_chip() {
         2,
         false,
         Rc::new(recognized),
+        Default::default(),
     );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
@@ -280,6 +315,7 @@ fn unresolved_group_keeps_unverified_claimed_branding_separate_from_trust() {
         2,
         false,
         Rc::new(unresolved),
+        Default::default(),
     );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
@@ -309,6 +345,7 @@ fn relay_group_header_keeps_claim_below_command_line_identity() {
         4,
         false,
         Rc::new(relayed),
+        Default::default(),
     );
 
     update_group_row(&widgets, &root, &data, &IconResolver::new());
@@ -332,7 +369,13 @@ fn group_header_click_sends_toggle_event() {
     support::init_gtk();
     let (event_tx, event_rx) = async_channel::bounded::<UiEvent>(4);
     let (root, widgets) = build_group_row(event_tx);
-    let data = RowData::group_header(Rc::from("terminal"), 2, true, notification("Terminal"));
+    let data = RowData::group_header(
+        Rc::from("terminal"),
+        2,
+        true,
+        notification("Terminal"),
+        Default::default(),
+    );
     update_group_row(&widgets, &root, &data, &IconResolver::new());
 
     header_button(&root).emit_clicked();

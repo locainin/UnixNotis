@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::ui::notifications::model::types::RowKey;
+use crate::ui::notifications::test_support::RowKey;
 
 use super::drain_order_over_limit;
 
@@ -106,7 +106,7 @@ fn seed_consumes_daemon_newest_first_order_for_group_preview() {
     assert_eq!(list.grouped_cache[&group], vec![2, 1, 4, 3]);
     assert_eq!(list.group_order, vec![group.clone()]);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader { group },
             RowKey::Notification { id: 2 },

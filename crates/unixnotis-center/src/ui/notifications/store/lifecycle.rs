@@ -39,8 +39,6 @@ impl NotificationList {
         self.grouped_cache.clear();
         self.group_ranges.clear();
         self.interned.clear();
-        self.current_keys.clear();
-        self.keys_scratch.clear();
         self.store.remove_all();
         self.dirty_groups.clear();
     }
@@ -112,11 +110,7 @@ impl NotificationList {
     ) -> Rc<str> {
         let id = notification.id;
         let app_key = self.intern_key(&notification.attribution.group_key);
-        let received_at_ms = notification
-            .received_at_unix_seconds
-            .checked_mul(1_000)
-            .filter(|timestamp| *timestamp > 0)
-            .unwrap_or_else(now_millis);
+        let received_at_ms = receipt_time(&notification).unwrap_or_else(now_millis);
         let view = Rc::new(notification);
         let presentation = self.row_presentation(received_at_ms);
         let item = RowItem::new(RowData::notification(
@@ -160,6 +154,13 @@ impl NotificationList {
         self.active_order.retain(|entry| *entry != id);
         self.history_order.retain(|entry| *entry != id);
     }
+}
+
+pub(super) fn receipt_time(notification: &NotificationView) -> Option<i64> {
+    notification
+        .received_at_unix_seconds
+        .checked_mul(1_000)
+        .filter(|timestamp| *timestamp > 0)
 }
 
 fn now_millis() -> i64 {

@@ -72,8 +72,6 @@ pub struct RowData {
     pub group_key: Rc<str>,
     pub count: u32,
     pub expanded: bool,
-    // Every notification block has a separate application identity header
-    pub app_header_present: bool,
     // True when this notification previews a collapsed multi-item group
     pub collapsed_group_preview: bool,
     // Rear silhouettes cap at two layers while the count keeps the exact total
@@ -92,7 +90,6 @@ impl Default for RowData {
             group_key: Rc::from(""),
             count: 0,
             expanded: false,
-            app_header_present: false,
             collapsed_group_preview: false,
             stack_depth: 0,
             is_active: false,
@@ -103,11 +100,12 @@ impl Default for RowData {
 }
 
 impl RowData {
-    pub fn group_header(
+    pub const fn group_header(
         group_key: Rc<str>,
         count: usize,
         expanded: bool,
         sample: Rc<NotificationView>,
+        presentation: RowPresentation,
     ) -> Self {
         // Group rows carry one sample only for shared app presentation
         Self {
@@ -116,11 +114,10 @@ impl RowData {
             group_key,
             count: count as u32,
             expanded,
-            app_header_present: false,
             collapsed_group_preview: false,
             stack_depth: 0,
             is_active: false,
-            presentation: RowPresentation::default(),
+            presentation,
             notification: Some(sample),
         }
     }
@@ -141,13 +138,17 @@ impl RowData {
             group_key,
             count: 0,
             expanded,
-            app_header_present: true,
             collapsed_group_preview,
-            stack_depth,
+            stack_depth: stack_depth.min(presentation.layout.stack_layers),
             is_active,
             presentation,
             notification: Some(notification),
         }
+    }
+
+    // Only flat cards need their own identity, even singletons have a header when grouped
+    pub fn group_owns_identity(&self) -> bool {
+        self.presentation.layout.grouping != unixnotis_core::NotificationGrouping::Flat
     }
 
     fn is_equivalent(&self, other: &Self) -> bool {
@@ -157,7 +158,6 @@ impl RowData {
             && Rc::ptr_eq(&self.group_key, &other.group_key)
             && self.count == other.count
             && self.expanded == other.expanded
-            && self.app_header_present == other.app_header_present
             && self.collapsed_group_preview == other.collapsed_group_preview
             && self.stack_depth == other.stack_depth
             && self.is_active == other.is_active

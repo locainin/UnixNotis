@@ -1,50 +1,23 @@
 use std::rc::Rc;
 
-use gio::prelude::ListModelExt;
-
 use super::{collapsed_stack_depth, common_prefix_suffix};
 use crate::ui::notifications::item::{RowData, RowItem};
-use crate::ui::notifications::model::types::RowKey;
 use crate::ui::notifications::test_support as support;
+use crate::ui::notifications::test_support::RowKey;
 
-#[test]
-fn common_prefix_suffix_finds_stable_edges() {
-    let group = Rc::<str>::from("terminal");
-    let current = vec![
-        RowKey::GroupHeader {
-            group: group.clone(),
-        },
-        RowKey::Notification { id: 1 },
-        RowKey::Notification { id: 2 },
-        RowKey::Notification { id: 3 },
-    ];
-    let next = vec![
-        RowKey::GroupHeader { group },
-        RowKey::Notification { id: 9 },
-        RowKey::Notification { id: 2 },
-        RowKey::Notification { id: 3 },
-    ];
-
-    assert_eq!(common_prefix_suffix(&current, &next), (1, 2));
-}
-
-#[test]
-fn common_prefix_suffix_handles_empty_inputs() {
-    assert_eq!(common_prefix_suffix(&[], &[]), (0, 0));
-    assert_eq!(
-        common_prefix_suffix(&[], &[RowKey::Notification { id: 1 }]),
-        (0, 0)
-    );
-}
-
-#[test]
-fn common_prefix_suffix_does_not_overlap_when_lists_are_equal() {
-    let keys = vec![
-        RowKey::Notification { id: 1 },
-        RowKey::Notification { id: 2 },
-    ];
-
-    assert_eq!(common_prefix_suffix(&keys, &keys), (2, 0));
+#[gtk::test]
+fn splice_edges_use_object_identity_and_never_overlap() {
+    let current = gio::ListStore::new::<RowItem>();
+    let mut rows = (0..4)
+        .map(|_| RowItem::new(RowData::default()))
+        .collect::<Vec<_>>();
+    assert_eq!(common_prefix_suffix(&current, &rows), (0, 0));
+    current.splice(0, 0, &rows);
+    assert_eq!(common_prefix_suffix(&current, &rows), (4, 0));
+    rows[1] = RowItem::new(RowData::default());
+    assert_eq!(common_prefix_suffix(&current, &rows), (1, 2));
+    rows.remove(1);
+    assert_eq!(common_prefix_suffix(&current, &rows), (1, 2));
 }
 
 #[gtk::test]
@@ -60,12 +33,11 @@ fn append_group_block_collapses_group_to_header_and_top_notification() {
     );
     let key = list.entries.get(&3).expect("entry").app_key.clone();
     let mut items = Vec::new();
-    let mut keys = Vec::new();
-    list.append_group_block(&key, &mut items, &mut keys);
+    list.append_group_block(&key, &mut items);
 
     assert_eq!(items.len(), 2);
     assert_eq!(
-        keys,
+        items.iter().map(RowKey::from).collect::<Vec<_>>(),
         vec![
             RowKey::GroupHeader { group: key.clone() },
             RowKey::Notification { id: 3 }
@@ -86,12 +58,11 @@ fn append_group_block_keeps_single_notification_outside_collapsed_group_preview(
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     let mut items = Vec::new();
-    let mut keys = Vec::new();
-    list.append_group_block(&key, &mut items, &mut keys);
+    list.append_group_block(&key, &mut items);
 
     assert_eq!(items.len(), 2);
     assert_eq!(
-        keys,
+        items.iter().map(RowKey::from).collect::<Vec<_>>(),
         vec![
             RowKey::GroupHeader { group: key.clone() },
             RowKey::Notification { id: 1 },
@@ -117,12 +88,11 @@ fn append_group_block_expands_group_to_all_notifications() {
     let key = list.entries.get(&3).expect("entry").app_key.clone();
     list.group_expanded.insert(key.clone(), true);
     let mut items = Vec::new();
-    let mut keys = Vec::new();
-    list.append_group_block(&key, &mut items, &mut keys);
+    list.append_group_block(&key, &mut items);
 
     assert_eq!(items.len(), 4);
     assert_eq!(
-        keys,
+        items.iter().map(RowKey::from).collect::<Vec<_>>(),
         vec![
             RowKey::GroupHeader { group: key.clone() },
             RowKey::Notification { id: 3 },
@@ -156,52 +126,4 @@ fn group_block_len_counts_header_and_visible_rows() {
 
     list.group_expanded.insert(key.clone(), true);
     assert_eq!(list.group_block_len(&key, &ids), 4);
-}
-
-#[gtk::test]
-fn insert_and_remove_block_keep_store_and_keys_in_sync() {
-    let mut list = support::make_list();
-    let existing_items = vec![RowItem::new(RowData::default())];
-    let existing_keys = vec![RowKey::Notification { id: 0 }];
-
-    assert_eq!(list.insert_block(0, &existing_items, &existing_keys), 1);
-
-    let items = vec![
-        RowItem::new(RowData::default()),
-        RowItem::new(RowData::default()),
-    ];
-    let keys = vec![
-        RowKey::Notification { id: 1 },
-        RowKey::Notification { id: 2 },
-    ];
-
-    assert_eq!(list.insert_block(1, &items, &keys), 2);
-    assert_eq!(list.store.n_items(), 3);
-    assert_eq!(
-        list.current_keys,
-        vec![
-            RowKey::Notification { id: 0 },
-            RowKey::Notification { id: 1 },
-            RowKey::Notification { id: 2 },
-        ]
-    );
-    list.remove_block(1, 1);
-
-    assert_eq!(list.store.n_items(), 2);
-    assert_eq!(
-        list.current_keys,
-        vec![
-            RowKey::Notification { id: 0 },
-            RowKey::Notification { id: 2 },
-        ]
-    );
-}
-
-#[gtk::test]
-fn insert_block_noops_when_there_are_no_items() {
-    let mut list = support::make_list();
-
-    assert_eq!(list.insert_block(0, &[], &[]), 0);
-    assert_eq!(list.store.n_items(), 0);
-    assert!(list.current_keys.is_empty());
 }

@@ -117,14 +117,17 @@ fn identity_signature_is_set_for_owned_headers_and_cleared_for_grouped_rows() {
     let (_root, row) = notification_row();
     let notification = Rc::new(sample_notification());
     let mut standalone = row_data(notification.clone(), RowFlags::default());
-    standalone.app_header_present = false;
+    standalone.presentation.layout.grouping = unixnotis_core::NotificationGrouping::Flat;
     let grouped = row_data(notification, RowFlags::default());
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
 
     update_notification_row(&row, &standalone, &IconResolver::new(), &command_tx);
     assert!(row.icon_sig.borrow().is_some());
+    assert!(row.app_label.get_visible());
+    assert_eq!(row.app_label.text().as_str(), "demo");
 
     update_notification_row(&row, &grouped, &IconResolver::new(), &command_tx);
+    assert!(!row.app_label.get_visible());
     assert!(row.icon_sig.borrow().is_none());
 }
 
@@ -145,9 +148,8 @@ fn grouped_rebind_invalidates_previous_identity_icon_request() {
     let notification = Rc::new(notification);
 
     let mut standalone = row_data(Rc::clone(&notification), RowFlags::default());
-    standalone.app_header_present = false;
-    let mut grouped = row_data(notification, RowFlags::default());
-    grouped.app_header_present = true;
+    standalone.presentation.layout.grouping = unixnotis_core::NotificationGrouping::Flat;
+    let grouped = row_data(notification, RowFlags::default());
 
     update_notification_row(&row, &standalone, &resolver, &command_tx);
     update_notification_row(&row, &grouped, &resolver, &command_tx);

@@ -61,7 +61,7 @@ fn measured_stack_includes_visible_positive_offset_layers() {
     let foreground = unixnotis_ui::CutCorner::new(&card, unixnotis_core::CutCorners::default());
 
     let (middle, back) = append_stack_layers(&root, &foreground);
-    set_stack_layer_margins(&foreground, &middle, &back, true, true);
+    set_stack_layer_margins(&foreground, true, true);
     middle.set_size_request(-1, 68);
     back.set_size_request(-1, 68);
     middle.set_visible(true);
@@ -125,8 +125,8 @@ fn foreground_fills_grid_when_rear_layers_are_hidden() {
     card.set_halign(gtk::Align::Fill);
     let foreground = unixnotis_ui::CutCorner::new(&card, unixnotis_core::CutCorners::default());
 
-    let (middle, back) = append_stack_layers(&root, &foreground);
-    set_stack_layer_margins(&foreground, &middle, &back, false, false);
+    append_stack_layers(&root, &foreground);
+    set_stack_layer_margins(&foreground, false, false);
     foreground.set_visible(true);
 
     let allocation = gtk::Allocation::new(0, 0, 320, 80);
