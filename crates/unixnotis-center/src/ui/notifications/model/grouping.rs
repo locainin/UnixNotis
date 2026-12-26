@@ -21,8 +21,9 @@ impl NotificationList {
         &self,
         key: &'a str,
     ) -> Cow<'a, str> {
-        // Trim outer whitespace to avoid duplicate groups from padded app names
-        let trimmed = key.trim();
+        // Trim both kinds of padding together so normalizing a stored header key is idempotent
+        let trimmed =
+            key.trim_matches(|ch: char| ch.is_whitespace() || is_ignorable_group_char(ch));
         // Most keys are already normalized. Allocate only when a character changes
         if !trimmed
             .chars()
