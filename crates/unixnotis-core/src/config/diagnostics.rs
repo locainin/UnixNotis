@@ -6,7 +6,7 @@ use serde::Serialize;
 use toml::Value;
 use tracing::{info, warn};
 
-use super::super::Config;
+use super::Config;
 
 /// Classification used by configuration diagnostics and doctor output
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]

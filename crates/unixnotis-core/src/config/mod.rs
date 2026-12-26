@@ -3,16 +3,18 @@
 //! Keeps config types, I/O, and runtime cleanup in separate files
 
 mod appearance;
+mod diagnostics;
 mod icon_assets;
 mod installer_settings;
 mod layout;
-mod loading;
+mod io;
 mod media;
 mod panel;
 mod reset;
 mod runtime;
+mod rules;
+mod schema;
 mod types;
-mod validation;
 mod widgets;
 
 pub(in crate::config) use appearance::{corners, decorations, theme};
@@ -37,7 +39,6 @@ pub use io::{
     MAX_CONFIG_BYTES, THEME_API_VERSION,
 };
 pub use layout::*;
-pub(in crate::config) use loading::{diagnostics, io};
 pub use media::*;
 pub use panel::*;
 pub use reset::{
@@ -47,5 +48,4 @@ pub use rules::*;
 pub use runtime::{MAX_CARD_WIDGETS, MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS, MAX_TOTAL_WIDGETS};
 pub use theme::*;
 pub use types::*;
-pub(in crate::config) use validation::{rules, schema};
 pub use widgets::*;

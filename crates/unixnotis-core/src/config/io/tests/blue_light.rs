@@ -7,7 +7,7 @@ use std::process::Command;
 
 use super::support::test_root;
 
-const LIBRARY: &str = include_str!("../../../../../assets/scripts/unixnotis-blue-light-lib");
+const LIBRARY: &str = include_str!("../../../../assets/scripts/unixnotis-blue-light-lib");
 
 fn write_executable(path: &Path, contents: &str) {
     fs::write(path, contents).expect("write fake backend");

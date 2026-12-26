@@ -4,7 +4,7 @@ use super::super::script_migrations::is_legacy_stock_script;
 use super::support::test_root;
 
 const LEGACY_BLUE_LIGHT_ON: &[u8] =
-    include_bytes!("../../../../../assets/scripts/legacy/unixnotis-blue-light-on-v1");
+    include_bytes!("../../../../assets/scripts/legacy/unixnotis-blue-light-on-v1");
 
 #[test]
 fn exact_legacy_stock_script_is_recognized() {

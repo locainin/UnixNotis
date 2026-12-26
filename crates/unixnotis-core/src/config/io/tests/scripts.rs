@@ -82,9 +82,9 @@ fn ensure_default_scripts_in_upgrades_exact_legacy_blue_light_helpers() {
     let root = test_root("default-script-upgrade");
     let _ = fs::remove_dir_all(&root);
     let legacy_lib =
-        include_bytes!("../../../../../assets/scripts/legacy/unixnotis-blue-light-lib-v1");
+        include_bytes!("../../../../assets/scripts/legacy/unixnotis-blue-light-lib-v1");
     let legacy_on =
-        include_bytes!("../../../../../assets/scripts/legacy/unixnotis-blue-light-on-v1");
+        include_bytes!("../../../../assets/scripts/legacy/unixnotis-blue-light-on-v1");
     let scripts = root.join("scripts");
     fs::create_dir_all(&scripts).expect("script directory");
     fs::write(scripts.join("unixnotis-blue-light-lib"), legacy_lib).expect("legacy library");

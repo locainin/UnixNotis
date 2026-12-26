@@ -10,11 +10,11 @@ struct LegacyScript {
 const LEGACY_SCRIPTS: &[LegacyScript] = &[
     LegacyScript {
         relative_path: "scripts/unixnotis-blue-light-lib",
-        contents: include_bytes!("../../../../assets/scripts/legacy/unixnotis-blue-light-lib-v1"),
+        contents: include_bytes!("../../../assets/scripts/legacy/unixnotis-blue-light-lib-v1"),
     },
     LegacyScript {
         relative_path: "scripts/unixnotis-blue-light-on",
-        contents: include_bytes!("../../../../assets/scripts/legacy/unixnotis-blue-light-on-v1"),
+        contents: include_bytes!("../../../assets/scripts/legacy/unixnotis-blue-light-on-v1"),
     },
 ];
 

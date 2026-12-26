@@ -2,7 +2,7 @@
 
 use serde::de::IntoDeserializer;
 
-use super::super::{Config, SliderWidgetConfig, CURRENT_CONFIG_VERSION};
+use super::{Config, SliderWidgetConfig, CURRENT_CONFIG_VERSION};
 
 pub(in crate::config) fn deserialize_current_config(
     contents: &str,
