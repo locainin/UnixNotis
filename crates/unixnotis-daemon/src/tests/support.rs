@@ -31,7 +31,10 @@ pub async fn daemon_state_for_test_with_owner(
     trial_mode: bool,
     control_owner: Option<&str>,
 ) -> Arc<DaemonState> {
-    daemon_state_for_test_with_config(Config::default(), trial_mode, control_owner).await
+    // Unrelated notification tests must not compete for fake playback slots
+    let mut config = Config::default();
+    config.sound.enabled = false;
+    daemon_state_for_test_with_config(config, trial_mode, control_owner).await
 }
 
 pub async fn daemon_state_for_test_with_config(
@@ -116,4 +119,16 @@ impl Drop for TempRoot {
         // Tests create only project-owned temp roots, so recursive cleanup is safe here
         let _ = std::fs::remove_dir_all(&self.path);
     }
+}
+
+pub fn install_fake_canberra(root: &TempRoot) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = root.join("canberra-gtk-play");
+    std::fs::write(&path, "#!/bin/sh\nexit 0\n").expect("write fake canberra tool");
+    let mut permissions = std::fs::metadata(&path)
+        .expect("fake canberra metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(path, permissions).expect("make fake canberra executable");
 }
