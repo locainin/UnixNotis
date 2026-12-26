@@ -7,7 +7,7 @@ repo_root="$(cd -- "${script_dir}/.." && pwd -P)"
 cd -- "$repo_root"
 source scripts/package-release.sh
 
-if ! managed_binaries | grep -Fxq 'unixnotis-svg-renderer'; then
+if ! managed_binaries | grep -Fx 'unixnotis-svg-renderer' >/dev/null; then
   printf 'installer metadata omitted the SVG renderer\n' >&2
   exit 1
 fi
@@ -46,7 +46,8 @@ if [[ "$actual_checksum" != "$expected_checksum" ]]; then
   exit 1
 fi
 
-if ! tar --zstd --numeric-owner -tvf "$archive" | awk '{print $2}' | grep -qx '0/0'; then
+# Consume the full listing so pipefail cannot see a SIGPIPE after the first match
+if ! tar --zstd --numeric-owner -tvf "$archive" | awk '$2 != "0/0" { bad = 1 } END { exit (bad || NR == 0) }'; then
   printf 'release archive ownership is not normalized\n' >&2
   exit 1
 fi
