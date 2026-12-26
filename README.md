@@ -80,6 +80,46 @@ TOML and prints configuration diagnostics to stderr, so there is no need to run
 both commands to see them. Missing stylesheets and CSS errors fail this check.
 Warnings alone leave the exit status at zero.
 
+### Notification layouts
+
+For a compact list with a search box and individual cards, merge these keys into
+the matching sections of your config. The panel and popups pick up edits on reload.
+
+```toml
+[panel]
+widgets_collapsed = true
+count_visible = false
+search_visible = true
+reveal_duration_ms = 120
+
+[panel.notification_layout]
+grouping = "flat"
+row_spacing = 4
+
+[popups]
+transition = "slide_up"
+transition_duration_ms = 140
+avatar_size = 32
+timestamp_visible = false
+```
+
+- **Grouping** defaults to `"collapsed"`. Use `"expanded"` to open each app's
+  group initially. Both modes let you toggle individual groups. In `"flat"` mode
+  each card shows its own app identity, with live notifications before history.
+- **Spacing** defaults to 8 logical pixels. Set `row_spacing` from 0 to 32.
+  In grouped layouts, `stack_layers` controls how many cards peek out behind a
+  collapsed group. The default is 2. Set it to 0 to hide the effect.
+- **Panel controls** start with quick settings and the count visible. Manual
+  choices for quick settings and groups survive unrelated config edits. Closing
+  the panel clears text and time filters and restores `search_visible`.
+- **Motion** uses `reveal_duration_ms` for search and quick settings and
+  `transition_duration_ms` for popups and inline replies. Both accept 0–5000 ms.
+  Popup transitions include `"fade"` (the default), `"slide_up"`, `"slide_down"`,
+  `"slide_left"`, `"slide_right"` and `"none"`. Set `reduced_motion = true` under
+  `[panel]` to disable transitions in both surfaces.
+- **Popup avatars** default to 46 logical pixels. Set `avatar_size` from 16 to 96,
+  or use 0 to hide the conversation avatar. App identity and warnings stay visible.
+
 [More documentation in the wiki](https://github.com/locainin/UnixNotis/wiki)
 
 ## Features
