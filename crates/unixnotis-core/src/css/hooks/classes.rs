@@ -175,6 +175,7 @@ pub mod stat_card {
     pub const ICON: &str = "unixnotis-stat-icon";
     pub const TITLE: &str = "unixnotis-stat-title";
     pub const VALUE: &str = "unixnotis-stat-value";
+    pub const METER: &str = "unixnotis-stat-meter";
     pub const BUILTIN: &str = "unixnotis-stat-card-builtin";
     pub const PLUGIN: &str = "unixnotis-stat-card-plugin";
     pub const HAS_ICON: &str = "unixnotis-stat-card-has-icon";

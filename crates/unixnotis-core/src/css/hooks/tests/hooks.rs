@@ -151,6 +151,7 @@ fn hook_names_stay_unique() {
         stat_card::ICON,
         stat_card::TITLE,
         stat_card::VALUE,
+        stat_card::METER,
         stat_card::BUILTIN,
         stat_card::PLUGIN,
         stat_card::HAS_ICON,

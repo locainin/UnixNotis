@@ -59,6 +59,9 @@ impl StatItem {
 
         card.append(&header);
         card.append(&value_label);
+        if config.meter {
+            card.append(&super::render::stat_meter(&value_label));
+        }
 
         let builtin = if config.plugin.is_some() {
             // Plugin-backed cards bypass built-in readers
