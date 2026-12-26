@@ -9,7 +9,7 @@ fn import_dry_run_reports_create_and_overwrite_counts() {
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("dry-run-import");
+    let import_root = profile_with_theme("dry-run-import");
     import_root.write("config.toml", "old = true");
     let summary = import_preset_into(
         &import_root.path,
@@ -38,7 +38,8 @@ fn import_dry_run_does_not_create_included_files() {
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("dry-run-no-create-import");
+    let import_root = profile_with_theme("dry-run-no-create-import");
+    fs::remove_file(import_root.path.join("base.css")).expect("start without base layer");
     let summary =
         import_preset_into(&import_root.path, &bundle_path, &[], true).expect("dry-run import");
 
@@ -58,7 +59,8 @@ fn import_writes_files_and_creates_backup_for_overwrites() {
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("real-import");
+    let import_root = profile_with_theme("real-import");
+    fs::remove_file(import_root.path.join("base.css")).expect("start without base layer");
     import_root.write("config.toml", "old = true");
     let summary = import_preset_into(&import_root.path, &bundle_path, &[], false).expect("import");
 
@@ -75,7 +77,7 @@ fn import_writes_files_and_creates_backup_for_overwrites() {
 }
 
 #[test]
-fn import_accepts_bundle_that_contains_only_config_toml() {
+fn config_only_bundle_can_reuse_a_local_theme() {
     let export_root = TempDirGuard::new("config-only-export");
     export_root.write("config.toml", "title = \"only config\"\n");
     let bundle_path = export_root.path.join("demo.unixnotis");
@@ -86,7 +88,7 @@ fn import_accepts_bundle_that_contains_only_config_toml() {
         &[("config.toml", "config.toml")],
     );
 
-    let import_root = TempDirGuard::new("config-only-import");
+    let import_root = profile_with_theme("config-only-import");
     let summary =
         import_preset_into(&import_root.path, &bundle_path, &[], false).expect("import config");
 
@@ -162,6 +164,29 @@ fn import_rejects_bundled_absolute_theme_paths_before_writing() {
         .contains("tries to leave the UnixNotis config directory"));
     assert!(!outside_theme.exists());
     assert!(!import_root.path.join("config.toml").exists());
+}
+
+#[test]
+fn kept_theme_path_must_work_as_written_before_import() {
+    let source = TempDirGuard::new("theme-path-export");
+    source.write("config.toml", "");
+    source.write("base.css", ".panel { color: red; }");
+    let bundle = source.path.join("demo.unixnotis");
+    export_preset_from(&source.path, &bundle, &[], false).expect("export");
+    let target = profile_with_theme("theme-path-import");
+    target.write("config.toml", "[theme]\nbase_css = 'unused/../base.css'");
+    let original = fs::read(target.path.join("base.css")).expect("original stylesheet");
+
+    // A matching file name in the plan cannot make the missing directory traversable
+    for dry_run in [true, false] {
+        let error = import_preset_into(&target.path, &bundle, &["config.toml".into()], dry_run)
+            .expect_err("reject unusable path before writing");
+        assert!(error.to_string().contains("unused/../base.css"), "{error}");
+    }
+    assert_eq!(
+        fs::read(target.path.join("base.css")).expect("retained stylesheet"),
+        original
+    );
 }
 
 #[test]
@@ -256,7 +281,7 @@ icon_asset = "assets/ram.svg"
         ],
     );
 
-    let import_root = TempDirGuard::new("icon-asset-import");
+    let import_root = profile_with_theme("icon-asset-import");
     let summary = import_preset_into(&import_root.path, &bundle_path, &[], false)
         .expect("import icon asset preset");
 
@@ -345,7 +370,7 @@ icon_asset = "assets/missing.svg"
         &[("config.toml", "config.toml")],
     );
 
-    let import_root = TempDirGuard::new("icon-asset-missing-import");
+    let import_root = profile_with_theme("icon-asset-missing-import");
     let summary = import_preset_into(&import_root.path, &bundle_path, &[], false)
         .expect("missing optional icon asset should not block import");
 

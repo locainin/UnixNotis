@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 fn review<'a>(config: &[u8], files: &'a [BundleFile]) -> anyhow::Result<ImportedExecContent<'a>> {
     review_import_config(&lexical_root("review"), config, files.iter().collect())
+        .map(|(content, _)| content)
 }
 
 #[test]

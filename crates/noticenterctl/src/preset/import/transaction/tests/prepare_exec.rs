@@ -36,7 +36,7 @@ fn import_skips_exec_review_for_excluded_script_payload() {
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("excluded-script-import");
+    let import_root = profile_with_theme("excluded-script-import");
     let summary = import_preset_into_with_confirm(
         &import_root.path,
         &bundle_path,
@@ -74,7 +74,7 @@ cmd = { mode = "direct", program = "scripts/probe.sh" }
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("command-allowed-import");
+    let import_root = profile_with_theme("command-allowed-import");
     let summary = import_preset_into_with_confirm(
         &import_root.path,
         &bundle_path,
@@ -107,7 +107,7 @@ cmd = { mode = "direct", program = "scripts/probe.sh" }
     let bundle_path = export_root.path.join("demo.unixnotis");
     export_preset_from(&export_root.path, &bundle_path, &[], false).expect("export bundle");
 
-    let import_root = TempDirGuard::new("command-reviewed-import");
+    let import_root = profile_with_theme("command-reviewed-import");
     let summary = import_preset_into_with_confirm(
         &import_root.path,
         &bundle_path,
@@ -155,7 +155,7 @@ fn import_review_ignores_unknown_command_decoys_and_includes_plain_payload() {
         ],
     );
 
-    let import_root = TempDirGuard::new("command-decoy-import");
+    let import_root = profile_with_theme("command-decoy-import");
     import_preset_into_with_confirm(
         &import_root.path,
         &bundle_path,

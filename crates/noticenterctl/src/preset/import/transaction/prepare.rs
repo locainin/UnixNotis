@@ -8,21 +8,17 @@ use super::super::super::archive::{read_bundle, BundleFile};
 use super::super::super::css_asset_refs::{
     collect_external_css_asset_refs_from_bundle, ExternalCssAssetRef,
 };
-use super::super::super::filesystem::{
-    ensure_no_symlink_ancestors, open_secure_dir_all, read_relative_file_secure_bounded,
-};
+use super::super::super::filesystem::ensure_no_symlink_ancestors;
 use super::super::super::pathing::{
     parse_except_paths, relative_path_matches_exclusion, validate_preset_bundle_path,
 };
 use super::super::css_assets::harden_imported_css_assets;
 use super::super::review::checks::{review_import_config, ImportedExecContent};
 use super::plan::{build_import_plan, ImportPlan};
-use unixnotis_core::MAX_CONFIG_BYTES;
-
-pub(in crate::preset) struct PreparedImport {
-    // The write plan is reused by dry-run, the test helper, and the CLI import path
-    pub(in crate::preset) plan: ImportPlan,
-}
+use unixnotis_core::{
+    filesystem::{open_regular_file, read_regular_file_bounded},
+    ThemePaths, MAX_CONFIG_BYTES,
+};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(in crate::preset) struct ImportTrustPolicy {
@@ -37,7 +33,7 @@ pub(in crate::preset) fn prepare_import(
     trust_policy: ImportTrustPolicy,
     confirm_external_css_refs: impl FnOnce(&[ExternalCssAssetRef]) -> Result<()>,
     confirm_exec_content: impl FnOnce(&ImportedExecContent, bool) -> Result<()>,
-) -> Result<PreparedImport> {
+) -> Result<ImportPlan> {
     validate_preset_bundle_path(input_path)?;
     // The whole config-root path must be free of symlink hops before any write plan is built
     ensure_no_symlink_ancestors(config_dir)?;
@@ -60,23 +56,16 @@ pub(in crate::preset) fn prepare_import(
     let effective_config_bytes = if imports_config_toml {
         &bundled_config.contents
     } else {
-        let config_root_fd = open_secure_dir_all(config_dir)
-            .with_context(|| format!("open config directory {}", config_dir.display()))?;
-        // Keeping local config still requires a contained descriptor read before it drives review
-        local_bytes = read_relative_file_secure_bounded(
-            &config_root_fd,
-            Path::new("config.toml"),
-            MAX_CONFIG_BYTES,
-        )
-        .context("securely read existing config.toml kept by --except")?
-        .0;
+        // Read the kept file without creating a missing profile during dry-run
+        local_bytes = read_regular_file_bounded(&config_dir.join("config.toml"), MAX_CONFIG_BYTES)
+            .context("securely read existing config.toml kept by --except")?;
         &local_bytes
     };
 
     // Filter the original and transformed bundles alike, including any generated CSS assets
     let included =
         |file: &&BundleFile| !relative_path_matches_exclusion(&file.relative_path, &exclusions);
-    let exec_content = review_import_config(
+    let (exec_content, theme) = review_import_config(
         config_dir,
         effective_config_bytes,
         bundle.files.iter().filter(included).collect(),
@@ -103,5 +92,23 @@ pub(in crate::preset) fn prepare_import(
     confirm_external_css_refs(&external_css_refs)?;
     // The write plan is built last so prompts cannot leave behind partial staging state
     let plan = build_import_plan(config_dir, bundle.files, &exclusions)?;
-    Ok(PreparedImport { plan })
+    check_theme_files(&plan, theme)?;
+    Ok(plan)
+}
+
+fn check_theme_files(plan: &ImportPlan, theme: ThemePaths) -> Result<()> {
+    // Partial overlays may rely on local layers. Only count files surviving --except
+    for (path, _) in theme.into_layers() {
+        // Preserve the configured path. Folding away a missing directory before `..`
+        // would claim a planned file is usable even though the loader cannot open it
+        if !plan.items.iter().any(|item| item.target_path == path) {
+            open_regular_file(&path).with_context(|| {
+                format!(
+                    "preset needs a readable stylesheet at {}. Include the file or check the destination path",
+                    path.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
 }
