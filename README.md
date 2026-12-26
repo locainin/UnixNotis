@@ -96,6 +96,9 @@ reveal_duration_ms = 120
 grouping = "flat"
 row_spacing = 4
 
+[widgets]
+grid_spacing = 4
+
 [popups]
 transition = "slide_up"
 transition_duration_ms = 140
@@ -109,6 +112,9 @@ timestamp_visible = false
 - **Spacing** defaults to 8 logical pixels. Set `row_spacing` from 0 to 32.
   In grouped layouts, `stack_layers` controls how many cards peek out behind a
   collapsed group. The default is 2. Set it to 0 to hide the effect.
+- **Widget grids** use `grid_spacing` for the horizontal and vertical gaps between
+  toggles, stats and cards. It defaults to 8 logical pixels and accepts 0 to 64.
+  Adjust `toggle_columns`, `stat_columns` and `card_columns` independently.
 - **Panel controls** start with quick settings and the count visible. Manual
   choices for quick settings and groups survive unrelated config edits. Closing
   the panel clears text and time filters and restores `search_visible`.
