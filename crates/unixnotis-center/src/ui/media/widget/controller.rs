@@ -10,7 +10,7 @@ use unixnotis_core::MediaConfig;
 use super::build::build_media_widget;
 use super::card::{set_scrolled_content_width, MediaCardWidgets};
 use super::layout::{marquee_width_for_shell, marquee_width_for_shell_player_count};
-use super::selection::{MediaSelection, MediaSelectionSnapshot};
+use super::selection::MediaSelection;
 use super::shell::MediaShellConfig;
 
 pub struct MediaWidget {
@@ -59,22 +59,15 @@ impl MediaWidget {
         }
     }
 
-    pub(in crate::ui) fn update(&mut self, infos: &[MediaInfo]) {
-        // Snapshot replacement keeps the carousel in sync with the latest media list
-        self.selection.borrow_mut().set_players(infos.to_vec());
-        apply_selection(
-            &self.selection.borrow(),
-            &self.card,
-            &self.root,
-            &self.nav_prev,
-            &self.nav_next,
-        );
+    pub(in crate::ui) fn update(&self, infos: Vec<MediaInfo>) {
+        self.selection.borrow_mut().set_players(infos);
+        self.render_selection();
     }
 
-    pub(in crate::ui) fn clear(&mut self) {
-        // Clearing hides the whole media stack so stale art never lingers
-        self.selection.borrow_mut().players.clear();
-        self.root.set_visible(false);
+    pub(in crate::ui::media) fn inherit_selection(&self, previous: &Self) {
+        // The old shell is detached. Move both the players and the current index as one value
+        self.selection.replace(previous.selection.take());
+        self.render_selection();
     }
 
     pub(in crate::ui) fn set_reduced_motion(&self, reduced_motion: bool) {
@@ -85,14 +78,7 @@ impl MediaWidget {
         self.shell == MediaShellConfig::from_config(config)
     }
 
-    pub(in crate::ui) fn snapshot(&self) -> MediaSelectionSnapshot {
-        // Reload code uses this to rebuild the shell without losing context
-        self.selection.borrow().snapshot()
-    }
-
-    pub(in crate::ui) fn restore_snapshot(&mut self, snapshot: &MediaSelectionSnapshot) {
-        // Layout rebuilds should preserve the visible player when the old bus still exists
-        self.selection.borrow_mut().restore_snapshot(snapshot);
+    fn render_selection(&self) {
         apply_selection(
             &self.selection.borrow(),
             &self.card,
@@ -119,13 +105,7 @@ impl MediaWidget {
         self.card
             .title_label
             .update_limits(marquee_width, config.title_char_limit);
-        apply_selection(
-            &self.selection.borrow(),
-            &self.card,
-            &self.root,
-            &self.nav_prev,
-            &self.nav_next,
-        );
+        self.render_selection();
     }
 }
 

@@ -28,9 +28,8 @@ pub enum UiEvent {
     StateChanged(ControlState),
     PanelRequested(PanelRequest),
     GroupToggled(String),
-    /// Updated set of active media players for the widget.
+    /// A complete player snapshot, empty when the last player leaves
     MediaUpdated(Vec<MediaInfo>),
-    MediaCleared,
     /// Hyprland active-window change that may indicate a click-away.
     ClickOutside,
     /// Hyprland reserved work area update for panel sizing.

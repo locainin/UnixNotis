@@ -186,3 +186,19 @@ fn fallback_after_skip_clears_old_metadata_when_player_stays_blank() {
     assert!(settled.artist.is_empty());
     assert!(settled.art_source.is_none());
 }
+
+#[test]
+fn paused_track_change_drops_previous_art_and_source() {
+    let mut existing = make_info("org.mpris.MediaPlayer2.a", "Alpha", "Playing", true, None);
+    existing.source_pid_hint = Some(123);
+    let mut fetched = make_info("org.mpris.MediaPlayer2.a", "Alpha", "Paused", false, None);
+    fetched.title = "New track".to_string();
+
+    let merged = merge_media_info(
+        Some(&existing),
+        Some(fetched.clone()),
+        MediaCacheMergeMode::Transitioning,
+    );
+
+    assert_eq!(merged, Some(fetched));
+}

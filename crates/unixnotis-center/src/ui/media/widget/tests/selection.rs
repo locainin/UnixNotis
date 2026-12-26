@@ -1,6 +1,6 @@
 use crate::media::MediaInfo;
 
-use super::{MediaSelection, MediaSelectionSnapshot};
+use super::MediaSelection;
 
 fn media_info(bus_name: &str, title: &str) -> MediaInfo {
     MediaInfo {
@@ -21,44 +21,25 @@ fn media_info(bus_name: &str, title: &str) -> MediaInfo {
 }
 
 #[test]
-fn snapshot_restore_keeps_current_player_when_bus_still_exists() {
+fn refresh_preserves_selection_until_the_player_leaves() {
     let mut selection = MediaSelection::default();
-    selection.set_players(vec![
-        media_info("org.mpris.MediaPlayer2.alpha", "Alpha"),
-        media_info("org.mpris.MediaPlayer2.beta", "Beta"),
-    ]);
+    selection.set_players(vec![media_info("a", "First"), media_info("b", "Second")]);
     selection.next();
-
-    let snapshot = selection.snapshot();
-
-    let mut restored = MediaSelection::default();
-    restored.restore_snapshot(&snapshot);
-
-    assert_eq!(restored.position(), (2, 2));
+    selection.set_players(vec![
+        media_info("c", "New"),
+        media_info("a", "First"),
+        media_info("b", "Updated"),
+    ]);
+    assert_eq!(selection.position(), (3, 3));
     assert_eq!(
-        restored.current().map(|info| info.bus_name.as_str()),
-        Some("org.mpris.MediaPlayer2.beta")
+        selection.current().expect("selected player").title,
+        "Updated"
     );
-}
-
-#[test]
-fn snapshot_restore_falls_back_to_first_player_when_bus_is_gone() {
-    let snapshot = MediaSelectionSnapshot {
-        players: vec![
-            media_info("org.mpris.MediaPlayer2.alpha", "Alpha"),
-            media_info("org.mpris.MediaPlayer2.beta", "Beta"),
-        ],
-        current_bus: Some("org.mpris.MediaPlayer2.missing".to_string()),
-    };
-
-    let mut restored = MediaSelection::default();
-    restored.restore_snapshot(&snapshot);
-
-    assert_eq!(restored.position(), (1, 2));
-    assert_eq!(
-        restored.current().map(|info| info.bus_name.as_str()),
-        Some("org.mpris.MediaPlayer2.alpha")
-    );
+    selection.set_players(vec![media_info("a", "First")]);
+    assert_eq!(selection.position(), (1, 1));
+    selection.set_players(Vec::new());
+    assert_eq!(selection.position(), (0, 0));
+    assert!(selection.current().is_none());
 }
 
 #[test]

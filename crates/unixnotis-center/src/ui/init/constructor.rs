@@ -114,8 +114,6 @@ impl UiState {
             media,
             media_handle: init.media_handle,
             pending_media: None,
-            // A separate cleared flag distinguishes no update from an explicit empty snapshot
-            pending_media_cleared: false,
             volume: extra_widgets.volume,
             brightness: extra_widgets.brightness,
             toggles: extra_widgets.toggles,

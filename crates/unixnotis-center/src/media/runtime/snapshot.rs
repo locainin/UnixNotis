@@ -19,12 +19,7 @@ pub(super) async fn send_snapshot_if_changed(
         return;
     }
     last_snapshot.clone_from(&snapshot);
-    if snapshot.is_empty() {
-        if let Err(err) = sender.send(UiEvent::MediaCleared).await {
-            // Closed UI channels are normal during teardown, but the drop should stay visible
-            debug!(?err, "failed to send media cleared snapshot");
-        }
-    } else if let Err(err) = sender.send(UiEvent::MediaUpdated(snapshot)).await {
+    if let Err(err) = sender.send(UiEvent::MediaUpdated(snapshot)).await {
         // Lost snapshot sends leave the media view stale, so keep a debug breadcrumb here
         debug!(?err, "failed to send media updated snapshot");
     }
@@ -34,20 +29,35 @@ pub(super) fn build_snapshot(cache: &HashMap<String, MediaInfo>) -> Vec<MediaInf
     // Snapshot building is the last step before UI fanout
     // Keep filtering, sort order, and dedupe rules together so one pass defines
     // exactly what the panel sees
-    let mut infos: Vec<MediaInfo> = cache
+    let mut infos: Vec<&MediaInfo> = cache
         .values()
         .filter(|info| is_active_player(info))
-        .cloned()
         .collect();
     // Cache sort keys to avoid repeated lowercasing in the comparator
     infos.sort_by_cached_key(|info| {
         (
             playback_rank(&info.playback_status),
             info.identity.to_lowercase(),
-            info.bus_name.clone(),
+            info.bus_name.as_str(),
         )
     });
-    dedupe_players(infos)
+    // Each player has at most one key, so a better representative replaces
+    // the card in its original slot without changing the group order
+    let mut slots = HashMap::new();
+    let mut selected: Vec<&MediaInfo> = Vec::with_capacity(infos.len());
+    for info in infos {
+        if let Some(key) = dedupe_key(info) {
+            let index = *slots.entry(key).or_insert(selected.len());
+            if let Some(current) = selected.get_mut(index) {
+                if representative_precedes(info, current) {
+                    *current = info;
+                }
+                continue;
+            }
+        }
+        selected.push(info);
+    }
+    selected.into_iter().cloned().collect()
 }
 
 fn playback_rank(status: &str) -> u8 {
@@ -59,111 +69,40 @@ fn is_active_player(info: &MediaInfo) -> bool {
     matches!(info.playback_status.as_str(), "Playing" | "Paused")
 }
 
-fn dedupe_players(infos: Vec<MediaInfo>) -> Vec<MediaInfo> {
-    // A player can share one key with one group and another key with a second
-    // group, so pairwise replacement is not enough. Build connected components
-    // first, then choose one deterministic representative per component
-    let mut parents = (0..infos.len()).collect::<Vec<_>>();
-    let mut key_owner = HashMap::<String, usize>::new();
-    for (index, info) in infos.iter().enumerate() {
-        for key in dedupe_keys(info) {
-            if let Some(previous) = key_owner.insert(key, index) {
-                union(&mut parents, previous, index);
-            }
-        }
-    }
-
-    let mut representatives = HashMap::<usize, ComponentSelection>::new();
-    for index in 0..infos.len() {
-        let root = find(&mut parents, index);
-        representatives
-            .entry(root)
-            .and_modify(|selection| {
-                selection.first_index = selection.first_index.min(index);
-                if representative_precedes(&infos[index], &infos[selection.representative_index]) {
-                    selection.representative_index = index;
-                }
-            })
-            .or_insert(ComponentSelection {
-                first_index: index,
-                representative_index: index,
-            });
-    }
-
-    let mut selected = representatives.into_values().collect::<Vec<_>>();
-    selected.sort_unstable_by_key(|selection| selection.first_index);
-    selected
-        .into_iter()
-        .map(|selection| infos[selection.representative_index].clone())
-        .collect()
-}
-
-struct ComponentSelection {
-    // Preserve the first component position even when a later player is the best card
-    first_index: usize,
-    // Artwork and playback state choose the representative shown to the user
-    representative_index: usize,
-}
-
-fn find(parents: &mut [usize], index: usize) -> usize {
-    if parents[index] == index {
-        return index;
-    }
-    let root = find(parents, parents[index]);
-    parents[index] = root;
-    root
-}
-
-fn union(parents: &mut [usize], left: usize, right: usize) {
-    let left = find(parents, left);
-    let right = find(parents, right);
-    if left != right {
-        parents[right] = left;
-    }
-}
-
 fn representative_precedes(candidate: &MediaInfo, current: &MediaInfo) -> bool {
-    media_score(candidate) < media_score(current)
-        || (media_score(candidate) == media_score(current) && candidate.bus_name < current.bus_name)
+    (media_score(candidate), &candidate.bus_name) < (media_score(current), &current.bus_name)
 }
 
-fn dedupe_keys(info: &MediaInfo) -> Vec<String> {
-    let has_browser_process_identity =
-        info.browser_family.is_some() || info.source_pid_hint.is_some();
-    if has_browser_process_identity {
-        // A bridge helper owns several sessions, so its PID is not the browser identity
-        if let Some(pid) = browser_process_pid(info) {
-            return vec![format!("browser-process:{pid}")];
-        }
+#[derive(Eq, Hash, PartialEq)]
+enum PlayerKey {
+    BrowserProcess(u32),
+    BrowserTrack(String, String),
+    PlayerTrack(String, String, String),
+}
 
-        let title = info.title.trim();
-        let artist = info.artist.trim();
-        if !title.is_empty() && !artist.is_empty() {
-            // Metadata is only a fallback when no process identity exists
-            return vec![format!(
-                "browser-track\n{}\n{}",
-                normalize_token(title),
-                normalize_token(artist),
-            )];
+fn dedupe_key(info: &MediaInfo) -> Option<PlayerKey> {
+    let browser = info.browser_family.is_some() || info.source_pid_hint.is_some();
+    if browser {
+        // Prefer the actual browser process even if track metadata is incomplete
+        if let Some(pid) = browser_process_pid(info) {
+            return Some(PlayerKey::BrowserProcess(pid));
         }
-        // A family name alone is not a track identity
-        return Vec::new();
     }
-    let title = info.title.trim();
+
+    let title = normalize_token(&info.title);
     if title.is_empty() {
-        // Empty titles are too weak to build a stable cross-player key
-        return Vec::new();
+        return None;
     }
-    let artist = info.artist.trim();
-    let identity = info.identity.trim();
-    let normalized_title = normalize_token(title);
-    let normalized_artist = normalize_token(artist);
-    vec![format!(
-        "{}\n{}\n{}",
-        normalize_token(identity),
-        normalized_title,
-        normalized_artist
-    )]
+    let artist = normalize_token(&info.artist);
+    if browser {
+        // Generic titles alone cannot identify a track across browsers
+        return (!artist.is_empty()).then_some(PlayerKey::BrowserTrack(title, artist));
+    }
+    Some(PlayerKey::PlayerTrack(
+        normalize_token(&info.identity),
+        title,
+        artist,
+    ))
 }
 
 fn browser_process_pid(info: &MediaInfo) -> Option<u32> {
@@ -188,20 +127,18 @@ fn media_score(info: &MediaInfo) -> (u8, u8) {
 
 pub(super) fn normalize_token(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
-    let mut last_space = false;
+    let mut pending_space = false;
     for ch in value.chars() {
-        let lower = ch.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() {
-            out.push(lower);
-            last_space = false;
-            continue;
-        }
-        if lower.is_whitespace() && !last_space {
-            // Collapse runs of whitespace into one separator so cosmetic spacing
-            // differences do not break dedupe keys
-            out.push(' ');
-            last_space = true;
+        if ch.is_whitespace() {
+            pending_space = !out.is_empty();
+        } else if !ch.is_ascii_punctuation() && !ch.is_control() {
+            // Keep non-Latin scripts, combining marks and symbols distinct
+            if pending_space {
+                out.push(' ');
+                pending_space = false;
+            }
+            out.extend(ch.to_lowercase());
         }
     }
-    out.trim().to_string()
+    out
 }

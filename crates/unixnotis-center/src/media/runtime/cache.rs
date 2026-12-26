@@ -82,8 +82,8 @@ pub(super) fn merge_media_info(
 }
 
 fn preserve_transition_fields(existing: &MediaInfo, mut fetched: MediaInfo) -> MediaInfo {
-    if !is_live_player(&fetched) {
-        // Stopped or idle snapshots should be able to clear old media content right away
+    if fetched.playback_status != "Playing" {
+        // Only playing sessions get a stable metadata retry to clear borrowed fields
         return fetched;
     }
 
@@ -97,7 +97,7 @@ fn preserve_transition_fields(existing: &MediaInfo, mut fetched: MediaInfo) -> M
         fetched.source_pid_hint = existing.source_pid_hint;
     }
 
-    if metadata_is_blank(&fetched) && metadata_has_content(existing) {
+    if metadata_is_blank(&fetched) && !metadata_is_blank(existing) {
         // A blank transition frame is worse than holding the prior text for one retry window
         fetched.title = existing.title.clone();
         fetched.artist = existing.artist.clone();
@@ -108,12 +108,4 @@ fn preserve_transition_fields(existing: &MediaInfo, mut fetched: MediaInfo) -> M
 
 fn metadata_is_blank(info: &MediaInfo) -> bool {
     info.title.trim().is_empty() && info.artist.trim().is_empty()
-}
-
-fn metadata_has_content(info: &MediaInfo) -> bool {
-    !metadata_is_blank(info)
-}
-
-fn is_live_player(info: &MediaInfo) -> bool {
-    matches!(info.playback_status.as_str(), "Playing" | "Paused")
 }

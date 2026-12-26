@@ -93,6 +93,8 @@ fn find_label_with_class(root: &gtk::Widget, class_name: &str) -> Option<gtk::La
 #[gtk::test]
 fn structural_media_reload_replaces_the_existing_shell() {
     let mut state = media_state();
+    state.panel_visible = true;
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Playing")]));
     let original = state
         .panel
         .sections
@@ -111,6 +113,9 @@ fn structural_media_reload_replaces_the_existing_shell() {
         .first_child()
         .expect("replacement media shell should exist");
     assert_ne!(original, replacement);
+    let title = find_label_with_class(&replacement, hooks::media_shell::TITLE)
+        .expect("restored media title");
+    assert_eq!(title.text(), "Playing");
     assert!(state
         .media
         .as_ref()
@@ -127,7 +132,7 @@ fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
         .media
         .as_mut()
         .expect("initial media widget should exist")
-        .update(&[sample_media(LONG_TITLE)]);
+        .update(vec![sample_media(LONG_TITLE)]);
     let original = state
         .panel
         .sections
@@ -152,4 +157,46 @@ fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
     assert_eq!(title.width_chars(), 4);
     assert_eq!(title.max_width_chars(), 4);
     assert_eq!(title.text(), LONG_TITLE);
+}
+
+#[gtk::test]
+fn hidden_media_keeps_only_the_latest_snapshot_and_forgets_disabled_players() {
+    let mut state = media_state();
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First")]));
+    state.handle_event(UiEvent::MediaUpdated(Vec::new()));
+    assert!(state.pending_media.as_ref().is_some_and(Vec::is_empty));
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Second")]));
+    assert_eq!(
+        state.pending_media.as_ref().expect("pending snapshot")[0].title,
+        "Second"
+    );
+    let mut config = state.config.clone();
+    config.media.enabled = false;
+    state.apply_media_config(&config);
+    assert!(state.pending_media.is_none());
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Late")]));
+    assert!(state.pending_media.is_none());
+}
+
+#[gtk::test]
+fn clearing_visible_media_resets_navigation_and_selection() {
+    let mut state = media_state();
+    state.panel_visible = true;
+    state.handle_event(UiEvent::MediaUpdated(vec![
+        sample_media("First"),
+        sample_media("Second"),
+    ]));
+    let shell = state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("media shell");
+    assert!(shell.get_visible());
+    state.handle_event(UiEvent::MediaUpdated(Vec::new()));
+    assert!(!shell.get_visible());
+    let config = state.config.clone();
+    state.apply_media_config(&config);
+    assert!(!shell.get_visible());
+    assert!(state.pending_media.is_none());
 }

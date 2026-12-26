@@ -57,7 +57,10 @@ fn relevant_media_change_ignores_unrelated_properties() {
     let mut changed = HashMap::new();
     changed.insert("Volume", zbus::zvariant::Value::from(0.5_f64));
 
-    assert!(!is_relevant_media_change(&changed, &["Position"]));
+    assert!(!is_relevant_media_change(
+        &changed,
+        &["Position", "LoopStatus", "Shuffle"]
+    ));
 }
 
 #[test]
