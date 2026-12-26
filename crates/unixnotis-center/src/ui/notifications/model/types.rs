@@ -5,7 +5,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use gtk::glib;
 use unixnotis_core::{
     CutCorners, EmptyStateAlignment, NotificationMetadataConfig, NotificationView,
 };
@@ -28,18 +27,13 @@ pub struct NotificationList {
     pub(in crate::ui::notifications) group_expanded: HashMap<Rc<str>, bool>,
     pub(in crate::ui::notifications) group_headers: HashMap<Rc<str>, RowItem>,
     pub(in crate::ui::notifications) group_order: Vec<Rc<str>>,
-    pub(in crate::ui::notifications) group_order_scratch: Vec<Rc<str>>,
     pub(in crate::ui::notifications) grouped_cache: HashMap<Rc<str>, Vec<u32>>,
-    // Incremental per-group indices keep regrouping costs local to changed ids
-    pub(in crate::ui::notifications) group_active_index: HashMap<Rc<str>, VecDeque<u32>>,
-    pub(in crate::ui::notifications) group_history_index: HashMap<Rc<str>, VecDeque<u32>>,
     // Tracks the row span for each group to support incremental list updates
     pub(in crate::ui::notifications) group_ranges: HashMap<Rc<str>, GroupRange>,
     pub(in crate::ui::notifications) interned: HashSet<Rc<str>>,
     pub(in crate::ui::notifications) current_keys: Vec<RowKey>,
     pub(in crate::ui::notifications) keys_scratch: Vec<RowKey>,
     pub(in crate::ui::notifications) items_scratch: Vec<RowItem>,
-    pub(in crate::ui::notifications) objects_scratch: Vec<glib::Object>,
     pub(in crate::ui::notifications) needs_rebuild: bool,
     // Groups with pending content or visibility changes since the last flush
     pub(in crate::ui::notifications) dirty_groups: HashSet<Rc<str>>,

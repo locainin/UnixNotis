@@ -1,66 +1,49 @@
 //! Notification list block assembly and list-store mutation helpers
 
+use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
-use gtk::glib;
-use gtk::glib::object::Cast;
-
-use super::item::{RowData, RowPresentation};
+use super::item::RowData;
 use super::types::{NotificationList, RowKey};
 use super::RowItem;
 
 impl NotificationList {
-    pub(in crate::ui::notifications) fn build_group_block(
+    pub(super) fn append_group_block(
         &mut self,
         key: &Rc<str>,
-        ids: &[u32],
-    ) -> (Vec<RowItem>, Vec<RowKey>) {
-        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
+        items: &mut Vec<RowItem>,
+        keys: &mut Vec<RowKey>,
+    ) -> usize {
+        // The display order only contains groups with visible entries. Borrow
+        // unfiltered IDs directly and append rows into the shared splice buffers
+        let ids = self.visible_ids_for_group(&self.grouped_cache[key]);
         let Some(first_entry) = ids.first().and_then(|id| self.entries.get(id)) else {
-            return (Vec::new(), Vec::new());
+            return 0;
         };
-
-        let mut items = Vec::new();
-        let mut keys = Vec::new();
-        // Every application block owns one shared identity header
-        let header = self.group_headers.entry(key.clone()).or_insert_with(|| {
-            RowItem::new(RowData::group_header(
-                key.clone(),
-                ids.len(),
-                expanded,
-                first_entry.view.clone(),
-            ))
-        });
-        header.update(RowData::group_header(
-            key.clone(),
-            ids.len(),
-            expanded,
-            first_entry.view.clone(),
-        ));
+        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
+        let len = block_len(expanded, ids.len());
+        items.reserve(len);
+        keys.reserve(len);
+        let data =
+            RowData::group_header(key.clone(), ids.len(), expanded, first_entry.view.clone());
+        let header = match self.group_headers.entry(key.clone()) {
+            Entry::Occupied(entry) => {
+                entry.get().update(data);
+                entry.into_mut()
+            }
+            Entry::Vacant(entry) => entry.insert(RowItem::new(data)),
+        };
         items.push(header.clone());
         keys.push(RowKey::GroupHeader { group: key.clone() });
 
         // Collapsed groups render the newest content row under their shared header
         let collapsed_group_preview = !expanded && ids.len() > 1;
         let stack_depth = collapsed_stack_depth(ids.len(), expanded);
-        for (index, id) in ids.iter().enumerate() {
-            if !expanded && index > 0 {
-                break;
-            }
+        for id in ids.iter().take(len - 1) {
             let Some(entry) = self.entries.get(id) else {
                 continue;
             };
-            let presentation = RowPresentation {
-                received_at_ms: entry.received_at_ms,
-                show_metadata: self.show_notification_metadata,
-                show_thumbnail: self.show_notification_thumbnails,
-                show_avatar: self.show_notification_avatars,
-                reduced_motion: self.reduced_motion,
-                metadata: self.notification_metadata.clone(),
-                card_corners: self.notification_corners,
-                decoration: self.notification_decoration,
-                layout: self.notification_layout,
-            };
+            let presentation = self.row_presentation(entry.received_at_ms);
             let row = RowData::notification(
                 entry.app_key.clone(),
                 entry.view.clone(),
@@ -75,7 +58,7 @@ impl NotificationList {
             keys.push(RowKey::Notification { id: *id });
         }
 
-        (items, keys)
+        len
     }
 
     pub(in crate::ui::notifications) fn group_block_len(
@@ -84,16 +67,7 @@ impl NotificationList {
         ids: &[u32],
     ) -> usize {
         let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
-        if ids.is_empty() {
-            return 0;
-        }
-        let mut len = 1; // shared header
-        if expanded {
-            len += ids.len();
-        } else if !ids.is_empty() {
-            len += 1;
-        }
-        len
+        block_len(expanded, ids.len())
     }
 
     pub(in crate::ui::notifications) fn remove_block(&mut self, start: usize, len: usize) {
@@ -102,9 +76,8 @@ impl NotificationList {
         }
         // Store and key vectors must change in the same window
         self.store
-            .splice(start as u32, len as u32, &[] as &[glib::Object]);
+            .splice(start as u32, len as u32, &[] as &[RowItem]);
         self.current_keys.drain(start..start + len);
-        self.shift_group_ranges(start, -(len as isize), false);
     }
 
     pub(in crate::ui::notifications) fn insert_block(
@@ -116,39 +89,21 @@ impl NotificationList {
         if items.is_empty() {
             return 0;
         }
-        // Reuse the conversion buffer to avoid allocating during notification bursts
-        let mut objects = std::mem::take(&mut self.objects_scratch);
-        objects.clear();
-        for item in items {
-            objects.push(item.clone().upcast::<glib::Object>());
-        }
-        self.store.splice(start as u32, 0, &objects);
+        // GTK accepts RowItem directly and takes its own references
+        self.store.splice(start as u32, 0, items);
         self.current_keys.splice(start..start, keys.iter().cloned());
-        self.shift_group_ranges(start, items.len() as isize, true);
-        objects.clear();
-        self.objects_scratch = objects;
         items.len()
     }
+}
 
-    pub(in crate::ui::notifications) fn shift_group_ranges(
-        &mut self,
-        start: usize,
-        delta: isize,
-        inclusive: bool,
-    ) {
-        if delta == 0 {
-            return;
-        }
-        for range in self.group_ranges.values_mut() {
-            let should_shift = if inclusive {
-                range.start >= start
-            } else {
-                range.start > start
-            };
-            if should_shift {
-                range.start = (range.start as isize + delta) as usize;
-            }
-        }
+// A nonempty group has one header plus either all rows or the newest preview
+const fn block_len(expanded: bool, count: usize) -> usize {
+    if count == 0 {
+        0
+    } else if expanded {
+        1 + count
+    } else {
+        2
     }
 }
 

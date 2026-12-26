@@ -64,15 +64,6 @@ fn notification_key(id: u32) -> NotificationKey {
 }
 
 #[test]
-fn active_move_policy_covers_history_new_and_non_front_rows() {
-    assert!(should_move_active_to_front(true, false, false));
-    assert!(should_move_active_to_front(true, true, true));
-    assert!(should_move_active_to_front(false, false, false));
-    assert!(should_move_active_to_front(false, true, false));
-    assert!(!should_move_active_to_front(false, true, true));
-}
-
-#[test]
 fn collapsed_group_preview_requires_a_collapsed_group_with_multiple_rows() {
     assert!(!is_collapsed_group_preview(false, 0));
     assert!(!is_collapsed_group_preview(false, 1));
@@ -120,13 +111,6 @@ fn add_or_update_new_active_notification_updates_storage_and_requests_rebuild() 
         vec![1]
     );
     assert!(list.history_order.is_empty());
-    assert_eq!(
-        list.group_active_index[&key]
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
-        vec![1]
-    );
     assert_eq!(list.grouped_cache[&key], vec![1]);
     assert!(list.dirty_groups.contains(&key));
     assert!(list.needs_rebuild());
@@ -169,7 +153,7 @@ fn add_or_update_existing_active_row_moves_non_front_id_to_front() {
         list.active_order.iter().copied().collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(list.group_active_index[&key].front().copied(), Some(1));
+    assert_eq!(list.grouped_cache[&key].first().copied(), Some(1));
     assert!(list.dirty_groups.contains(&key));
     assert!(list.needs_rebuild());
 }
@@ -188,14 +172,7 @@ fn add_or_update_history_row_promoted_to_active_moves_between_indices() {
         vec![1]
     );
     assert!(list.history_order.is_empty());
-    assert_eq!(
-        list.group_active_index[&key]
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
-        vec![1]
-    );
-    assert!(!list.group_history_index.contains_key(&key));
+    assert_eq!(list.grouped_cache[&key], vec![1]);
 }
 
 #[gtk::test]
@@ -264,14 +241,6 @@ fn mark_closed_expired_row_archives_to_history_when_policy_allows_it() {
         list.history_order.iter().copied().collect::<Vec<_>>(),
         vec![1]
     );
-    assert!(!list.group_active_index.contains_key(&key));
-    assert_eq!(
-        list.group_history_index[&key]
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
-        vec![1]
-    );
     assert_eq!(list.grouped_cache[&key], vec![1]);
     assert!(list.dirty_groups.contains(&key));
 }
@@ -327,4 +296,26 @@ fn reordered_close_cannot_remove_or_archive_a_newer_row_generation() {
     assert!(list.entries.get(&1).expect("replacement row").is_active);
     assert_eq!(list.active_order.iter().copied().collect::<Vec<_>>(), [1]);
     assert!(list.history_order.is_empty());
+}
+
+#[gtk::test]
+fn group_order_survives_close_reopen_and_reassignment() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            view(4, "Terminal", false),
+            view(3, "Terminal", false),
+            view(2, "Browser", false),
+        ],
+        vec![view(1, "Terminal", false)],
+    );
+    let terminal = list.entries[&4].app_key.clone();
+    let browser = list.entries[&2].app_key.clone();
+    list.mark_closed(notification_key(4), CloseReason::Expired);
+    assert_eq!(list.grouped_cache[&terminal], [3, 4, 1]);
+    list.add_or_update_active(view(1, "Terminal", false));
+    assert_eq!(list.grouped_cache[&terminal], [1, 3, 4]);
+    list.add_or_update_active(view(3, "Browser", false));
+    assert_eq!(list.grouped_cache[&terminal], [1, 4]);
+    assert_eq!(list.grouped_cache[&browser], [3, 2]);
 }

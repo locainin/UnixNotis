@@ -134,6 +134,8 @@ fn disconnect_reset_keeps_group_expansion_until_reconnect_seed() {
         .insert(Rc::<str>::from("test:terminal"), true);
 
     list.clear_for_disconnect();
+    // A visible panel flushes the empty store before the next daemon snapshot arrives
+    list.flush_rebuild();
 
     assert!(list.entries.is_empty());
     assert_eq!(list.group_expanded.get("test:terminal"), Some(&true));
@@ -352,4 +354,25 @@ fn now_millis_tracks_current_unix_time() {
 
     assert!(actual > 1_700_000_000_000);
     assert!((actual - system_ms).abs() < 5_000);
+}
+
+#[gtk::test]
+fn overlapping_snapshots_keep_one_active_row_per_id() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            support::notification(3, "Terminal"),
+            support::notification(3, "Terminal"),
+        ],
+        vec![
+            support::notification(3, "Other"),
+            support::notification(2, "Browser"),
+        ],
+    );
+    assert_eq!(list.active_order, ordered_ids(&[3]));
+    assert_eq!(list.history_order, ordered_ids(&[2]));
+    let live = &list.entries[&3];
+    assert!(live.is_active);
+    assert_eq!(live.app_key.as_ref(), "test:terminal");
+    assert_eq!(list.grouped_cache.len(), 2);
 }
