@@ -2,9 +2,10 @@
 //!
 //! Focuses on I/O and filesystem-related helpers for config management
 
-use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+
+use rustix::fs::{open, Mode, OFlags};
 
 use crate::config::runtime::{apply_volume_backend, sanitize_config};
 use crate::config::schema::deserialize_config;
@@ -150,13 +151,23 @@ impl Config {
 }
 
 fn read_config_bounded(path: &Path) -> Result<String, ConfigError> {
-    // Opening first keeps metadata and reads tied to the same filesystem object
-    let file = File::open(path).map_err(|err| ConfigError::ReadFailed(err.to_string()))?;
-    let initial_size = file
+    // Profiles can be symlinked. Open nonblocking so a pipe cannot stall startup or GTK reload
+    let fd = open(
+        path,
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+        Mode::empty(),
+    )
+    .map_err(|err| ConfigError::ReadFailed(err.to_string()))?;
+    let file = std::fs::File::from(fd);
+    let metadata = file
         .metadata()
-        .map_err(|err| ConfigError::ReadFailed(err.to_string()))?
-        .len();
-    read_config_contents(file, initial_size)
+        .map_err(|err| ConfigError::ReadFailed(err.to_string()))?;
+    if !metadata.is_file() {
+        return Err(ConfigError::ReadFailed(
+            "expected a regular config file".into(),
+        ));
+    }
+    read_config_contents(file, metadata.len())
 }
 
 const fn check_config_size(size: u64) -> Result<(), ConfigError> {

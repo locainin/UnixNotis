@@ -456,3 +456,26 @@ fn partial_panel_actions_keep_role_defaults() {
     assert!(!config.panel.close_action.icon_only);
     assert_eq!(config.panel.close_action.label, "Close");
 }
+
+#[test]
+fn linked_config_requires_a_regular_target() {
+    let root = test_root("linked-config");
+    fs::create_dir_all(&root).expect("config directory");
+    let path = root.join("config.toml");
+    let target = root.join("profile.toml");
+    fs::write(&target, "[panel]\nwidth = 517").expect("write profile");
+    std::os::unix::fs::symlink(&target, &path).expect("link to config");
+    assert_eq!(
+        Config::load_from_path(&path)
+            .expect("linked profile")
+            .panel
+            .width,
+        517
+    );
+
+    fs::remove_file(&target).expect("remove profile");
+    std::os::unix::fs::symlink("/dev/null", &target).expect("link to device");
+    let result = Config::load_from_path(&path);
+    fs::remove_dir_all(root).expect("clean up");
+    assert!(matches!(result, Err(ConfigError::ReadFailed(_))));
+}
