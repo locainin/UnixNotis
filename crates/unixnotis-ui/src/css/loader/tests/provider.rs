@@ -88,7 +88,7 @@ fn load_provider_with_overrides_rebases_quoted_imports_before_gtk_parses_data() 
         false,
     );
 
-    assert_eq!(result.source, CssFileLoadSource::Custom);
+    assert_eq!(result.source, CssLayerSource::Custom);
     assert_eq!(parse_errors.get(), 0, "GTK rejected a rebased import");
 
     fs::remove_dir_all(root).expect("remove css test directory");
@@ -109,7 +109,7 @@ fn empty_css_uses_the_embedded_fallback() {
         false,
     );
 
-    assert_eq!(result.source, CssFileLoadSource::EmptyFallback);
+    assert_eq!(result.source, CssLayerSource::EmptyFallback);
     assert_eq!(loaded.borrow().as_slice(), [".fallback { color: red; }"]);
     fs::remove_dir_all(root).expect("remove css test directory");
 }
@@ -154,11 +154,7 @@ fn unsafe_or_invalid_css_files_use_the_embedded_fallback() {
             false,
         );
 
-        assert_eq!(
-            result.source,
-            CssFileLoadSource::ReadFailureFallback,
-            "{case}"
-        );
+        assert_eq!(result.source, CssLayerSource::ReadFailureFallback, "{case}");
         assert_eq!(loaded.borrow().as_slice(), [fallback], "{case}");
     }
 
@@ -191,5 +187,34 @@ fn configured_css_reload_replaces_the_previous_contents() {
     let loaded = loaded.borrow();
     assert!(loaded[0].contains("red"));
     assert!(loaded[1].contains("green"));
+    fs::remove_dir_all(root).expect("remove css test directory");
+}
+
+#[test]
+fn base_defaults_keep_override_precedence_after_token_injection() {
+    let root = unique_css_test_dir("base-defaults");
+    let path = root.join("base.css");
+    let fallback = ".fallback { color: red; }";
+    let overrides = ".fallback { color: blue; }";
+    for (contents, source) in [
+        (None, CssLayerSource::ReadFailureFallback),
+        (Some("  \n"), CssLayerSource::EmptyFallback),
+        (Some(fallback), CssLayerSource::Custom),
+    ] {
+        if let Some(contents) = contents {
+            fs::write(&path, contents).expect("write base stylesheet");
+        }
+        let result = load_provider_with_overrides(
+            |css| {
+                assert!(css.contains("unixnotis-surface-base"));
+                assert!(css.ends_with(&format!("{fallback}\n{overrides}")), "{css}");
+            },
+            &path,
+            fallback,
+            overrides,
+            true,
+        );
+        assert_eq!(result.source, source);
+    }
     fs::remove_dir_all(root).expect("remove css test directory");
 }

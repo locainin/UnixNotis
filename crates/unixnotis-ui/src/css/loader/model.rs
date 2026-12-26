@@ -2,7 +2,7 @@
 
 /// Source used for the CSS bytes passed to GTK
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::css) enum CssFileLoadSource {
+pub enum CssLayerSource {
     /// Non-empty configured CSS was read from disk
     Custom,
     /// An intentionally empty file used embedded defaults
@@ -14,28 +14,28 @@ pub(in crate::css) enum CssFileLoadSource {
 /// Internal result from loading one configured stylesheet
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::css) struct CssFileLoadResult {
-    pub(in crate::css) source: CssFileLoadSource,
+    pub(in crate::css) source: CssLayerSource,
     pub(in crate::css) error: Option<String>,
 }
 
 impl CssFileLoadResult {
     pub(in crate::css) const fn custom() -> Self {
         Self {
-            source: CssFileLoadSource::Custom,
+            source: CssLayerSource::Custom,
             error: None,
         }
     }
 
     pub(in crate::css) const fn empty_fallback() -> Self {
         Self {
-            source: CssFileLoadSource::EmptyFallback,
+            source: CssLayerSource::EmptyFallback,
             error: None,
         }
     }
 
     pub(in crate::css) const fn read_failure(error: String) -> Self {
         Self {
-            source: CssFileLoadSource::ReadFailureFallback,
+            source: CssLayerSource::ReadFailureFallback,
             error: Some(error),
         }
     }

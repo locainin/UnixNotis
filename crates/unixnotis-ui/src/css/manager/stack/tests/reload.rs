@@ -12,7 +12,7 @@ use unixnotis_core::{ThemeConfig, ThemePaths};
 use super::super::model::{CssManager, CssManagerInner};
 use crate::css::manager::layers::CssProviderLayer;
 use crate::css::manager::provider::CssProviderBackend;
-use crate::css::manager::report::CssLayerSource;
+use crate::css::CssLayerSource;
 use crate::css::{start_css_watcher, CssKind};
 
 #[derive(Clone)]
