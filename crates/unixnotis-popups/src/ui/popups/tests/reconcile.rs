@@ -3,11 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use super::{build_reconcile_plan, desired_seed_popups};
 use crate::ui::entry::PopupEntry;
 use crate::ui::UiState;
-use gtk::prelude::*;
-use unixnotis_core::{
-    Action, Config, ControlState, NotificationImage, NotificationView, ThemePaths, Urgency,
-};
-use unixnotis_ui::css::CssManager;
+use unixnotis_core::{Action, Config, ControlState, NotificationImage, NotificationView, Urgency};
 
 fn make_view(id: u32, urgency: Urgency, summary: &str) -> NotificationView {
     NotificationView {
@@ -241,26 +237,7 @@ fn reconcile_seed_refreshes_visible_rows_once_and_advances_queued_rows() {
 }
 
 fn popup_state(application_id: &str) -> UiState {
-    let app = gtk::Application::builder()
-        .application_id(application_id)
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register reconcile test application");
-
     let mut config = Config::default();
     config.popups.max_visible = 1;
-    let root = std::env::temp_dir().join("unixnotis-popup-reconcile");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(16);
-    let theme_paths = ThemePaths {
-        base_dir: root.clone(),
-        base_css: root.join("base.css"),
-        popup_css: root.join("popup.css"),
-        panel_css: root.join("panel.css"),
-        widgets_css: root.join("widgets.css"),
-        media_css: root.join("media.css"),
-    };
-    let css = CssManager::new_popup(theme_paths, config.theme.clone());
-
-    UiState::new(&app, config, root.join("config.toml"), command_tx, css)
+    crate::ui::support::popup_state(application_id, config).0
 }

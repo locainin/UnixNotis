@@ -6,8 +6,8 @@ use unixnotis_core::{
 use unixnotis_ui::css::CssManager;
 
 use super::super::{events::apply_popup_gate, UiState};
-use super::support::theme_paths;
 use crate::dbus::UiEvent;
+use crate::ui::support::theme_paths;
 
 #[test]
 fn popup_gate_update_changes_policy_without_replacing_runtime_counts() {

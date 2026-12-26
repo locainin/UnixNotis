@@ -4,7 +4,7 @@ use unixnotis_core::{hooks, Config, CutCorners, NotificationImage, NotificationV
 use unixnotis_ui::{css::CssManager, CutCorner};
 
 use super::super::UiState;
-use super::support::theme_paths;
+use crate::ui::support::theme_paths;
 
 #[gtk::test]
 fn popup_entry_uses_the_configured_cut_corner_primitive() {
