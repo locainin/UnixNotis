@@ -1,7 +1,6 @@
 //! Shared types and configuration for `UnixNotis`
 
 #![expect(
-    clippy::assigning_clones,
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,

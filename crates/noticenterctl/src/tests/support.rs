@@ -1,7 +1,12 @@
-//! Shared process-environment guards for CLI tests
+//! Shared environment and temporary directory guards for CLI tests
 
 use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use unixnotis_core::CommandSpec;
 
@@ -59,5 +64,48 @@ impl Drop for EnvGuard {
             Some(value) => std::env::set_var(self.name, value),
             None => std::env::remove_var(self.name),
         }
+    }
+}
+
+// Each fixture owns a fresh directory, even when test processes run concurrently
+pub struct TempDirGuard {
+    pub path: PathBuf,
+}
+
+impl TempDirGuard {
+    pub fn new(name: &str) -> Self {
+        static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
+        let serial = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "unixnotis-{name}-{}-{stamp}-{serial}",
+            std::process::id()
+        ));
+        // Refuse to reuse an existing directory because Drop removes its entire tree
+        fs::create_dir(&path).expect("create test directory");
+        Self { path }
+    }
+
+    pub fn write_executable(&self, name: &str, contents: &str) {
+        let path = self.write(name, contents);
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("mark executable");
+    }
+
+    pub fn write(&self, relative_path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> PathBuf {
+        let path = self.path.join(relative_path);
+        fs::create_dir_all(path.parent().expect("fixture parent"))
+            .expect("create fixture directories");
+        fs::write(&path, contents).expect("write fixture");
+        path
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        // Preserve the original assertion failure during unwinding
+        let _ = fs::remove_dir_all(&self.path);
     }
 }
