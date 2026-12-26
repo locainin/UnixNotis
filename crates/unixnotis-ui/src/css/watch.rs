@@ -29,49 +29,50 @@ enum WatchMessage {
     Stop,
 }
 
+enum WatchSource {
+    Css(Vec<PathBuf>),
+    Config(PathBuf),
+}
+
 pub(super) fn spawn_css_watcher(
     roots: Vec<PathBuf>,
     retry: Weak<AtomicBool>,
     on_reload: impl Fn() + Send + 'static,
 ) -> notify::Result<WatchHandle> {
-    let mut targets = CssTargets {
-        retry,
-        ..CssTargets::default()
-    };
-    let (mut watcher, event_tx, event_rx) = new_watcher()?;
-    targets.refresh(&mut watcher, &roots)?;
-    spawn_reload_worker(
-        watcher,
-        event_rx,
-        targets,
-        |event, targets| targets.record_event(event),
-        move |watcher, targets| {
-            // Subscribe to new imports before GTK reloads the edited root
-            if let Err(error) = targets.refresh(watcher, &roots) {
-                warn!(?error, "failed to refresh CSS watches");
-            }
-            on_reload();
-        },
-        "css",
-    )?;
-    Ok(WatchHandle(event_tx))
+    spawn_reload_worker(WatchSource::Css(roots), retry, on_reload)
+}
+
+/// Follow the active config even when startup used built-in defaults
+pub(super) fn start_config_watcher(
+    config_path: &Path,
+    on_reload: impl Fn() + Send + 'static,
+) -> notify::Result<WatchHandle> {
+    let path = std::path::absolute(config_path)?;
+    if path.file_name().is_none() {
+        return Err(notify::Error::generic("config has no file name"));
+    }
+    spawn_reload_worker(WatchSource::Config(path), Weak::new(), on_reload)
 }
 
 #[derive(Default)]
-struct CssTargets {
+struct WatchTargets {
     retry: Weak<AtomicBool>,
     files: HashSet<PathBuf>,
     watched_dirs: HashSet<PathBuf>,
     replaced_dirs: HashSet<PathBuf>,
+    direct_edit: bool,
 }
 
-impl CssTargets {
+impl WatchTargets {
     fn refresh(
         &mut self,
         watcher: &mut RecommendedWatcher,
-        roots: &[PathBuf],
+        source: &WatchSource,
     ) -> notify::Result<()> {
-        self.files = stylesheet_paths(roots);
+        if let WatchSource::Css(roots) = source {
+            // Theme edits can introduce new imports or drop old image references
+            self.files = stylesheet_paths(roots);
+        }
         // Watch the closest existing parent until a missing directory is created
         let directories: HashSet<_> = self
             .files
@@ -98,7 +99,7 @@ impl CssTargets {
                     self.watched_dirs.insert(dir);
                 }
                 Err(error) => {
-                    warn!(?error, "could not register CSS directory");
+                    warn!(?error, "could not register watched directory");
                     last_error = Some(error);
                 }
             }
@@ -126,73 +127,16 @@ impl CssTargets {
                 self.replaced_dirs.insert(path.clone());
             }
         }
-        // Directory watches catch atomic saves, but a config or unrelated neighbor is not a CSS edit
-        event.need_rescan()
+        // A direct edit includes deletion. Ancestor changes also require a new registration
+        let direct =
+            event.need_rescan() || event.paths.iter().any(|path| self.files.contains(path));
+        self.direct_edit |= direct;
+        direct
             || event
                 .paths
                 .iter()
                 .any(|path| self.files.iter().any(|file| file.starts_with(path)))
     }
-}
-
-/// Start a watcher for the active configuration file and emit reload callbacks
-///
-/// # Errors
-///
-/// Returns an error when the watcher cannot be created or registered
-pub(super) fn start_config_watcher(
-    config_path: &Path,
-    on_reload: impl Fn() + Send + 'static,
-) -> notify::Result<WatchHandle> {
-    let config_path = std::path::absolute(config_path)?;
-    let parent = config_path
-        .parent()
-        .ok_or_else(|| notify::Error::generic("config has no parent directory"))?;
-    let config_name = config_path.file_name().map(std::ffi::OsStr::to_os_string);
-    let (mut watcher, event_tx, event_rx) = new_watcher()?;
-    watcher.watch(parent, RecursiveMode::NonRecursive)?;
-
-    spawn_reload_worker(
-        watcher,
-        event_rx,
-        config_name,
-        |event, name| event_targets_config(event, name.as_deref()),
-        move |_, _| on_reload(),
-        "config",
-    )?;
-    Ok(WatchHandle(event_tx))
-}
-
-fn new_watcher() -> notify::Result<(
-    RecommendedWatcher,
-    mpsc::Sender<WatchMessage>,
-    mpsc::Receiver<WatchMessage>,
-)> {
-    let (event_tx, event_rx) = mpsc::channel();
-    let sender = event_tx.clone();
-    let watcher = RecommendedWatcher::new(
-        move |res| {
-            let _ = sender.send(WatchMessage::File(res));
-        },
-        notify::Config::default(),
-    )?;
-    Ok((watcher, event_tx, event_rx))
-}
-
-fn event_targets_config(event: &Event, config_name: Option<&std::ffi::OsStr>) -> bool {
-    if !is_reload_event(event) {
-        return false;
-    }
-    // A backend overflow has no reliable path list, so reload the active config as recovery
-    if event.need_rescan() {
-        return true;
-    }
-    config_name.is_none_or(|name| {
-        event
-            .paths
-            .iter()
-            .any(|path| path.file_name() == Some(name))
-    })
 }
 
 const fn is_reload_event(event: &Event) -> bool {
@@ -206,14 +150,31 @@ const fn is_reload_event(event: &Event) -> bool {
     )
 }
 
-fn spawn_reload_worker<T: Send + 'static>(
-    mut watcher: RecommendedWatcher,
-    event_rx: mpsc::Receiver<WatchMessage>,
-    mut targets: T,
-    matches: impl Fn(&Event, &mut T) -> bool + Send + 'static,
-    mut on_reload: impl FnMut(&mut RecommendedWatcher, &mut T) + Send + 'static,
-    label: &'static str,
-) -> notify::Result<()> {
+fn spawn_reload_worker(
+    source: WatchSource,
+    retry: Weak<AtomicBool>,
+    on_reload: impl Fn() + Send + 'static,
+) -> notify::Result<WatchHandle> {
+    let mut targets = WatchTargets {
+        retry,
+        ..WatchTargets::default()
+    };
+    let label = match &source {
+        WatchSource::Css(_) => "css",
+        WatchSource::Config(path) => {
+            targets.files.insert(path.clone());
+            "config"
+        }
+    };
+    let (event_tx, event_rx) = mpsc::channel();
+    let sender = event_tx.clone();
+    let mut watcher = RecommendedWatcher::new(
+        move |res| {
+            let _ = sender.send(WatchMessage::File(res));
+        },
+        notify::Config::default(),
+    )?;
+    targets.refresh(&mut watcher, &source)?;
     thread::Builder::new().spawn(move || {
         // Block on recv so the idle watcher thread consumes no periodic wakeups
         while let Ok(WatchMessage::File(event)) = event_rx.recv() {
@@ -221,7 +182,7 @@ fn spawn_reload_worker<T: Send + 'static>(
                 warn!(kind = label, ?event, "file watcher reported an error");
                 continue;
             };
-            let mut is_relevant = |event: &Event| matches(event, &mut targets);
+            let mut is_relevant = |event: &Event| targets.record_event(event);
             if !is_relevant(&event) {
                 continue;
             }
@@ -235,10 +196,21 @@ fn spawn_reload_worker<T: Send + 'static>(
             ) {
                 return;
             }
-            on_reload(&mut watcher, &mut targets);
+            if let Err(error) = targets.refresh(&mut watcher, &source) {
+                warn!(kind = label, ?error, "failed to refresh file watches");
+            }
+            let direct_edit = std::mem::take(&mut targets.direct_edit);
+            if let WatchSource::Config(path) = &source {
+                // Check after registration so a first save cannot land between the check
+                // and the new watch. A directory alone should not reject built-in defaults
+                if !direct_edit && !path.exists() {
+                    continue;
+                }
+            }
+            on_reload();
         }
     })?;
-    Ok(())
+    Ok(WatchHandle(event_tx))
 }
 
 fn coalesce_relevant_events(
