@@ -10,6 +10,12 @@ impl UiState {
         // Geometry goes first so later sections can size themselves from the final panel width
         panel::geometry::apply_panel_config(&self.panel, config, self.work_area);
         panel::motion::apply_motion(&self.panel, &config.panel);
+        self.auto_close.apply(
+            &config.panel,
+            &self.command_tx,
+            &self.event_tx,
+            &self.panel_visible_flag,
+        );
         let activity = &self.panel.header.activity;
         activity.root.set_visible(config.panel.activity_strip);
         if !config.panel.activity_strip {
