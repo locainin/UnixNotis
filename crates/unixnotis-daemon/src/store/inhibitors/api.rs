@@ -12,13 +12,13 @@ impl NotificationStore {
         self.inhibitors.insert(
             id,
             Inhibitor {
-                id,
                 owner,
                 reason,
                 scope,
             },
         );
-        self.refresh_inhibit_state();
+        // Adding a token can only enable suppression
+        self.inhibited |= inhibits_popups(scope);
         id
     }
 
@@ -51,7 +51,6 @@ impl NotificationStore {
         if self.inhibitors.len() == before {
             return false;
         }
-        // Refresh cached counters only when the set actually changed
         self.refresh_inhibit_state();
         true
     }
@@ -59,9 +58,9 @@ impl NotificationStore {
     pub fn list_inhibitors(&self) -> Vec<(u64, String, u32, String)> {
         // Snapshot clone prevents external callers from mutating internal state
         let mut inhibitors = Vec::with_capacity(self.inhibitors.len());
-        for inhibitor in self.inhibitors.values() {
+        for (&id, inhibitor) in &self.inhibitors {
             inhibitors.push((
-                inhibitor.id,
+                id,
                 inhibitor.reason.clone(),
                 inhibitor.scope,
                 inhibitor.owner.clone(),
@@ -78,8 +77,6 @@ impl NotificationStore {
     }
 
     fn refresh_inhibit_state(&mut self) {
-        // Cached values avoid repeated scans during notify hot path checks
-        self.inhibitor_count = self.inhibitors.len() as u32;
         self.inhibited = self
             .inhibitors
             .values()

@@ -80,7 +80,6 @@ impl NotificationStore {
             next_inhibitor_id: 1,
             inhibitors: HashMap::new(),
             inhibited: false,
-            inhibitor_count: 0,
         }
     }
 
@@ -88,8 +87,8 @@ impl NotificationStore {
         self.inhibited
     }
 
-    pub const fn inhibitor_count(&self) -> u32 {
-        self.inhibitor_count
+    pub fn inhibitor_count(&self) -> u32 {
+        self.inhibitors.len() as u32
     }
 
     pub fn control_state(&self) -> ControlState {

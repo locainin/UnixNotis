@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use unixnotis_core::{
-    popup_allowed_by_state, should_archive_closed_notification, CloseReason, ControlState,
-    Notification, NotificationKey, UiHealth, Urgency, MAX_ACTIVE_NOTIFICATIONS,
+    popup_allowed_by_state, should_archive_closed_notification, CloseReason, Notification,
+    NotificationKey, UiHealth, Urgency, MAX_ACTIVE_NOTIFICATIONS,
 };
 
 use crate::store::{
@@ -216,16 +216,7 @@ impl NotificationStore {
             return PopupAdmission::Suppressed(PopupSuppressionReason::Inhibitor);
         }
         // Shared gate keeps daemon admission aligned with popup-side cleanup
-        if popup_allowed_by_state(
-            notification.urgency as u8,
-            &ControlState {
-                dnd_enabled: self.dnd_enabled,
-                dnd_expires_at: self.dnd_expires_at.unwrap_or(0),
-                history_count: 0,
-                inhibited: self.inhibited,
-                inhibitor_count: self.inhibitor_count,
-            },
-        ) {
+        if popup_allowed_by_state(notification.urgency as u8, &self.control_state()) {
             PopupAdmission::Show
         } else {
             PopupAdmission::Suppressed(PopupSuppressionReason::Dnd)

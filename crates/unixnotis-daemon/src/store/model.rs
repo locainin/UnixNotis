@@ -39,9 +39,8 @@ pub struct NotificationStore {
     pub(super) next_inhibitor_id: u64,
     // Active inhibitors keyed by token for quick lookup/removal
     pub(super) inhibitors: HashMap<u64, Inhibitor>,
-    // Cached flags avoid rescanning inhibitors on every notification
+    // Cache popup suppression to avoid scanning scopes on every notification
     pub(super) inhibited: bool,
-    pub(super) inhibitor_count: u32,
 }
 
 pub struct InsertOutcome {
