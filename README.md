@@ -91,6 +91,37 @@ decorations, and a [ready-to-inspect bundle](presets/showcase.unixnotis).
 Run `noticenterctl preset inspect presets/showcase.unixnotis` from the repository
 root to see what it contains without changing your setup.
 
+### Live headings and themes
+
+The [Headland preset](presets/headland/README.md) uses an illustrated coast
+that changes with local time and Do Not Disturb. To add a clock to another
+theme, merge these settings into the existing panel table.
+
+```toml
+[panel]
+clock = true
+title = "%H:%M"
+subtitle = "%A, %B %-d"
+count_visible = false
+fit_content = true
+activity_strip = true
+```
+
+- With `clock = true`, the title and subtitle accept Chrono strftime formats.
+  Use `%-I:%M %p` for 12-hour time and `%%` for a percent sign. A clock refreshes
+  at minute boundaries, or once per second for formats that show seconds.
+  It runs only while the panel is open. Static headings stay literal by default.
+- The clock adds one class to `.unixnotis-panel` based on the local hour.
+  The classes are `.unixnotis-morning` from 06:00, `.unixnotis-afternoon` from
+  12:00, `.unixnotis-evening` from 18:00 and `.unixnotis-night` from 22:00.
+  The independent `.unixnotis-dnd` class follows the daemon's confirmed state.
+- Set `actions_in_header = true` to place the buttons beside the heading.
+  The default puts them on their own row. This choice is independent of panel
+  width and the activity graph.
+- `fit_content` lets the panel shrink with a short feed. `activity_strip` adds
+  a clickable histogram above the feed. Select a bar to filter arrivals by
+  time, then click it again to reset. Text search works within the selected range.
+
 ### Notification layouts
 
 For a compact list with a search box and individual cards, merge these keys into
