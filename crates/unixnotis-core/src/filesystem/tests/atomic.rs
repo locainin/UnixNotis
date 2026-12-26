@@ -103,6 +103,26 @@ fn create_if_missing_preserves_existing_file_and_mode() {
 }
 
 #[test]
+fn create_if_missing_publishes_only_complete_files() {
+    let root = unique_temp_path("atomic-first-write");
+    fs::create_dir_all(&root).expect("create test root");
+    let target = root.join("config.toml");
+
+    let created = super::create_if_missing_with(&target, 0o600, |file| {
+        file.write_all(b"[panel]")?;
+        // Another provisioner must never see the partial config or lose its completed edit
+        assert!(!target.exists());
+        assert!(write_file_if_missing(&target, b"winner", 0o600)?);
+        file.write_all(b"\nwidth = 420\n")
+    })
+    .expect("finish competing write");
+    assert!(!created);
+    assert_eq!(fs::read(&target).expect("read winner"), b"winner");
+    assert_eq!(fs::read_dir(&root).expect("list profile").count(), 1);
+    fs::remove_dir_all(root).expect("clean up");
+}
+
+#[test]
 fn create_if_missing_rejects_every_unsafe_existing_target() {
     let root = unique_temp_path("atomic-if-missing-unsafe");
     fs::create_dir_all(&root).expect("create test root");

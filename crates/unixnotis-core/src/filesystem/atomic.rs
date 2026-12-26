@@ -1,6 +1,6 @@
 //! Durable file replacement that does not follow target symlinks
 
-use rustix::fs::{openat2, renameat, unlinkat, AtFlags, Mode, OFlags};
+use rustix::fs::{openat2, renameat_with, unlinkat, AtFlags, Mode, OFlags, RenameFlags};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
@@ -42,7 +42,7 @@ pub fn write_file_atomic_preserving_mode(
 ) -> io::Result<()> {
     let (parent_fd, file_name) = open_parent(path)?;
     let mode = existing_target_mode(&parent_fd, &file_name)?.unwrap_or(default_mode);
-    write_file_atomic_at(&parent_fd, &file_name, mode, |file| {
+    write_file_atomic_at(&parent_fd, &file_name, mode, RenameFlags::empty(), |file| {
         file.write_all(contents)
     })
 }
@@ -54,16 +54,25 @@ pub(super) fn publish_file_atomic(
 ) -> io::Result<()> {
     let (parent_fd, file_name) = open_parent(path)?;
     validate_target(&parent_fd, &file_name)?;
-    write_file_atomic_at(&parent_fd, &file_name, mode, write_payload)
+    write_file_atomic_at(
+        &parent_fd,
+        &file_name,
+        mode,
+        RenameFlags::empty(),
+        write_payload,
+    )
 }
 
 fn write_file_atomic_at(
     parent_fd: &OwnedFd,
     file_name: &OsString,
     mode: u32,
+    flags: RenameFlags,
     write_payload: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
-    let candidates = temp_candidates(file_name);
+    // Leave room for the unique suffix even when the destination fills NAME_MAX
+    let prefix = OsString::from("unixnotis");
+    let candidates = temp_candidates(&prefix);
     let (temp_name, mut temp_file) = reserve_temp(parent_fd, candidates, mode)?;
 
     if let Err(error) =
@@ -80,51 +89,49 @@ fn write_file_atomic_at(
         let _ = unlinkat(parent_fd, &temp_name, AtFlags::empty());
         return Err(error);
     }
-    if let Err(error) = renameat(parent_fd, &temp_name, parent_fd, file_name) {
+    if let Err(error) = renameat_with(parent_fd, &temp_name, parent_fd, file_name, flags) {
         let _ = unlinkat(parent_fd, &temp_name, AtFlags::empty());
         return Err(error.into());
     }
     sync_directory(parent_fd)
 }
 
-/// Create a new regular file without replacing any existing path
+/// Publish a complete regular file without replacing an existing path
 ///
 /// # Errors
 ///
 /// Returns an error when the parent cannot be opened securely, the destination already has an
 /// unsafe shape, or writing and synchronizing the new file fails
 pub fn write_file_if_missing(path: &Path, contents: &[u8], mode: u32) -> io::Result<bool> {
+    create_if_missing_with(path, mode, |file| file.write_all(contents))
+}
+
+fn create_if_missing_with(
+    path: &Path,
+    mode: u32,
+    write_payload: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<bool> {
     let (parent_fd, file_name) = open_parent(path)?;
-    let fd = match openat2(
+    if existing_target_mode(&parent_fd, &file_name)?.is_some() {
+        return Ok(false);
+    }
+
+    // A competing writer can win after the initial check. Publish only after syncing the
+    // complete payload so a failed first launch cannot leave a partial config or helper
+    match write_file_atomic_at(
         &parent_fd,
         &file_name,
-        OFlags::WRONLY
-            .union(OFlags::CLOEXEC)
-            .union(OFlags::CREATE)
-            .union(OFlags::EXCL),
-        file_mode(mode),
-        contained_resolve_flags(),
+        mode,
+        RenameFlags::NOREPLACE,
+        write_payload,
     ) {
-        Ok(fd) => fd,
-        Err(rustix::io::Errno::EXIST) => {
-            // A collision is safe only when the existing destination is a regular file
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             validate_existing_target(&parent_fd, &file_name)?;
-            return Ok(false);
+            Ok(false)
         }
-        Err(error) => return Err(error.into()),
-    };
-    let mut file = fs::File::from(fd);
-    if let Err(error) = file
-        .write_all(contents)
-        .and_then(|()| set_mode_and_sync(&file, mode))
-    {
-        drop(file);
-        let _ = unlinkat(&parent_fd, &file_name, AtFlags::empty());
-        return Err(error);
+        Err(error) => Err(error),
     }
-    drop(file);
-    sync_directory(&parent_fd)?;
-    Ok(true)
 }
 
 fn validate_target(parent_fd: &OwnedFd, file_name: &OsString) -> io::Result<()> {
