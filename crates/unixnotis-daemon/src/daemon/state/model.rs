@@ -21,17 +21,11 @@ use crate::daemon::identity::{DesktopIdentityIndex, DesktopIndexRefreshHandle};
 use crate::daemon::notifications::NotificationBurstState;
 use crate::daemon::state::InteractionGates;
 
-#[derive(Clone, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the control protocol exposes four independent readiness flags"
-)]
+#[derive(Default)]
 pub(in crate::daemon::state) struct UiHealthState {
     pub(in crate::daemon::state) center_process_running: bool,
-    pub(in crate::daemon::state) center_ready: bool,
     pub(in crate::daemon::state) panel_ready_owner: Option<String>,
     pub(in crate::daemon::state) popups_process_running: bool,
-    pub(in crate::daemon::state) popups_ready: bool,
     pub(in crate::daemon::state) popups_ready_owner: Option<String>,
     pub(in crate::daemon::state) revision: u64,
 }

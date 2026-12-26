@@ -58,6 +58,15 @@ pub(super) async fn run_daemon(
     let dnd_expires_at = state.store.lock().await.dnd_expires_at();
     state.schedule_dnd_expiration(dnd_expires_at);
 
+    // Subscribe before any client can acquire a readiness lease or an inhibitor
+    let _owner_watch = match spawn_client_owner_watch(state.clone()).await {
+        Ok(watch) => Some(watch),
+        Err(err) => {
+            warn!(?err, "failed to start client owner watcher");
+            None
+        }
+    };
+
     connection
         .object_server()
         .at(
@@ -104,10 +113,6 @@ pub(super) async fn run_daemon(
     if skip_ui_for_zero_duration(args.run_seconds) {
         info!("zero-duration daemon startup completed");
         return Ok(());
-    }
-
-    if let Err(err) = spawn_client_owner_watch(state.clone()).await {
-        warn!(?err, "failed to start client owner watcher");
     }
 
     // Both UI processes share one shutdown flag and reap their current child before exit
