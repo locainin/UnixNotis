@@ -15,6 +15,7 @@ use unixnotis_core::{
 use super::super::command_runtime::run_action_command_with_completion;
 use super::super::command_runtime::watch::{needs_polling, start_command_watch, CommandWatch};
 use super::super::icon_image::image_from_icon_config;
+use crate::control::UiEvent;
 use crate::diagnostics::panel_debug as debug;
 
 use super::css::toggle_kind_css_class;
@@ -73,10 +74,10 @@ impl ToggleGrid {
         &self.root
     }
 
-    pub fn refresh(&self) {
-        // Poll only items that are not currently watch-driven
+    pub fn refresh(&self, force: bool) {
+        // Opening the panel needs a fresh snapshot even for event-driven toggles
         for item in &self.items {
-            if item.needs_polling() {
+            if force || item.needs_polling() {
                 item.refresh();
             }
         }
@@ -87,10 +88,10 @@ impl ToggleGrid {
         self.items.iter().any(ToggleItem::needs_polling)
     }
 
-    pub fn set_watch_active(&self, active: bool) {
+    pub fn sync_watch(&self, events: Option<&async_channel::Sender<UiEvent>>) {
         // Panel visibility can enable or disable watches for all items in one pass
         for item in &self.items {
-            item.set_watch_active(active);
+            item.sync_watch(events);
         }
     }
 }
@@ -286,17 +287,14 @@ impl ToggleItem {
             }
         });
 
-        let item = Self {
+        Self {
             config,
             button,
             guard,
             refresh_gen,
             refresh_gate,
             watch_handle: RefCell::new(None),
-        };
-        // Prime initial state once after widget construction
-        item.refresh();
-        item
+        }
     }
 
     fn refresh(&self) {
@@ -318,19 +316,19 @@ impl ToggleItem {
         self.config.state_cmd.is_some() && needs_polling(&self.watch_handle)
     }
 
-    fn set_watch_active(&self, active: bool) {
+    fn sync_watch(&self, events: Option<&async_channel::Sender<UiEvent>>) {
         // Watch lifecycle is skipped when required commands are absent
         if self.config.watch_cmd.is_none() || self.config.state_cmd.is_none() {
             return;
         }
 
         let mut handle = self.watch_handle.borrow_mut();
-        if active {
+        if let Some(events) = events {
             if handle.is_none() {
                 debug::log(PanelDebugLevel::Info, || {
                     format!("toggle watch enabled: {}", self.config.label)
                 });
-                *handle = self.start_watch();
+                *handle = self.start_watch(events);
             }
         } else {
             if handle.is_some() {
@@ -343,7 +341,7 @@ impl ToggleItem {
         }
     }
 
-    fn start_watch(&self) -> Option<CommandWatch> {
+    fn start_watch(&self, events: &async_channel::Sender<UiEvent>) -> Option<CommandWatch> {
         // Watch mode requires both watch and state commands
         let watch_cmd = self.config.watch_cmd.as_ref()?;
         let state_cmd = self.config.state_cmd.as_ref()?.clone();
@@ -354,7 +352,7 @@ impl ToggleItem {
         let backend = self.config.backend;
 
         // Watch callbacks trigger the same refresh path as polling so semantics stay identical
-        start_command_watch(watch_cmd, move || {
+        start_command_watch(watch_cmd, events, move || {
             refresh_toggle_state(
                 &state_cmd,
                 backend,

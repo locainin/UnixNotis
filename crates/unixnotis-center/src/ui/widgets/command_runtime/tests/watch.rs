@@ -1,9 +1,9 @@
 use std::cell::RefCell;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use unixnotis_core::CommandSpec;
 
-use super::{needs_polling, should_emit_watch_event, start_command_watch, CommandWatch};
+use super::{needs_polling, should_emit_watch_event, start_command_watch};
 
 #[test]
 fn pactl_watch_filters_to_sink_and_server() {
@@ -81,17 +81,33 @@ fn custom_watch_commands_are_not_filtered_like_known_monitors() {
 }
 
 #[gtk::test]
-fn exited_watch_is_removed_before_polling_resumes() {
+fn finite_watch_delivers_its_final_batch() {
     crate::test_support::configure_command_test_root();
-    let watch = start_command_watch(&CommandSpec::direct("true", [] as [&str; 0]), || {})
-        .expect("watch should start");
+    let (events, stopped) = async_channel::bounded(1);
+    let (sender, receiver) = async_channel::unbounded();
+    let watch = start_command_watch(
+        &CommandSpec::direct("printf", ["first\nlast\n"]),
+        &events,
+        move || {
+            sender.try_send(()).expect("receiver available");
+        },
+    )
+    .expect("start watch");
+    let context = gtk::glib::MainContext::default();
+    context
+        .block_on(async {
+            gtk::glib::future_with_timeout(Duration::from_secs(2), receiver.recv()).await
+        })
+        .expect("callback deadline")
+        .expect("missing final watch event");
+    context
+        .block_on(async {
+            gtk::glib::future_with_timeout(Duration::from_secs(2), stopped.recv()).await
+        })
+        .expect("watcher should exit")
+        .expect("exit signal");
+    assert!(receiver.is_empty());
     let watch = RefCell::new(Some(watch));
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while watch.borrow().as_ref().is_some_and(CommandWatch::is_active) && Instant::now() < deadline
-    {
-        std::thread::yield_now();
-    }
-
     assert!(needs_polling(&watch));
     assert!(watch.borrow().is_none());
 }

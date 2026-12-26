@@ -33,7 +33,13 @@ fn panel_widgets(config: &PanelConfig) -> PanelWidgets {
     app.register(None::<&gtk::gio::Cancellable>)
         .expect("test application should register");
     let header = build_panel_header(config);
-    let sections = build_panel_sections(config, unixnotis_core::WidgetDensity::Comfortable);
+    let sections = build_panel_sections(
+        config,
+        &unixnotis_core::WidgetsConfig {
+            density: unixnotis_core::WidgetDensity::Comfortable,
+            ..unixnotis_core::WidgetsConfig::default()
+        },
+    );
     let notice = build_reload_notice();
     let action_notice = build_action_notice();
 

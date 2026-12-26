@@ -49,15 +49,15 @@ pub struct UiState {
     pub(super) media_handle: Option<crate::media::MediaHandle>,
     // None means no deferred update, an empty snapshot clears the visible selection
     pub(super) pending_media: Option<Vec<crate::media::MediaInfo>>,
-    pub(super) volume: Option<widgets::volume::VolumeWidget>,
-    pub(super) brightness: Option<widgets::brightness::BrightnessWidget>,
+    pub(super) volume: Option<widgets::CommandSlider>,
+    pub(super) brightness: Option<widgets::CommandSlider>,
     pub(super) toggles: Option<widgets::toggles::ToggleGrid>,
     pub(super) stats: Option<widgets::stats::StatGrid>,
     pub(super) cards: Option<widgets::cards::CardGrid>,
     pub(super) command_tx: mpsc::Sender<UiCommand>,
     pub(super) event_tx: async_channel::Sender<UiEvent>,
     pub(super) widget_toggle_handler: gtk::glib::SignalHandlerId,
-    pub(super) refresh_source: Option<gtk::glib::SourceId>,
+    pub(super) refresh_source: Option<gtk::glib::JoinHandle<()>>,
     pub(super) last_slow_refresh: Option<Instant>,
     // Separate config and CSS state preserves severity priority across watcher races
     pub(super) reload_notices: reload::ReloadNoticeState,

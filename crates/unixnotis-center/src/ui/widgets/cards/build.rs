@@ -43,10 +43,10 @@ impl CardGrid {
         }
     }
 
-    pub fn next_refresh_in(&self, now: Instant) -> Option<std::time::Duration> {
+    pub fn next_refresh_in(&self, now: Instant, polling: bool) -> Option<std::time::Duration> {
         self.items
             .iter()
-            .filter_map(|item| item.next_refresh_in(now))
+            .filter_map(|item| item.next_refresh_in(now, polling))
             .min()
     }
 }
@@ -117,12 +117,11 @@ impl CardItem {
             title_label,
             body_label,
             calendar,
-            is_calendar,
             inflight: Rc::new(Cell::new(false)),
             last_value: Rc::new(RefCell::new(None)),
             refresh_backoff: Rc::new(RefCell::new(RefreshBackoff::default())),
-            last_calendar_day: Rc::new(Cell::new(None)),
-            calendar_next_due: Rc::new(Cell::new(None)),
+            last_calendar_day: Cell::new(None),
+            calendar_next_due: Cell::new(None),
         }
     }
 }

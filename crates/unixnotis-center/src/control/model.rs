@@ -36,6 +36,7 @@ pub enum UiEvent {
     /// Hyprland reserved work area update for panel sizing.
     WorkAreaUpdated(Option<Margins>),
     RefreshWidgets,
+    WidgetWatchEnded,
     /// Read the current search entry when the UI handles this event
     FilterChanged,
     TimeSlice(Option<std::ops::Range<i64>>),

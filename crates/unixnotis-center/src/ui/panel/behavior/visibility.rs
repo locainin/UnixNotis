@@ -133,20 +133,21 @@ impl UiState {
             // Disable watch-based polling when hidden to reduce background load
             self.sync_widget_watches();
             self.stop_refresh_timer();
+            self.last_slow_refresh = None;
             debug::set_level(PanelDebugLevel::Off);
         }
     }
 
     pub(in crate::ui) fn sync_widget_watches(&self) {
-        // Visibility changes and widget rebuilds share the same watch lifecycle
+        let events = self.panel_visible.then_some(&self.event_tx);
         if let Some(volume) = self.volume.as_ref() {
-            volume.set_watch_active(self.panel_visible);
+            volume.sync_watch(events);
         }
         if let Some(brightness) = self.brightness.as_ref() {
-            brightness.set_watch_active(self.panel_visible);
+            brightness.sync_watch(events);
         }
         if let Some(toggles) = self.toggles.as_ref() {
-            toggles.set_watch_active(self.panel_visible);
+            toggles.sync_watch(events);
         }
     }
 

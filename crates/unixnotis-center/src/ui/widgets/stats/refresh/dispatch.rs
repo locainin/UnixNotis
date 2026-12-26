@@ -46,24 +46,15 @@ pub(super) fn dispatch_refreshes(
                 .push(item.clone());
         } else if let Some(command) = &item.config.cmd {
             item.refresh_command(command, base_interval);
-        } else {
-            item.refresh_missing(base_interval);
         }
     }
     groups
 }
 
 impl StatItem {
-    fn refresh_missing(&self, base_interval: Duration) {
-        // Missing sources settle on the placeholder without spinning
-        let changed = self.apply_value("n/a");
-        self.refresh_backoff
-            .borrow_mut()
-            .note_success(Instant::now(), base_interval, changed);
-    }
-
     pub(in crate::ui::widgets::stats) fn next_refresh_in(&self, now: Instant) -> Option<Duration> {
-        if !self.root.is_visible() {
+        // A source-free stat already displays its placeholder from construction
+        if !self.root.is_visible() || (self.config.cmd.is_none() && self.config.plugin.is_none()) {
             return None;
         }
         if self.inflight.get() {

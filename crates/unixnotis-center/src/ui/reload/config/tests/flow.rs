@@ -172,7 +172,9 @@ fn grid_spacing_reloads_for_every_widget_kind() {
         enabled: true,
         ..CardWidgetConfig::default()
     });
+    let mut previous = None;
     for spacing in [13, 0] {
+        config.widgets.stat_columns = if spacing == 0 { 2 } else { 4 };
         config.widgets.grid_spacing = spacing;
         write_config(&state.config_path, &config);
         assert!(matches!(
@@ -186,6 +188,15 @@ fn grid_spacing_reloads_for_every_widget_kind() {
         ] {
             assert_eq!(grid.column_spacing(), spacing);
             assert_eq!(grid.row_spacing(), spacing);
+        }
+        let stats = state.stats.as_ref().expect("stats");
+        assert_eq!(
+            stats.root().max_children_per_line(),
+            u32::try_from(config.widgets.stat_columns).expect("column count")
+        );
+        let current = stats.root().clone();
+        if let Some(old) = previous.replace(current.clone()) {
+            assert_eq!(current, old, "layout edits should preserve existing cells");
         }
     }
 }
