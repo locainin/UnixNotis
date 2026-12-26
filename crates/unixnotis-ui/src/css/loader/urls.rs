@@ -1,5 +1,6 @@
 //! CSS url(...) asset rebasing helpers
 
+use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
 use gtk::gio;
@@ -9,38 +10,47 @@ use unixnotis_core::{
 };
 use url::Url;
 
-pub(super) fn rebase_relative_css_asset_urls(contents: &str, css_path: &Path) -> String {
-    let mut rewritten = String::with_capacity(contents.len());
-    let mut last_index = 0usize;
-
-    // Each url(...) payload is inspected in-place so the rest of the stylesheet stays untouched
+pub(super) fn rebase_relative_css_asset_urls<'a>(
+    contents: &'a str,
+    css_path: &Path,
+) -> Cow<'a, str> {
+    // Preserve invalid input for the provider's normal diagnostics
     let Ok(mut spans) = collect_css_url_spans(contents) else {
-        // Invalid CSS remains byte-for-byte intact for the provider's normal diagnostics
-        return contents.to_string();
+        return Cow::Borrowed(contents);
     };
-    let Ok(import_spans) = collect_css_import_value_spans(contents) else {
-        // Import syntax errors stay byte-for-byte intact for the provider's normal diagnostics
-        return contents.to_string();
-    };
-    // Both scanners share byte ranges, so one ordered pass keeps mixed import and URL forms intact
-    spans.extend(import_spans);
-    spans.sort_unstable_by_key(|span| span.value_start);
-    for span in spans {
-        rewritten.push_str(&contents[last_index..span.value_start]);
-        if span.ambiguous {
-            // Ambiguous payload escapes stay untouched instead of becoming a guessed file path
-            rewritten.push_str(&span.value);
-        } else if let Some(asset_uri) = rebase_relative_asset_ref_to_file_uri(&span.value, css_path)
-        {
-            rewritten.push_str(&asset_uri);
-        } else {
-            rewritten.push_str(&span.value);
+    if contents.contains('@') {
+        let Ok(imports) = collect_css_import_value_spans(contents) else {
+            return Cow::Borrowed(contents);
+        };
+        // Merge the two ordered scanners only when quoted imports are present
+        if !imports.is_empty() {
+            spans.extend(imports);
+            spans.sort_unstable_by_key(|span| span.value_start);
         }
+    }
+    let mut rewritten = String::new();
+    let mut last_index = 0;
+    for span in spans {
+        if span.ambiguous {
+            continue;
+        }
+        let Some(uri) = rebase_relative_asset_ref_to_file_uri(&span.value, css_path) else {
+            continue;
+        };
+        // Copy only when a relative reference actually needs rewriting
+        if last_index == 0 {
+            rewritten.reserve(contents.len());
+        }
+        rewritten.push_str(&contents[last_index..span.value_start]);
+        rewritten.push_str(&uri);
         last_index = span.value_end;
     }
 
+    if last_index == 0 {
+        return Cow::Borrowed(contents);
+    }
     rewritten.push_str(&contents[last_index..]);
-    rewritten
+    Cow::Owned(rewritten)
 }
 
 fn rebase_relative_asset_ref_to_file_uri(asset_ref: &str, css_path: &Path) -> Option<String> {
@@ -61,8 +71,9 @@ fn rebase_relative_asset_ref_to_file_uri(asset_ref: &str, css_path: &Path) -> Op
     }
 
     // Relative CSS asset refs are anchored to the stylesheet directory, not the process cwd
-    let base_dir = css_path.parent()?;
-    let resolved = normalize_lexical_path(&base_dir.join(relative));
+    // A bare filename has an empty parent, so resolve the full stylesheet first
+    let absolute = std::path::absolute(css_path).ok()?;
+    let base_dir = absolute.parent()?;
     if has_valid_percent_encoding(trimmed.as_bytes()) {
         let normalized_base = normalize_lexical_path(base_dir);
         let base_url = Url::from_directory_path(normalized_base).ok()?;
@@ -77,6 +88,7 @@ fn rebase_relative_asset_ref_to_file_uri(asset_ref: &str, css_path: &Path) -> Op
         }
     }
     // GTK understands file:// URIs even when the provider is loaded from raw merged CSS bytes
+    let resolved = normalize_lexical_path(&base_dir.join(relative));
     Some(gio::File::for_path(resolved).uri().to_string())
 }
 
