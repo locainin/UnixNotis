@@ -1,12 +1,9 @@
+use crate::test_support::action::test_context;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
 use crate::actions::hyprland::block::{HYPR_BOOTSTRAP_END, HYPR_BOOTSTRAP_START};
 use crate::actions::hyprland::{ensure_hyprland_autostart, paths::HyprlandConfigSyntax};
-use crate::actions::ActionContext;
-use crate::app::events::UiMessage;
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
 use crate::service_manager::ServiceManager;
@@ -46,15 +43,7 @@ fn legacy_managed_bootstrap_is_replaced_in_lua_and_hyprlang_without_touching_man
             bin_dir: root.join("bin"),
             service: ServiceManager::systemd_user(root.join("systemd")),
         };
-        let (tx, _rx) = mpsc::sync_channel::<UiMessage>(16);
-        let mut ctx = ActionContext {
-            paths: &paths,
-            install_state: None,
-            log_tx: tx,
-            action_mode: ActionMode::Install,
-            restore_backup: None,
-            service_reload_required: Arc::new(AtomicBool::new(false)),
-        };
+        let mut ctx = test_context(&paths, ActionMode::Install);
 
         ensure_hyprland_autostart(&mut ctx);
         let migrated =

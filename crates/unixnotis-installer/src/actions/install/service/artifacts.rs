@@ -1,7 +1,5 @@
 //! Service artifact write and removal coordinator
 
-use std::sync::atomic::Ordering;
-
 use anyhow::{anyhow, Context, Result};
 
 use crate::service_manager::{ServiceArtifact, ServiceArtifactKind};
@@ -9,15 +7,7 @@ use crate::service_manager::{ServiceArtifact, ServiceArtifactKind};
 use super::super::super::ActionContext;
 use super::{dirs, files, symlinks};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::actions::install) enum ServiceArtifactWrite {
-    CreatedOrUpdated,
-    Unchanged,
-}
-
-pub(in crate::actions::install) fn write_service_artifacts(
-    ctx: &mut ActionContext,
-) -> Result<ServiceArtifactWrite> {
+pub(super) fn write_service_artifacts(ctx: &ActionContext) -> Result<bool> {
     let steady_artifacts = ctx.paths.service.artifacts(&ctx.paths.bin_dir);
     let install_artifacts = ctx.paths.service.install_artifacts(&ctx.paths.bin_dir);
     let mut steady_changed = false;
@@ -25,7 +15,7 @@ pub(in crate::actions::install) fn write_service_artifacts(
         // Install artifacts can include short-lived ordering gates, such as runit's down file
         // Only steady artifacts should make later reload/start logging claim service bytes changed
         let changed = write_service_artifact(ctx, artifact)?;
-        if install_artifact_is_steady(&steady_artifacts, artifact) {
+        if steady_artifacts.contains(artifact) {
             steady_changed |= changed;
         }
     }
@@ -35,23 +25,7 @@ pub(in crate::actions::install) fn write_service_artifacts(
         write_service_artifact(ctx, &artifact)?;
     }
 
-    // Reload only matters when the active service manager has new bytes to pick up
-    ctx.service_reload_required
-        .store(steady_changed, Ordering::Release);
-    if steady_changed {
-        Ok(ServiceArtifactWrite::CreatedOrUpdated)
-    } else {
-        Ok(ServiceArtifactWrite::Unchanged)
-    }
-}
-
-fn install_artifact_is_steady(
-    steady_artifacts: &[ServiceArtifact],
-    artifact: &ServiceArtifact,
-) -> bool {
-    // Equality includes the expected path, shape, contents, and mode
-    // That keeps temporary install-only files from masquerading as service changes
-    steady_artifacts.iter().any(|steady| steady == artifact)
+    Ok(steady_changed)
 }
 
 pub fn write_service_artifact(ctx: &ActionContext, artifact: &ServiceArtifact) -> Result<bool> {

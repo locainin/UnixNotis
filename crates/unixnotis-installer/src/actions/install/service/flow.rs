@@ -1,7 +1,5 @@
 //! Service installation, enablement, and uninstall flow
 
-use std::sync::atomic::Ordering;
-
 use anyhow::{Context, Result};
 
 use crate::actions::DaemonActivationReservation;
@@ -15,16 +13,12 @@ use super::super::super::{
 
 use super::artifacts::{
     remove_service_artifact, service_artifact_path_conflicts, service_artifact_path_exists,
-    write_service_artifacts, ServiceArtifactWrite,
+    write_service_artifacts,
 };
 use super::lifecycle::{
     remove_pre_start_artifacts, run_command_spec, run_service_start, warn_pre_start_artifacts_left,
 };
 use super::refresh::refresh_service_artifacts;
-
-pub(in crate::actions::install) fn install_service(ctx: &mut ActionContext) -> Result<()> {
-    install_service_impl(ctx)
-}
 
 pub fn install_service_under_reservation(
     ctx: &mut ActionContext,
@@ -34,31 +28,23 @@ pub fn install_service_under_reservation(
     install_service(ctx)
 }
 
-fn install_service_impl(ctx: &mut ActionContext) -> Result<()> {
-    match write_service_artifacts(ctx)? {
-        ServiceArtifactWrite::CreatedOrUpdated => {
-            log_line(
-                ctx,
-                format!(
-                    "Installed {} at {}",
-                    ctx.paths.service.artifact_label(),
-                    format_with_home(&ctx.paths.service.primary_artifact_path())
-                ),
-            );
-        }
-        ServiceArtifactWrite::Unchanged => {
-            log_line(
-                ctx,
-                format!("{} already up to date", ctx.paths.service.artifact_label()),
-            );
-        }
-    }
-
+pub(in crate::actions::install) fn install_service(ctx: &mut ActionContext) -> Result<()> {
+    ctx.service_reload_required = write_service_artifacts(ctx)?;
+    let label = ctx.paths.service.artifact_label();
+    let message = if ctx.service_reload_required {
+        format!(
+            "Installed {label} at {}",
+            format_with_home(&ctx.paths.service.primary_artifact_path())
+        )
+    } else {
+        format!("{label} already up to date")
+    };
+    log_line(ctx, message);
     Ok(())
 }
 
 pub(in crate::actions) fn prepare_service_start(ctx: &mut ActionContext) -> Result<()> {
-    if ctx.service_reload_required.load(Ordering::Acquire) {
+    if ctx.service_reload_required {
         // Refresh work can be a single reload command or a backend-owned database update
         refresh_service_artifacts(ctx)?;
     } else {

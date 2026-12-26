@@ -1,5 +1,4 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
 
 use crate::actions::ActionContext;
 use crate::app::events::UiMessage;
@@ -48,7 +47,7 @@ pub(super) fn action_context(
         log_tx,
         action_mode: ActionMode::Install,
         restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
+        service_reload_required: false,
     }
 }
 

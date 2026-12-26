@@ -1,8 +1,7 @@
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc, MutexGuard};
+use std::sync::MutexGuard;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::super::remove_shell_path_entry;
@@ -10,7 +9,6 @@ use super::super::shell_path::{
     ensure_path_entry_in_file, format_path_for_shell_line, remove_path_entry_from_file,
     shell_path_entry_exists, shell_startup_files,
 };
-use crate::actions::ActionContext;
 use crate::app::events::{UiMessage, WorkerEvent};
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
@@ -278,20 +276,13 @@ fn remove_shell_path_entry_removes_managed_block_from_selected_startup_files() {
     ensure_path_entry_in_file(&startup, &home, &bin_dir).expect("managed block");
     let _home = EnvGuard::set("HOME", &home);
     let _shell = EnvGuard::set("SHELL", "/bin/bash");
-    let (tx, rx) = mpsc::sync_channel::<UiMessage>(16);
     let paths = InstallPaths {
         repo_root: root.clone(),
         bin_dir,
         service: ServiceManager::systemd_user(home.join(".config/systemd/user")),
     };
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Uninstall,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, rx) =
+        crate::test_support::action::context_with_logs(&paths, ActionMode::Uninstall);
 
     remove_shell_path_entry(&mut ctx).expect("remove shell path entry");
 

@@ -31,20 +31,16 @@ where
         None
     };
 
-    let (plan, restore_backup) = match mode {
-        ActionMode::Reset => match &app.reset_action {
-            // Default reset uses the normal reset plan
-            crate::model::ResetAction::ResetDefaults => (build_plan(mode), None),
-            crate::model::ResetAction::RestoreBackup { path } => {
-                // Restore runs only the restore step and carries the chosen backup path
-                (vec![StepKind::RestoreConfig], Some(path.clone()))
-            }
-        },
+    let (plan, restore_backup) = match (mode, &app.reset_action) {
+        // Restoring a backup replaces the default reset step
+        (ActionMode::Reset, crate::model::ResetAction::RestoreBackup { path }) => {
+            (&[StepKind::RestoreConfig][..], Some(path.clone()))
+        }
         _ => (build_plan(mode), None),
     };
 
     // Reset visible progress state before the worker starts sending events
-    app.steps = steps_from_plan(&plan);
+    app.steps = steps_from_plan(plan);
     app.logs.clear();
     app.last_error = None;
     app.progress_state = ProgressState::Running;
@@ -56,14 +52,7 @@ where
     let ui_tx = ui_tx.clone();
     thread::spawn(move || {
         let _installer_lock = installer_lock;
-        run_action_worker(
-            &plan,
-            mode,
-            &paths,
-            install_state.as_ref(),
-            restore_backup.as_deref(),
-            &ui_tx,
-        );
+        run_action_worker(plan, mode, &paths, install_state, restore_backup, &ui_tx);
     });
 
     Ok(())

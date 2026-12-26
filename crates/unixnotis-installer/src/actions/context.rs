@@ -1,8 +1,7 @@
 //! Shared action execution context
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc::SyncSender, Arc};
+use std::sync::mpsc::SyncSender;
 
 use crate::app::events::UiMessage;
 use crate::model::ActionMode;
@@ -23,5 +22,5 @@ pub struct ActionContext<'a> {
     pub restore_backup: Option<PathBuf>,
     // Tracks whether install changed the service artifact so later steps can skip reloads
     // A skipped reload keeps reinstall cheap when the on-disk artifact already matched
-    pub service_reload_required: Arc<AtomicBool>,
+    pub service_reload_required: bool,
 }

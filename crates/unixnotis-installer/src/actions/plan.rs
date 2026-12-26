@@ -29,30 +29,27 @@ pub enum StepKind {
     RemoveState,
 }
 
-pub fn build_plan(mode: ActionMode) -> Vec<StepKind> {
+pub const fn build_plan(mode: ActionMode) -> &'static [StepKind] {
     match mode {
-        ActionMode::Test => Vec::new(),
-        ActionMode::Install => {
-            // Install order keeps state checks and file placement predictable
-            let mut steps = vec![StepKind::InstallCheck];
-            steps.extend([
-                StepKind::Build,
-                StepKind::EnsureConfig,
-                StepKind::StopDaemon,
-                StepKind::InstallBinaries,
-                StepKind::InstallService,
-                StepKind::EnableService,
-            ]);
-            steps
-        }
-        ActionMode::Uninstall => vec![
+        ActionMode::Test => &[],
+        // Defer shutdown until the build and configuration are ready
+        ActionMode::Install => &[
+            StepKind::InstallCheck,
+            StepKind::Build,
+            StepKind::EnsureConfig,
+            StepKind::StopDaemon,
+            StepKind::InstallBinaries,
+            StepKind::InstallService,
+            StepKind::EnableService,
+        ],
+        ActionMode::Uninstall => &[
             // Stop before deleting artifacts so a live daemon cannot survive removal
             StepKind::StopDaemon,
             StepKind::UninstallService,
             StepKind::RemoveBinaries,
             StepKind::RemoveState,
         ],
-        ActionMode::Reset => vec![StepKind::ResetConfig],
+        ActionMode::Reset => &[StepKind::ResetConfig],
     }
 }
 

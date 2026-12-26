@@ -1,14 +1,14 @@
+use crate::test_support::action::test_context;
 use std::fs;
 use std::os::unix::fs::{symlink, FileTypeExt};
 use std::os::unix::net::UnixListener;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::service_manager::{ServiceArtifact, ServiceArtifactKind};
 
 use super::super::super::service::artifacts::remove_service_artifact;
 use super::super::super::service::write_service_artifact;
-use super::super::support::{test_context, test_paths, test_root};
+use super::super::support::{test_paths, test_root};
 
 // Uninstall safety tests model hostile or stale filesystem shapes at service artifact paths
 // Each case proves cleanup removes only the artifact shape that the backend declared
@@ -206,11 +206,7 @@ fn uninstall_rejects_managed_directory_symlink_even_when_target_is_marked() {
 fn uninstall_rejects_symlink_inside_managed_directory() {
     let root = test_root("install-service-managed-directory-child-link");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let service_dir = root.join("managed-service");
     let target = root.join("outside-target");
     let child_link = service_dir.join("linked-child");
@@ -241,11 +237,7 @@ fn uninstall_rejects_symlink_inside_managed_directory() {
 fn uninstall_rejects_socket_inside_managed_directory() {
     let root = test_root("sock");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     // Unix socket paths are small, so this fixture keeps filesystem names short
     let service_dir = root.join("m");
     let socket_path = service_dir.join("s");

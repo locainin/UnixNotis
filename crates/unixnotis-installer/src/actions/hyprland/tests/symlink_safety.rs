@@ -8,8 +8,7 @@ use crate::service_manager::ServiceManager;
 use crate::test_support::env::EnvGuard;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
@@ -39,7 +38,7 @@ fn hyprland_autostart_supports_config_symlink_to_regular_file_inside_home() {
         log_tx: tx,
         action_mode: ActionMode::Install,
         restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
+        service_reload_required: false,
     };
 
     ensure_hyprland_autostart(&mut ctx);
@@ -91,7 +90,7 @@ fn ensure_hyprland_autostart_rejects_config_symlink_outside_home() {
         log_tx: tx,
         action_mode: ActionMode::Install,
         restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
+        service_reload_required: false,
     };
 
     ensure_hyprland_autostart(&mut ctx);
@@ -135,7 +134,7 @@ fn remove_hyprland_autostart_strips_managed_block_from_real_config() {
         log_tx: tx,
         action_mode: ActionMode::Uninstall,
         restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
+        service_reload_required: false,
     };
 
     remove_hyprland_autostart(&mut ctx);

@@ -1,7 +1,6 @@
+use crate::test_support::action::{context_with_logs, test_context, test_paths};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
 use super::{
     active_unit_metadata, classify_installation_channel, classify_installation_channel_at,
@@ -10,12 +9,8 @@ use super::{
     reject_conflicting_installation_channel, validate_systemctl_output, ActiveUnitMetadata,
     InstallationChannel, MAX_SYSTEMCTL_OUTPUT_BYTES, SYSTEM_BINARY_ROOT, SYSTEM_UNIT_ROOT,
 };
-use crate::actions::ActionContext;
 use crate::app::events::{UiMessage, WorkerEvent};
-use crate::detect::Detection;
 use crate::model::ActionMode;
-use crate::paths::InstallPaths;
-use crate::service_manager::ServiceManager;
 use std::os::unix::process::ExitStatusExt;
 
 struct TestHomeLayout {
@@ -29,36 +24,6 @@ fn test_home_layout(label: &str) -> TestHomeLayout {
     TestHomeLayout {
         unit_root: home.join(".config").join("systemd").join("user"),
         binary_root: home.join(".local").join("bin"),
-    }
-}
-
-fn test_context(root: &Path) -> (Detection, InstallPaths) {
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let paths = InstallPaths {
-        repo_root: root.join("repo"),
-        bin_dir: root.join("home").join(".local").join("bin"),
-        service: ServiceManager::systemd_user(
-            root.join("home")
-                .join(".config")
-                .join("systemd")
-                .join("user"),
-        ),
-    };
-    (detection, paths)
-}
-
-fn action_context<'a>(_detection: &'a Detection, paths: &'a InstallPaths) -> ActionContext<'a> {
-    let (log_tx, _log_rx) = mpsc::sync_channel::<UiMessage>(32);
-    ActionContext {
-        paths,
-        install_state: None,
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
     }
 }
 
@@ -519,8 +484,8 @@ fn installation_channel_guard_rejects_a_persistent_mask_through_the_real_action_
         "#!/bin/sh\nprintf '%s\\n' 'LoadState=masked' 'UnitFileState=masked' 'FragmentPath=' 'ExecStart='\n",
     );
     let _path = crate::system_tools::routing::use_fake_tool_bin(&fake_bin);
-    let (detection, paths) = test_context(&root);
-    let mut context = action_context(&detection, &paths);
+    let paths = test_paths(&root);
+    let mut context = test_context(&paths, ActionMode::Install);
 
     let error = reject_conflicting_installation_channel(&mut context)
         .expect_err("persistent mask must stop the real install check");
@@ -535,16 +500,8 @@ fn installation_channel_guard_rejects_a_persistent_mask_through_the_real_action_
 #[test]
 fn conflict_dispatcher_rejects_system_package_paths() {
     let root = crate::test_support::fs::unique_temp_path("channel-dispatch-package");
-    let (_detection, paths) = test_context(&root);
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut context = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = test_paths(&root);
+    let (mut context, log_rx) = context_with_logs(&paths, ActionMode::Install);
 
     let error = reject_classified_channel(
         &mut context,
@@ -593,8 +550,8 @@ fn resolved_channel_boundary_rejects_objects_outside_managed_roots() {
     let system = test_home_layout("channel-boundary-unknown-system");
     materialize_channel(&home);
     materialize_channel(&system);
-    let (detection, paths) = test_context(&root);
-    let mut context = action_context(&detection, &paths);
+    let paths = test_paths(&root);
+    let mut context = test_context(&paths, ActionMode::Install);
 
     let error = reject_channel(
         &mut context,

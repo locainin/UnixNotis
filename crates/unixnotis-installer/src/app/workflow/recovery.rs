@@ -1,14 +1,13 @@
 //! Failure classification and guarded rollback
 
 use anyhow::Result;
-use std::sync::mpsc;
 use std::thread;
 
 use crate::actions::{
     pending_release_exists, restart_previous_service, rollback_failed_activation,
     rollback_pending_under_activation_reservation, ActionContext, DaemonActivationReservation,
 };
-use crate::app::events::{UiMessage, WorkerEvent};
+use crate::app::events::WorkerEvent;
 use crate::app::workflow::worker::InstallLifecycle;
 
 pub enum InstallFailureRecovery {
@@ -16,28 +15,25 @@ pub enum InstallFailureRecovery {
     ActivationInhibited(anyhow::Error),
 }
 
-pub fn send_worker_failure(ui_tx: &mpsc::SyncSender<UiMessage>, index: usize, err: &anyhow::Error) {
-    let summary = err.to_string();
-    let detail = format!("{err:#}");
-    let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::StepFailed {
-        index,
-        summary,
-        detail,
-    }));
-}
-
-pub fn send_recovery_required(
-    ui_tx: &mpsc::SyncSender<UiMessage>,
-    index: usize,
-    err: &anyhow::Error,
-) {
-    let summary = err.to_string();
-    let detail = format!("{err:#}");
-    let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::RecoveryRequired {
-        index,
-        summary,
-        detail,
-    }));
+impl InstallFailureRecovery {
+    pub(super) fn event(&self, index: usize) -> WorkerEvent {
+        let (Self::Recovered(error) | Self::ActivationInhibited(error)) = self;
+        // Keep the header short while preserving the full cause chain in the log
+        let summary = error.to_string();
+        let detail = format!("{error:#}");
+        match self {
+            Self::Recovered(_) => WorkerEvent::StepFailed {
+                index,
+                summary,
+                detail,
+            },
+            Self::ActivationInhibited(_) => WorkerEvent::RecoveryRequired {
+                index,
+                summary,
+                detail,
+            },
+        }
+    }
 }
 
 #[expect(

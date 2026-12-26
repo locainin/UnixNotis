@@ -1,22 +1,17 @@
 //! Installer settings file tests
 
+use crate::model::ActionMode;
+use crate::test_support::action::{test_context, test_paths};
 use std::fs;
 
-use crate::detect::Detection;
-
 use super::super::settings::ensure_installer_config;
-use super::support::{test_context, test_paths};
 
 #[test]
 fn installer_config_is_created_once_and_preserves_existing_settings() {
     let root = crate::test_support::fs::unique_temp_path("installer-settings");
     let config_dir = root.join("config");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
 
     let config_path = ensure_installer_config(&mut context, &config_dir)
         .expect("installer config should be created");

@@ -1,12 +1,9 @@
 use super::super::restore::{is_restore_target_allowed, restore_config};
-use crate::app::events::UiMessage;
 use crate::model::ActionMode;
-use crate::paths::InstallPaths;
+use crate::test_support::action::test_context;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 use unixnotis_core::{reset_config_to_defaults, ResetConfigOptions, DEFAULT_SCRIPTS};
 
 #[test]
@@ -38,16 +35,9 @@ media_css = "themes/custom/media.css"
     fs::write(backup_dir.join("media.css"), "media").expect("write media");
 
     // Restore path selection is driven through ActionContext just like runtime
-    let paths = InstallPaths::discover().expect("paths should resolve in repo tests");
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = crate::actions::ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: Some(backup_dir),
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Install);
+    ctx.restore_backup = Some(backup_dir);
 
     restore_config(&mut ctx).expect("restore should succeed");
 
@@ -114,16 +104,9 @@ fn restore_config_skips_absolute_theme_targets() {
     fs::write(backup_dir.join("widgets.css"), "widgets").expect("write widgets");
     fs::write(backup_dir.join("media.css"), "media").expect("write media");
 
-    let paths = InstallPaths::discover().expect("paths should resolve in repo tests");
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = crate::actions::ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: Some(backup_dir),
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Install);
+    ctx.restore_backup = Some(backup_dir);
 
     restore_config(&mut ctx).expect("restore should succeed");
 
@@ -167,16 +150,9 @@ fn restore_config_restores_all_bundled_scripts_and_executable_modes() {
     .expect("reset should create a restorable script backup");
     let backup_dir = report.backup_dir.expect("reset backup directory");
 
-    let paths = InstallPaths::discover().expect("paths should resolve in repo tests");
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(16);
-    let mut ctx = crate::actions::ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: Some(backup_dir),
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Install);
+    ctx.restore_backup = Some(backup_dir);
 
     restore_config(&mut ctx).expect("restore should restore bundled scripts");
 
@@ -223,16 +199,9 @@ fn malformed_backup_config_fails_before_any_live_file_changes() {
     fs::write(backup_dir.join("base.css"), "backup theme\n").expect("write backup theme");
     let before = snapshot_tree(&config_dir);
 
-    let paths = InstallPaths::discover().expect("paths should resolve in repo tests");
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = crate::actions::ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: Some(backup_dir),
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Install);
+    ctx.restore_backup = Some(backup_dir);
 
     let error = restore_config(&mut ctx).expect_err("malformed backup must fail closed");
 
@@ -264,16 +233,9 @@ fn restore_target_snapshot_failure_happens_before_any_file_is_published() {
     fs::write(backup_dir.join("panel.css"), "restored panel\n").expect("write backup panel");
     let before = snapshot_tree(&config_dir);
 
-    let paths = InstallPaths::discover().expect("paths should resolve in repo tests");
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = crate::actions::ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: Some(backup_dir),
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Install);
+    ctx.restore_backup = Some(backup_dir);
 
     let error = restore_config(&mut ctx)
         .expect_err("an invalid later target must roll back an earlier config replacement");

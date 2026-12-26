@@ -1,43 +1,32 @@
+use crate::test_support::action::test_context;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::service_manager::ServiceManager;
 
 use super::super::super::service::flow::install_service;
 use super::super::super::service::uninstall_service;
-use super::super::support::{test_context, test_root};
+use super::super::support::test_root;
 use super::flow_support::{flow_env, flow_paths, lock_env, write_fake_tools, FakeToolMode};
 
 #[test]
 fn every_backend_reinstall_without_changes_clears_reload_flag() {
     for (name, paths) in backend_cases("idempotent-install") {
-        let detection = Detection {
-            owner: None,
-            daemons: Vec::new(),
-        };
-        let mut ctx = test_context(&detection, &paths, ActionMode::Install);
-        // Reload state is the user-visible sign that steady service artifacts changed
-        let reload_required = Arc::new(AtomicBool::new(false));
-        ctx.service_reload_required = reload_required.clone();
+        let mut ctx = test_context(&paths, ActionMode::Install);
 
         install_service(&mut ctx)
             .unwrap_or_else(|err| panic!("{name} first install failed: {err}"));
         assert!(
-            reload_required.load(Ordering::Acquire),
+            ctx.service_reload_required,
             "{name} first install should mark steady artifacts changed"
         );
 
-        // Start true so the second install must actively clear a stale reload decision
-        reload_required.store(true, Ordering::Release);
         install_service(&mut ctx)
             .unwrap_or_else(|err| panic!("{name} unchanged reinstall failed: {err}"));
 
         assert!(
-            !reload_required.load(Ordering::Acquire),
+            !ctx.service_reload_required,
             "{name} unchanged reinstall should not mark steady artifacts changed"
         );
 
@@ -57,16 +46,12 @@ fn every_backend_uninstall_twice_is_safe() {
         let _env = flow_env(&root);
         // s6 uninstall refresh checks the live root, even though no real supervisor is running
         fs::create_dir_all(root.join("run").join("s6-rc")).expect("s6 live dir");
-        let detection = Detection {
-            owner: None,
-            daemons: Vec::new(),
-        };
-        let mut install_ctx = test_context(&detection, &paths, ActionMode::Install);
+        let mut install_ctx = test_context(&paths, ActionMode::Install);
 
         install_service(&mut install_ctx)
             .unwrap_or_else(|err| panic!("{name} setup install failed: {err}"));
 
-        let mut uninstall_ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+        let mut uninstall_ctx = test_context(&paths, ActionMode::Uninstall);
         uninstall_service(&mut uninstall_ctx)
             .unwrap_or_else(|err| panic!("{name} first uninstall failed: {err}"));
         uninstall_service(&mut uninstall_ctx)
@@ -90,11 +75,7 @@ fn every_backend_wrong_primary_artifact_shape_fails_without_mutation() {
         fs::write(&foreign, "foreign").expect("foreign file");
         // A symlink at the owned path is the common unsafe shape across all backend types
         symlink(&foreign, &primary).expect("foreign symlink at primary artifact");
-        let detection = Detection {
-            owner: None,
-            daemons: Vec::new(),
-        };
-        let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+        let mut ctx = test_context(&paths, ActionMode::Install);
 
         let err =
             install_service(&mut ctx).expect_err("install should reject wrong artifact shape");

@@ -1,8 +1,8 @@
+use crate::test_support::action::test_context;
 use std::fs;
 use std::os::unix::fs::{symlink, FileTypeExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::service_manager::{ServiceArtifact, ServiceArtifactKind};
 
@@ -10,7 +10,7 @@ use super::super::super::service::artifacts::remove_service_artifact;
 use super::super::super::service::files::{current_mode, ensure_regular_artifact_file_path};
 use super::super::super::service::symlinks::{remove_service_symlink, write_service_symlink};
 use super::super::super::service::write_service_artifact;
-use super::super::support::{test_context, test_paths, test_root};
+use super::super::support::{test_paths, test_root};
 
 // Write-path tests cover the low-level artifact writer before backend-specific lists use it
 // The cases here focus on filesystem shape, permissions, and symlink refusal
@@ -19,11 +19,7 @@ use super::super::support::{test_context, test_paths, test_root};
 fn write_service_artifact_creates_directory_artifact() {
     let root = test_root("install-service-directory-artifact");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         // Plain directories represent parent containers, not recursive ownership
         path: root.join("service-dir"),
@@ -43,11 +39,7 @@ fn write_service_artifact_creates_directory_artifact() {
 fn write_service_artifact_sets_executable_file_mode() {
     let root = test_root("install-service-executable-artifact");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         // Executable files cover runit and s6 run scripts that must ignore process umask
         path: root.join("run"),
@@ -79,11 +71,7 @@ fn write_service_artifact_sets_executable_file_mode() {
 fn write_service_artifact_reports_executable_mode_changes() {
     let root = test_root("install-service-executable-mode-change");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         path: root.join("run"),
         kind: ServiceArtifactKind::ExecutableFile,
@@ -124,11 +112,7 @@ fn write_service_artifact_reports_executable_mode_changes() {
 fn write_service_artifact_preserves_mode_when_no_mode_is_requested() {
     let root = test_root("install-service-preserve-file-mode");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         path: root.join("service.conf"),
         kind: ServiceArtifactKind::File,
@@ -162,11 +146,7 @@ fn write_service_artifact_preserves_mode_when_no_mode_is_requested() {
 fn write_managed_directory_artifact_creates_ownership_marker() {
     let root = test_root("install-service-managed-directory");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         // Managed directories are recursive uninstall roots and require an ownership marker
         path: root.join("managed-service"),
@@ -190,11 +170,7 @@ fn write_managed_directory_artifact_creates_ownership_marker() {
 fn write_managed_directory_rejects_unmarked_existing_directory() {
     let root = test_root("install-service-unmarked-directory");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let service_dir = root.join("preexisting-service");
     fs::create_dir_all(&service_dir).expect("make preexisting service dir");
     // A foreign file makes the directory look like a pre-existing user or manager service
@@ -218,11 +194,7 @@ fn write_managed_directory_rejects_unmarked_existing_directory() {
 fn write_service_artifact_rejects_symlink_parent_component() {
     let root = test_root("install-service-symlink-parent");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let target = root.join("target");
     let symlink_parent = root.join("linked-parent");
     fs::create_dir_all(&target).expect("make target dir");
@@ -247,11 +219,7 @@ fn write_service_artifact_rejects_symlink_parent_component() {
 fn write_service_artifact_rejects_non_matching_symlink_target() {
     let root = test_root("install-service-symlink-target-reject");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     fs::create_dir_all(&root).expect("make root");
     let existing_target = root.join("existing-target");
     let expected_target = root.join("expected-target");
@@ -284,11 +252,7 @@ fn write_service_artifact_rejects_non_matching_symlink_target() {
 fn write_shared_service_file_refuses_to_overwrite_user_content() {
     let root = test_root("install-service-shared-file");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let artifact = ServiceArtifact {
         // Shared files can seed manager layout but cannot overwrite existing user state
         path: root.join("default").join("type"),
@@ -344,11 +308,7 @@ fn write_shared_service_file_refuses_to_overwrite_user_content() {
 fn write_shared_service_file_preserves_an_exact_unowned_file() {
     let root = test_root("install-service-shared-unowned-file");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -373,11 +333,7 @@ fn write_shared_service_file_preserves_an_exact_unowned_file() {
 fn write_shared_service_file_rolls_back_when_the_marker_conflicts() {
     let root = test_root("install-service-shared-marker-conflict");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -406,11 +362,7 @@ fn write_shared_service_file_rolls_back_when_the_marker_conflicts() {
 fn remove_shared_service_file_only_removes_marker_owned_file() {
     let root = test_root("install-service-shared-file-remove");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -447,11 +399,7 @@ fn remove_shared_service_file_only_removes_marker_owned_file() {
 fn remove_shared_service_file_preserves_marker_file_after_user_edit() {
     let root = test_root("install-service-shared-file-edited-remove");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -541,11 +489,7 @@ fn remove_shared_service_file_handles_missing_and_invalid_paths_safely() {
 fn remove_shared_service_file_preserves_nonempty_layout_directories() {
     let root = test_root("install-service-shared-file-nonempty-layout");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -577,11 +521,7 @@ fn remove_shared_service_file_preserves_nonempty_layout_directories() {
 fn remove_shared_service_file_reports_invalid_layout_cleanup_shape() {
     let root = test_root("install-service-shared-file-invalid-layout");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let marker = root.join("default").join(".unixnotis-created-type");
     let artifact = ServiceArtifact {
         path: root.join("default").join("type"),
@@ -697,11 +637,7 @@ fn service_symlink_removal_rejects_a_regular_file_without_deleting_it() {
 fn install_replaces_regular_owned_artifact_but_rejects_unsafe_existing_path() {
     let root = test_root("install-service-owned-replace");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
 
     let owned_path = root.join("owned-service-file");
     fs::create_dir_all(&root).expect("make root");
@@ -771,11 +707,7 @@ fn install_replaces_regular_owned_artifact_but_rejects_unsafe_existing_path() {
 fn install_replaces_an_oversized_sparse_service_file_without_reading_it() {
     let root = test_root("install-service-oversized-regular-file");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     fs::create_dir_all(&root).expect("create service root");
     let path = root.join("service-file");
     let oversized = fs::File::create(&path).expect("create sparse service file");
@@ -805,11 +737,7 @@ fn install_replaces_an_oversized_sparse_service_file_without_reading_it() {
 fn write_service_artifact_rejects_socket_artifact_path() {
     let root = test_root("install-service-special-file-reject");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     fs::create_dir_all(&root).expect("make root");
     let socket_path = root.join("service.socket");
     // A Unix socket is a simple special file that must never be read as service text
