@@ -100,6 +100,7 @@ fn invalid_widget_rows_explain_the_problem() {
     for (rows, reason) in [
         ("[[]]", "empty"),
         ("[['bogus']]", "bogus"),
+        ("[['stat.memory']]", "stat.ram"),
         ("[['stat.0']]", "stat.0"),
         ("[['stat.cpu'], ['stat.1']]", "stat.1"),
         ("[['stats', 'stat.cpu']]", "stat.cpu"),
@@ -120,11 +121,14 @@ fn invalid_widget_rows_explain_the_problem() {
 #[test]
 fn rows_resolve_kinds_only_among_enabled_widgets() {
     let text = "[widgets]\nstats = [{kind='cpu'}, {kind='cpu',enabled=true}, {kind='cpu',enabled=true}]\nrows=";
-    for name in ["stat.cpu", "stat.1", "stat.4"] {
-        assert!(
-            crate::Config::parse(&format!("{text}[['{name}']]")).is_err(),
-            "{name}"
-        );
+    for (name, reason) in [
+        ("stat.cpu", "stat.2 or stat.3"),
+        ("stat.1", "disabled"),
+        ("stat.4", "only 3"),
+        ("stat.memory", "stat.2"),
+    ] {
+        let err = crate::Config::parse(&format!("{text}[['{name}']]")).expect_err(name);
+        assert!(err.to_string().contains(reason), "{name} produced {err}");
     }
     assert!(crate::Config::parse(&format!("{text}[['stat.2','stat.3']]")).is_ok());
 }
