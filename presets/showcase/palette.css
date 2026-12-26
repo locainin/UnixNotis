@@ -1,0 +1,34 @@
+/* Charcoal surfaces and lavender / rose accents keep decoration readable */
+@define-color unixnotis-surface-base #17171f;
+@define-color unixnotis-surface-strong-base #242230;
+@define-color unixnotis-surface-soft #2a2738;
+@define-color unixnotis-card-base #302c3f;
+@define-color unixnotis-text #f5f1fb;
+@define-color unixnotis-muted #c1b8d2;
+@define-color unixnotis-accent #c1b4f2;
+@define-color unixnotis-accent-2 #e887b9;
+@define-color unixnotis-card-border #66587d;
+@define-color unixnotis-outline #8778a6;
+
+/* Shell and notification gradients now follow these palette values */
+@define-color unixnotis-panel-grad-1 #17171f;
+@define-color unixnotis-panel-grad-2 #211e2e;
+@define-color unixnotis-panel-grad-3 #30243b;
+@define-color unixnotis-notification-bg-1 #3b344c;
+@define-color unixnotis-notification-bg-2 #292635;
+@define-color unixnotis-popup-bg-1 #3b344c;
+@define-color unixnotis-popup-bg-2 #292635;
+
+/* Alerts retain their own warm surface rather than borrowing the accent */
+@define-color unixnotis-critical-surface #402637;
+@define-color unixnotis-critical-surface-strong #5d3047;
+@define-color unixnotis-critical-border #f18ab7;
+@define-color unixnotis-critical-text #ffd6e8;
+@define-color unixnotis-critical-icon #f4a2c7;
+@define-color unixnotis-urgent #f18ab7;
+
+/* Toggles keep distinct identities within the same subdued palette */
+@define-color unixnotis-accent-wifi #7565b7;
+@define-color unixnotis-accent-bluetooth #6878c9;
+@define-color unixnotis-accent-airplane #c18464;
+@define-color unixnotis-accent-night #a37dcc;
