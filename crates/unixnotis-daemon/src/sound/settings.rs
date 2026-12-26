@@ -79,9 +79,9 @@ impl SoundSettings {
     }
 
     /// Resolve a sound source from hints or defaults and play if allowed
-    pub fn play_from_hints(&self, hints: &HashMap<String, OwnedValue>, allow_sound: bool) -> bool {
-        // Hard gates first to keep the common no-sound path fast
-        if !self.has_playback_backend() || !allow_sound {
+    pub fn play_from_hints(&self, hints: &HashMap<String, OwnedValue>) -> bool {
+        // Skip hint parsing when the configured backend is unavailable
+        if !self.has_playback_backend() {
             return false;
         }
         // Per-notification hint can force silence even when daemon sound is enabled

@@ -15,7 +15,7 @@ impl DaemonState {
         scheduler: &ExpirationScheduler,
     ) -> InsertOutcome {
         // Every nonzero replacement request shares the ID gate with actions and inline replies
-        let _interaction = if replaces_id == 0 {
+        let interaction = if replaces_id == 0 {
             None
         } else {
             Some(self.interaction_gates.lock(replaces_id).await)
@@ -40,6 +40,14 @@ impl DaemonState {
                     scheduler.schedule(removed.id, removed.generation, None);
                 }
             }
+        }
+        // Capture the backend under the same lock as the rules, then release both gates
+        // before playback can touch the filesystem or launch a process
+        let sound = outcome.allow_sound.then(|| self.sound.load_full());
+        drop(store);
+        drop(interaction);
+        if let (Some(sound), CommitDisposition::Active(row)) = (sound, &outcome.disposition) {
+            sound.play_from_hints(&row.hints);
         }
         outcome
     }

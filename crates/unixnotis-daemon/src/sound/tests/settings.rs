@@ -7,7 +7,7 @@ use zbus::zvariant::{OwnedValue, Value};
 async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, OwnedValue>) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if sound.play_from_hints(hints, true) {
+            if sound.play_from_hints(hints) {
                 break;
             }
             assert!(!last_played_is_set(sound));
@@ -97,12 +97,8 @@ fn default_source_prefers_file_before_event_name() {
 
 #[test]
 fn blocked_notifications_do_not_consume_cooldown() {
-    let disallowed = settings(SoundBackend::Canberra);
-    assert!(!disallowed.play_from_hints(&HashMap::new(), false));
-    assert!(!last_played_is_set(&disallowed));
-
     let suppressed = settings(SoundBackend::Canberra);
-    assert!(!suppressed.play_from_hints(&suppress_sound_hints(true), true));
+    assert!(!suppressed.play_from_hints(&suppress_sound_hints(true)));
     assert!(!last_played_is_set(&suppressed));
 }
 
@@ -122,7 +118,7 @@ async fn play_from_hints_uses_default_source_and_records_allowed_attempt() {
 fn play_from_hints_reports_false_when_no_backend_is_available() {
     let sound = settings(SoundBackend::None);
 
-    assert!(!sound.play_from_hints(&HashMap::new(), true));
+    assert!(!sound.play_from_hints(&HashMap::new()));
     assert!(!last_played_is_set(&sound));
 }
 
@@ -131,7 +127,7 @@ fn play_from_hints_returns_false_when_no_source_is_available() {
     let mut sound = settings(SoundBackend::Canberra);
     sound.default_name = None;
 
-    assert!(!sound.play_from_hints(&HashMap::new(), true));
+    assert!(!sound.play_from_hints(&HashMap::new()));
     assert!(!last_played_is_set(&sound));
 }
 
@@ -143,7 +139,7 @@ async fn accepted_playback_records_cooldown_and_throttles_immediate_repeat() {
     let sound = settings(SoundBackend::Canberra);
 
     play_until_accepted(&sound, &HashMap::new()).await;
-    assert!(!sound.play_from_hints(&HashMap::new(), true));
+    assert!(!sound.play_from_hints(&HashMap::new()));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -154,7 +150,7 @@ async fn unusable_request_does_not_suppress_next_valid_sound() {
     let mut sound = settings(SoundBackend::Canberra);
     sound.default_name = None;
 
-    assert!(!sound.play_from_hints(&HashMap::new(), true));
+    assert!(!sound.play_from_hints(&HashMap::new()));
     assert!(!last_played_is_set(&sound));
     let hints = sound_name_hints("message-new");
     play_until_accepted(&sound, &hints).await;
@@ -185,7 +181,7 @@ fn disabled_sound_does_not_retain_a_default_file() {
     let disabled = SoundSettings::from_config(&config, None);
     assert!(disabled.default_file.is_none());
     assert!(!disabled.has_playback_backend());
-    assert!(!disabled.play_from_hints(&HashMap::new(), true));
+    assert!(!disabled.play_from_hints(&HashMap::new()));
     assert!(!last_played_is_set(&disabled));
 
     config.sound.enabled = true;

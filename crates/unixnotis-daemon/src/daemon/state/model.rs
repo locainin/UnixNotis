@@ -37,8 +37,8 @@ pub struct DaemonState {
     pub(in crate::daemon) interaction_gates: InteractionGates,
     // This map is built before the control object is exported and never rebuilt from callers
     pub(in crate::daemon) trusted_executables: Arc<HashMap<String, TrustedExecutableSnapshot>>,
-    /// Immutable sound settings resolved at startup
-    pub sound: SoundSettings,
+    /// Resolved backend shared by notifications admitted under the same sound policy
+    pub sound: ArcSwap<SoundSettings>,
     pub(in crate::daemon::state) connection: Connection,
     // Panel control should only succeed once the center has subscribed
     // This avoids accepting requests that no live listener can receive
@@ -107,7 +107,7 @@ impl DaemonState {
             store: Mutex::new(store),
             interaction_gates: InteractionGates::new(),
             trusted_executables,
-            sound,
+            sound: ArcSwap::from_pointee(sound),
             connection: connection.clone(),
             ui_health: StdRwLock::new(UiHealthState::default()),
             popups_unready_warning_emitted: AtomicBool::new(false),

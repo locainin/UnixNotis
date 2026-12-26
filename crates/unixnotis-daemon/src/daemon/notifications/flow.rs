@@ -184,13 +184,6 @@ impl NotificationServer {
         })
     }
 
-    fn play_sound(&self, notification: &Notification, allow_sound: bool) -> bool {
-        // Sound is best-effort and decided by rules and per-notification hints
-        self.state
-            .sound
-            .play_from_hints(&notification.hints, allow_sound)
-    }
-
     async fn emit_notification_change(
         &self,
         notification: &Notification,
@@ -228,7 +221,6 @@ impl NotificationServer {
                 };
             }
         };
-        let _sound_accepted = self.play_sound(&notification, outcome.allow_sound);
         debug!(
             id = notification.id,
             decision = ?outcome.popup_admission,
