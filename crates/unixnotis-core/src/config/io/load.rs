@@ -132,7 +132,14 @@ impl Config {
         let mut diagnostics = Vec::new();
         diagnostics.extend(empty_exact_media_policy_diagnostic(&config));
         diagnostics.extend(ignored_keys.into_iter().map(unknown_key_diagnostic));
-        Ok(config.into_report(diagnostics))
+        let report = config.into_report(diagnostics);
+        // Resolve positions after the runtime widget budget has been applied
+        report
+            .config
+            .widgets
+            .validate_rows()
+            .map_err(ConfigError::ParseFailed)?;
+        Ok(report)
     }
 
     fn into_report(mut self, mut diagnostics: Vec<crate::ConfigDiagnostic>) -> ConfigLoadReport {
