@@ -21,40 +21,24 @@ impl UiState {
         }
     }
 
-    pub(in crate::ui) fn apply_list_config_after_reload(&mut self, config: &Config) {
+    pub(in crate::ui) fn apply_list_config_after_reload(&mut self) {
         // Menu inputs and typed deadlines are live configuration like the surrounding actions
-        self.dnd_duration_menu.apply_config(&config.panel);
-        // A compact value object prevents the list from reading half-applied UI state
-        let list_config = notifications::NotificationListConfig {
-            max_entries: config.history.max_entries,
-            transient_to_history: config.history.transient_to_history,
-            show_notification_metadata: config.panel.notification_metadata_visible,
-            notification_metadata: config.panel.notification_metadata.clone(),
-            notification_corners: config.theme.notification_corners,
-            notification_decoration: config.theme.notification_decoration,
-            notification_layout: config.panel.notification_layout,
-            show_notification_thumbnails: config.panel.notification_thumbnails_visible,
-            show_notification_avatars: config.panel.notification_avatars_visible,
-            reduced_motion: config.panel.reduced_motion,
-            empty_text: config.panel.empty_text.clone(),
-            no_matching_text: config.panel.no_matching_text.clone(),
-            empty_offset_top: config.panel.empty_offset_top,
-            empty_alignment: config.panel.empty_alignment,
-        };
-        self.list.apply_config(&list_config);
+        self.dnd_duration_menu.apply_config(&self.config.panel);
+        self.list
+            .apply_config(&notifications::NotificationListConfig::from(&self.config));
         // Empty-state placement depends on both list settings and current widget visibility
-        self.set_widgets_collapsed(self.widgets_collapsed);
+        self.sync_widget_visibility();
     }
 
-    pub(super) fn finish_reload_runtime(&mut self, config: &Config) {
+    pub(super) fn finish_reload_runtime(&mut self) {
         // Refresh timers may need new intervals even when widget structure is unchanged
         self.restart_refresh_timer();
-        if config.panel.respect_work_area {
+        if self.config.panel.respect_work_area {
             // Clearing the cache prevents stale compositor margins from surviving reload
             self.work_area = None;
             // Work area is refreshed after reload so compositor margins can update one more time
             crate::ui::hyprland::refresh_reserved_work_area(
-                config.panel.output.clone(),
+                self.config.panel.output.clone(),
                 self.event_tx.clone(),
             );
         }

@@ -54,7 +54,7 @@ impl UiState {
             perf_probe::on_panel_open(self.panel_visible_flag.clone());
             // Activate watches so widgets only poll while the panel is open
             self.sync_widget_watches();
-            self.set_widgets_collapsed(self.widgets_collapsed);
+            self.sync_widget_visibility();
             // Pull focus so keyboard navigation starts inside the panel
             self.panel.root.grab_focus();
             if let Some(handle) = self.media_handle.as_ref() {
@@ -118,13 +118,17 @@ impl UiState {
             perf_probe::on_panel_close();
             // Hide first so any teardown work does not trigger visible reflow
             self.panel.window.set_visible(false);
-            // Reset transient search UI so each open starts from the full notification list
+            // Reset filters synchronously, even when the search row stays open by default
+            self.list.set_filter_query("");
+            self.list.set_time_slice(None);
+            self.panel.header.activity.reset_selection();
+            self.panel.header.search.entry.set_text("");
             crate::ui::panel::header::search::set_search_open(
                 &self.panel.header.actions.search_toggle,
                 &self.panel.header.search.revealer,
                 &self.panel.header.search.entry,
                 self.search_toggle_guard.as_ref(),
-                false,
+                self.config.panel.search_visible,
             );
             // Disable watch-based polling when hidden to reduce background load
             self.sync_widget_watches();

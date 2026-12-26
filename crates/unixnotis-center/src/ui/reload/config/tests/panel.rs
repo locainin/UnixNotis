@@ -154,3 +154,31 @@ fn panel_close_and_reopen_keep_transient_search_closed() {
     assert!(!state.panel.header.search.revealer.reveals_child());
     state.apply_panel_request(PanelRequest::close());
 }
+
+#[gtk::test]
+fn reveal_settings_update_live_and_release_a_blocked_toggle() {
+    let mut state = state();
+    let mut config = state.config.clone();
+    config.panel = unixnotis_core::Config::parse("[panel]\nreveal_duration_ms = 450")
+        .expect("reveal duration")
+        .panel;
+    state.apply_reloaded_panel(&config);
+    let toggle = &state.panel.header.actions.search_toggle;
+    assert_eq!(
+        state.panel.header.search.revealer.transition_duration(),
+        450
+    );
+    assert_eq!(
+        state.panel.sections.widget_revealer.transition_duration(),
+        450
+    );
+    toggle.set_active(true);
+    assert!(!toggle.is_sensitive());
+    config.panel.reduced_motion = true;
+    state.apply_reloaded_panel(&config);
+    assert!(state.panel.header.actions.search_toggle.is_sensitive());
+    assert_eq!(
+        state.panel.sections.widget_revealer.transition_duration(),
+        0
+    );
+}

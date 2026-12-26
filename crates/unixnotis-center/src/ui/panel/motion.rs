@@ -3,34 +3,21 @@
 use gtk::prelude::*;
 use unixnotis_core::css::hooks;
 
-use super::body::WIDGET_REVEAL_TRANSITION_MS;
-use super::header::search::SEARCH_REVEAL_TRANSITION_MS;
 use super::notice::RELOAD_NOTICE_TRANSITION_MS;
 use super::widgets::PanelWidgets;
 use crate::ui::motion::apply_revealer_preference;
 
-pub(in crate::ui) fn apply_reduced_motion(panel: &PanelWidgets, reduced_motion: bool) {
-    apply_motion_class(&panel.root, reduced_motion);
-    apply_revealer_preference(
+pub(in crate::ui) fn apply_motion(panel: &PanelWidgets, config: &unixnotis_core::PanelConfig) {
+    apply_motion_class(&panel.root, config.reduced_motion);
+    for revealer in [
         &panel.sections.widget_revealer,
-        WIDGET_REVEAL_TRANSITION_MS as u32,
-        reduced_motion,
-    );
-    apply_revealer_preference(
         &panel.header.search.revealer,
-        SEARCH_REVEAL_TRANSITION_MS as u32,
-        reduced_motion,
-    );
-    apply_revealer_preference(
-        &panel.reload_notice.revealer,
-        RELOAD_NOTICE_TRANSITION_MS,
-        reduced_motion,
-    );
-    apply_revealer_preference(
-        &panel.action_notice.revealer,
-        RELOAD_NOTICE_TRANSITION_MS,
-        reduced_motion,
-    );
+    ] {
+        apply_revealer_preference(revealer, config.reveal_duration_ms, config.reduced_motion);
+    }
+    for notice in [&panel.reload_notice.revealer, &panel.action_notice.revealer] {
+        apply_revealer_preference(notice, RELOAD_NOTICE_TRANSITION_MS, config.reduced_motion);
+    }
 }
 
 fn apply_motion_class(root: &gtk::Box, reduced_motion: bool) {

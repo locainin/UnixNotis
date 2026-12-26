@@ -86,7 +86,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
     };
     super::geometry::size_content(&panel, width, height, config.panel.fit_content);
     // Apply motion after construction so every long-lived revealer receives the same policy
-    super::motion::apply_reduced_motion(&panel, config.panel.reduced_motion);
+    super::motion::apply_motion(&panel, &config.panel);
     panel
 }
 

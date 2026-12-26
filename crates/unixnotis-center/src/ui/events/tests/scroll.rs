@@ -296,7 +296,8 @@ fn changed_search_resets_mapped_results_but_live_arrivals_preserve_reading_posit
     );
     adjustment.set_value(100.0);
 
-    state.handle_event(UiEvent::FilterChanged("matching".into()));
+    state.panel.header.search.entry.set_text("matching");
+    state.handle_event(UiEvent::FilterChanged);
     state.flush_list_rebuild();
     wait_for(|| adjustment.value() <= adjustment.lower() + 1.0);
 
@@ -304,7 +305,7 @@ fn changed_search_resets_mapped_results_but_live_arrivals_preserve_reading_posit
     adjustment.set_value(100.0);
     let mut incoming = notification(13, "New application");
     incoming.summary = "matching live message".into();
-    state.handle_event(UiEvent::NotificationAdded(incoming));
+    state.handle_event(UiEvent::ActiveNotification(Box::new(incoming)));
     state.flush_list_rebuild();
     wait_for_frame(state.panel.window.upcast_ref());
     assert!(
@@ -312,7 +313,8 @@ fn changed_search_resets_mapped_results_but_live_arrivals_preserve_reading_posit
         "a live arrival must preserve the reading position"
     );
 
-    state.handle_event(UiEvent::FilterChanged(String::new()));
+    state.panel.header.search.entry.set_text("");
+    state.handle_event(UiEvent::FilterChanged);
     state.flush_list_rebuild();
     wait_for(|| adjustment.value() <= adjustment.lower() + 1.0);
     state.panel.window.destroy();
@@ -339,4 +341,29 @@ fn wait_for_frame(window: &gtk::Window) {
     window.queue_draw();
     wait_for(|| painted.get());
     frame_clock.disconnect(signal);
+}
+
+#[gtk::test]
+fn replayed_signal_keeps_the_hidden_panels_reading_position() {
+    use crate::control::UiEvent;
+    use crate::ui::notifications::test_support::notification;
+
+    let mut state = crate::ui::test_state::state();
+    let message = notification(1, "Chat");
+    state.list.seed(vec![message.clone()], vec![]);
+    state.panel_visible = false;
+    state.notifications_changed_while_hidden = false;
+
+    state.handle_event(UiEvent::ActiveNotification(Box::new(message.clone())));
+    assert!(!state.notifications_changed_while_hidden);
+    state.handle_event(UiEvent::NotificationClosed(
+        notification(2, "Mail").key(),
+        unixnotis_core::CloseReason::Expired,
+    ));
+    assert!(!state.notifications_changed_while_hidden);
+    state.handle_event(UiEvent::NotificationClosed(
+        message.key(),
+        unixnotis_core::CloseReason::Expired,
+    ));
+    assert!(state.notifications_changed_while_hidden);
 }

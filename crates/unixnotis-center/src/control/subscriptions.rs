@@ -185,7 +185,6 @@ pub(super) async fn run_control_generation(
                         sender,
                         *args.id(),
                         *args.generation(),
-                        true,
                     ).await;
                 }
             }
@@ -200,7 +199,6 @@ pub(super) async fn run_control_generation(
                         sender,
                         *args.id(),
                         *args.generation(),
-                        false,
                     ).await;
                 }
             }

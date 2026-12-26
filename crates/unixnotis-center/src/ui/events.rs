@@ -98,39 +98,18 @@ impl UiState {
                 self.update_state(state);
                 self.refresh_counts();
             }
-            UiEvent::NotificationAdded(notification) => {
-                debug!(
-                    id = notification.id,
-                    app = %notification.app_name,
-                    "notification added"
-                );
+            UiEvent::ActiveNotification(notification) => {
+                debug!(id = notification.id, generation = notification.generation, app = %notification.app_name, "active notification");
                 self.log_debug(PanelDebugLevel::Verbose, || {
                     format!(
-                        "notification added: {} #{}",
+                        "active notification: {} #{}",
                         notification.app_name, notification.id
                     )
                 });
-                self.list.add_or_update_active(notification);
-                self.mark_notifications_changed();
-                // Header count reflects the combined active + history totals
-                self.refresh_counts();
-            }
-            UiEvent::NotificationUpdated(notification) => {
-                debug!(
-                    id = notification.id,
-                    app = %notification.app_name,
-                    "notification updated"
-                );
-                self.log_debug(PanelDebugLevel::Verbose, || {
-                    format!(
-                        "notification updated: {} #{}",
-                        notification.app_name, notification.id
-                    )
-                });
-                self.list.add_or_update_active(notification);
-                self.mark_notifications_changed();
-                // Updates may shift groups; refresh count even when list is stable
-                self.refresh_counts();
+                if self.list.add_or_update_active(*notification) {
+                    self.mark_notifications_changed();
+                    self.refresh_counts();
+                }
             }
             UiEvent::NotificationClosed(key, reason) => {
                 debug!(
@@ -142,10 +121,10 @@ impl UiState {
                 self.log_debug(PanelDebugLevel::Verbose, || {
                     format!("notification closed: #{} ({reason:?})", key.id)
                 });
-                self.list.mark_closed(key, reason);
-                self.mark_notifications_changed();
-                // Marking closed can move entries between active/history buckets
-                self.refresh_counts();
+                if self.list.mark_closed(key, reason) {
+                    self.mark_notifications_changed();
+                    self.refresh_counts();
+                }
             }
             UiEvent::ActionCompleted => {
                 self.clear_action_notice();
@@ -230,28 +209,30 @@ impl UiState {
                 }
             }
             UiEvent::TimeSlice(slice) => {
-                if self.config.panel.activity_strip {
+                if self.panel_visible && self.config.panel.activity_strip {
                     self.list.set_time_slice(slice);
                     self.reset_scroll_on_rebuild = true;
                     self.mark_notifications_changed();
                     self.refresh_counts();
                 }
             }
-            UiEvent::FilterChanged(query) => {
-                if self.list.set_filter_query(&query) {
+            UiEvent::FilterChanged => {
+                if self.panel_visible
+                    && self
+                        .list
+                        .set_filter_query(&self.panel.header.search.entry.text())
+                {
                     // A new query starts at its first result when the queued rebuild is applied
                     self.reset_scroll_on_rebuild = true;
                     self.mark_notifications_changed();
                     self.log_debug(PanelDebugLevel::Verbose, || {
-                        format!("notification filter updated: '{query}'")
+                        "notification filter updated".to_string()
                     });
                     // Counts derive from list data and stay accurate before the GTK rebuild lands
                     self.refresh_counts();
                 }
             }
-            UiEvent::WidgetsCollapsed(collapsed) => {
-                self.set_widgets_collapsed(collapsed);
-            }
+            UiEvent::WidgetsToggled => self.sync_widget_visibility(),
             UiEvent::CssReload => {
                 debug!("css reload requested");
                 let _report = self.reload_css();

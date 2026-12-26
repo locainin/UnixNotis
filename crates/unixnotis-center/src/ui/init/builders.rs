@@ -11,23 +11,6 @@ pub(super) fn build_notification_list(
     init: &UiStateInit,
     icon_resolver: Rc<icons::IconResolver>,
 ) -> notifications::NotificationList {
-    let list_config = notifications::NotificationListConfig {
-        max_entries: init.config.history.max_entries,
-        transient_to_history: init.config.history.transient_to_history,
-        show_notification_metadata: init.config.panel.notification_metadata_visible,
-        notification_metadata: init.config.panel.notification_metadata.clone(),
-        notification_corners: init.config.theme.notification_corners,
-        notification_decoration: init.config.theme.notification_decoration,
-        notification_layout: init.config.panel.notification_layout,
-        show_notification_thumbnails: init.config.panel.notification_thumbnails_visible,
-        show_notification_avatars: init.config.panel.notification_avatars_visible,
-        reduced_motion: init.config.panel.reduced_motion,
-        empty_text: init.config.panel.empty_text.clone(),
-        no_matching_text: init.config.panel.no_matching_text.clone(),
-        empty_offset_top: init.config.panel.empty_offset_top,
-        empty_alignment: init.config.panel.empty_alignment,
-    };
-
     // Notification list owns row virtualization and icon resolution
     // Startup only passes the resolved policy and shared channels
     notifications::NotificationList::new(
@@ -35,7 +18,7 @@ pub(super) fn build_notification_list(
         init.command_tx.clone(),
         init.event_tx.clone(),
         icon_resolver,
-        list_config,
+        (&init.config).into(),
     )
 }
 

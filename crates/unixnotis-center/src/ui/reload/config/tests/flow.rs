@@ -55,8 +55,8 @@ fn reload_config_applies_valid_file_and_rejects_malformed_replacement() {
             .join("reloaded-base.css")
     );
 
-    state.widgets_collapsed = true;
-    state.apply_list_config_after_reload(&reloaded);
+    state.set_widgets_collapsed(true);
+    state.apply_list_config_after_reload();
     assert_eq!(state.list.empty_overlay.valign(), gtk::Align::Center);
     assert_eq!(state.list.empty_overlay.margin_top(), 0);
 
@@ -94,4 +94,61 @@ fn enabling_media_without_a_runtime_handle_keeps_the_empty_section_hidden() {
 
     assert!(state.media.is_none());
     assert!(!state.panel.sections.media_container.get_visible());
+}
+
+#[gtk::test]
+fn live_panel_defaults_change_only_when_the_setting_changes() {
+    let mut state = state();
+    fs::write(
+        &state.config_path,
+        "[panel]\nwidgets_collapsed = true\ncount_visible = false\nsearch_visible = true",
+    )
+    .expect("write initial panel defaults");
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    assert!(state.panel.header.actions.focus_toggle.is_active());
+    assert!(!state.panel.sections.widget_revealer.reveals_child());
+    assert!(!state.panel.header.count.get_visible());
+    state.set_widgets_collapsed(false);
+    let mut config = state.config.clone();
+    config.panel.title = "Changed".into();
+    write_config(&state.config_path, &config);
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    assert!(state.panel.sections.widget_revealer.reveals_child());
+    fs::write(&state.config_path, "[panel]\nsearch_visible = false")
+        .expect("write changed search preference");
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    assert!(!state.panel.header.actions.search_toggle.is_active());
+    assert!(state.panel.header.count.get_visible());
+}
+
+#[gtk::test]
+fn disabling_activity_resets_a_hidden_time_filter_and_refreshes_visible_totals() {
+    let mut state = state();
+    state.panel_visible = true;
+    state.config.panel.activity_strip = true;
+    state.list.seed(
+        vec![crate::ui::notifications::test_support::notification(
+            1, "Chat",
+        )],
+        vec![],
+    );
+    state.handle_event(crate::control::UiEvent::TimeSlice(Some(10..30)));
+    assert_eq!(state.panel.header.count.text(), "0 / 1");
+    fs::write(&state.config_path, "[panel]\nactivity_strip = false")
+        .expect("disable activity strip");
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    assert_eq!(state.panel.header.count.text(), "1");
+    assert!(!state.list.notification_counts().filter_active);
 }

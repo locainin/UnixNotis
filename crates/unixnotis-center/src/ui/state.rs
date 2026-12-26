@@ -46,8 +46,7 @@ pub struct UiState {
     pub(super) last_count: Option<notifications::NotificationCounts>,
     pub(super) media: Option<media::MediaWidget>,
     pub(super) media_handle: Option<crate::media::MediaHandle>,
-    // Holds the most recent media snapshot while the panel is hidden
-    // Defers GTK updates until visible to keep idle CPU near zero
+    // None means no deferred update, an empty snapshot clears the visible selection
     pub(super) pending_media: Option<Vec<crate::media::MediaInfo>>,
     pub(super) volume: Option<widgets::volume::VolumeWidget>,
     pub(super) brightness: Option<widgets::brightness::BrightnessWidget>,
@@ -56,7 +55,7 @@ pub struct UiState {
     pub(super) cards: Option<widgets::cards::CardGrid>,
     pub(super) command_tx: mpsc::Sender<UiCommand>,
     pub(super) event_tx: async_channel::Sender<UiEvent>,
-    pub(super) widgets_collapsed: bool,
+    pub(super) widget_toggle_handler: gtk::glib::SignalHandlerId,
     pub(super) refresh_source: Option<gtk::glib::SourceId>,
     pub(super) last_slow_refresh: Option<Instant>,
     // Separate config and CSS state preserves severity priority across watcher races

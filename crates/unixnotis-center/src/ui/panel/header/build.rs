@@ -25,6 +25,7 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
 
     let count = gtk::Label::new(Some("0"));
     // Count stays centered so one and three digit values do not jump left
+    count.set_visible(config.count_visible);
     count.set_xalign(0.5);
     count.set_valign(Align::Center);
     count.add_css_class(hooks::panel_shell::COUNT);
@@ -44,6 +45,10 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
 
     let action_area = build_panel_actions(config);
     action_area.row.set_visible(config.action_row_visible);
+    action_area
+        .widgets
+        .focus_toggle
+        .set_active(config.widgets_collapsed);
 
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 1);
     // Spacer absorbs the flexible width between the title stack and close action
