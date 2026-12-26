@@ -19,9 +19,8 @@ async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, Owne
     .expect("sound playback should be accepted before the test timeout");
 }
 
-fn settings(enabled: bool, backend: SoundBackend) -> SoundSettings {
+fn settings(backend: SoundBackend) -> SoundSettings {
     SoundSettings {
-        enabled,
         backend,
         allow_file_hints: false,
         allowed_file_hint_dirs: Vec::new(),
@@ -60,15 +59,8 @@ fn sound_name_hints(name: &str) -> HashMap<String, OwnedValue> {
 }
 
 #[test]
-fn playback_backend_requires_enabled_config_and_available_tool() {
-    assert!(settings(true, SoundBackend::Canberra).has_playback_backend());
-    assert!(!settings(false, SoundBackend::Canberra).has_playback_backend());
-    assert!(!settings(true, SoundBackend::None).has_playback_backend());
-}
-
-#[test]
 fn fdo_sound_capability_requires_allowed_file_hints_and_backend() {
-    let mut sound = settings(true, SoundBackend::Canberra);
+    let mut sound = settings(SoundBackend::Canberra);
     assert!(!sound.supports_fdo_sound_capability());
 
     sound.allow_file_hints = true;
@@ -80,28 +72,12 @@ fn fdo_sound_capability_requires_allowed_file_hints_and_backend() {
 }
 
 #[test]
-fn missing_backend_warning_policy_requires_enabled_sound_without_backend() {
-    assert!(SoundSettings::should_warn_missing_backend(
-        true,
-        SoundBackend::None
-    ));
-    assert!(!SoundSettings::should_warn_missing_backend(
-        false,
-        SoundBackend::None
-    ));
-    assert!(!SoundSettings::should_warn_missing_backend(
-        true,
-        SoundBackend::Canberra
-    ));
-}
-
-#[test]
 fn default_source_prefers_file_before_event_name() {
     let root = TempRoot::new("sound-settings-default");
     let path = root.join("default.ogg");
     std::fs::write(&path, b"sound").expect("write default sound");
     let file = std::fs::File::open(&path).expect("open default sound");
-    let mut sound = settings(true, SoundBackend::Canberra);
+    let mut sound = settings(SoundBackend::Canberra);
     sound.default_file = Some(SoundFile::new(path.clone(), file));
 
     match sound.default_source().expect("default source") {
@@ -120,16 +96,12 @@ fn default_source_prefers_file_before_event_name() {
 }
 
 #[test]
-fn play_from_hints_does_not_consume_throttle_when_global_or_notification_gate_blocks() {
-    let disabled = settings(false, SoundBackend::Canberra);
-    assert!(!disabled.play_from_hints(&HashMap::new(), true));
-    assert!(!last_played_is_set(&disabled));
-
-    let disallowed = settings(true, SoundBackend::Canberra);
+fn blocked_notifications_do_not_consume_cooldown() {
+    let disallowed = settings(SoundBackend::Canberra);
     assert!(!disallowed.play_from_hints(&HashMap::new(), false));
     assert!(!last_played_is_set(&disallowed));
 
-    let suppressed = settings(true, SoundBackend::Canberra);
+    let suppressed = settings(SoundBackend::Canberra);
     assert!(!suppressed.play_from_hints(&suppress_sound_hints(true), true));
     assert!(!last_played_is_set(&suppressed));
 }
@@ -139,7 +111,7 @@ async fn play_from_hints_uses_default_source_and_records_allowed_attempt() {
     let root = TempRoot::new("sound-settings-play");
     install_fake_canberra(&root);
     let _tools = use_fake_tool_bin(root.path());
-    let sound = settings(true, SoundBackend::Canberra);
+    let sound = settings(SoundBackend::Canberra);
 
     play_until_accepted(&sound, &HashMap::new()).await;
 
@@ -148,7 +120,7 @@ async fn play_from_hints_uses_default_source_and_records_allowed_attempt() {
 
 #[test]
 fn play_from_hints_reports_false_when_no_backend_is_available() {
-    let sound = settings(true, SoundBackend::None);
+    let sound = settings(SoundBackend::None);
 
     assert!(!sound.play_from_hints(&HashMap::new(), true));
     assert!(!last_played_is_set(&sound));
@@ -156,7 +128,7 @@ fn play_from_hints_reports_false_when_no_backend_is_available() {
 
 #[test]
 fn play_from_hints_returns_false_when_no_source_is_available() {
-    let mut sound = settings(true, SoundBackend::None);
+    let mut sound = settings(SoundBackend::Canberra);
     sound.default_name = None;
 
     assert!(!sound.play_from_hints(&HashMap::new(), true));
@@ -168,7 +140,7 @@ async fn accepted_playback_records_cooldown_and_throttles_immediate_repeat() {
     let root = TempRoot::new("sound-settings-cooldown");
     install_fake_canberra(&root);
     let _tools = use_fake_tool_bin(root.path());
-    let sound = settings(true, SoundBackend::Canberra);
+    let sound = settings(SoundBackend::Canberra);
 
     play_until_accepted(&sound, &HashMap::new()).await;
     assert!(!sound.play_from_hints(&HashMap::new(), true));
@@ -179,7 +151,7 @@ async fn unusable_request_does_not_suppress_next_valid_sound() {
     let root = TempRoot::new("sound-settings-failed-then-valid");
     install_fake_canberra(&root);
     let _tools = use_fake_tool_bin(root.path());
-    let mut sound = settings(true, SoundBackend::Canberra);
+    let mut sound = settings(SoundBackend::Canberra);
     sound.default_name = None;
 
     assert!(!sound.play_from_hints(&HashMap::new(), true));
@@ -191,8 +163,33 @@ async fn unusable_request_does_not_suppress_next_valid_sound() {
 
 #[test]
 fn play_reports_whether_backend_dispatch_was_available() {
-    assert!(!settings(true, SoundBackend::PwPlay)
-        .play(SoundSource::Name("message-new-instant".to_string())));
-    assert!(!settings(true, SoundBackend::None)
-        .play(SoundSource::Name("message-new-instant".to_string())));
+    assert!(
+        !settings(SoundBackend::PwPlay).play(SoundSource::Name("message-new-instant".to_string()))
+    );
+    assert!(
+        !settings(SoundBackend::None).play(SoundSource::Name("message-new-instant".to_string()))
+    );
+}
+
+#[test]
+fn disabled_sound_does_not_retain_a_default_file() {
+    let root = TempRoot::new("sound-disabled");
+    install_fake_canberra(&root);
+    let _tools = use_fake_tool_bin(root.path());
+    let path = root.join("default.wav");
+    std::fs::write(&path, b"fixture").expect("write default sound");
+    let mut config = Config::default();
+    config.sound.enabled = false;
+    config.sound.default_file = Some(path.to_string_lossy().into_owned());
+
+    let disabled = SoundSettings::from_config(&config, None);
+    assert!(disabled.default_file.is_none());
+    assert!(!disabled.has_playback_backend());
+    assert!(!disabled.play_from_hints(&HashMap::new(), true));
+    assert!(!last_played_is_set(&disabled));
+
+    config.sound.enabled = true;
+    let enabled = SoundSettings::from_config(&config, None);
+    assert!(enabled.has_playback_backend());
+    assert_eq!(enabled.default_file.expect("default audio").path(), path);
 }

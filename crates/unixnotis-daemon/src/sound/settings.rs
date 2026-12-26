@@ -20,9 +20,8 @@ use super::SoundSource;
 const SOUND_MIN_INTERVAL: Duration = Duration::from_millis(150);
 
 /// Sound handling for notification playback
+#[derive(Default)]
 pub struct SoundSettings {
-    // Global on/off from config
-    enabled: bool,
     // Detected backend that is safe to call on this machine
     backend: SoundBackend,
     // File hints are an explicit compatibility opt-in
@@ -40,11 +39,15 @@ pub struct SoundSettings {
 impl SoundSettings {
     /// Build sound settings from configuration and resolve any custom paths
     pub fn from_config(config: &Config, config_path: Option<&Path>) -> Self {
-        // Backend discovery is done once during startup to avoid repeated trusted-path scans
+        // Disabled playback needs neither a backend scan nor open audio descriptors
+        if !config.sound.enabled {
+            return Self::default();
+        }
         let backend = detect_backend();
         debug!(?backend, "sound backend selected");
-        if Self::should_warn_missing_backend(config.sound.enabled, backend) {
-            warn!("sound enabled but no playback backend found in PATH");
+        if backend == SoundBackend::None {
+            warn!("sound enabled but no supported playback backend found");
+            return Self::default();
         }
 
         // Resolve config paths once so notification hot paths stay cheap
@@ -52,7 +55,6 @@ impl SoundSettings {
         let default_file = resolve_default_file(config, config_dir.as_deref());
         let allowed_file_hint_dirs = resolve_allowed_file_hint_dirs(config, config_dir.as_deref());
         Self {
-            enabled: config.sound.enabled,
             backend,
             allow_file_hints: config.sound.allow_file_hints,
             allowed_file_hint_dirs,
@@ -64,7 +66,7 @@ impl SoundSettings {
 
     /// Return true when internal notification playback can use a configured backend
     pub fn has_playback_backend(&self) -> bool {
-        self.enabled && self.backend != SoundBackend::None
+        self.backend != SoundBackend::None
     }
 
     /// Return true when sender-requested freedesktop sound semantics are available
@@ -79,7 +81,7 @@ impl SoundSettings {
     /// Resolve a sound source from hints or defaults and play if allowed
     pub fn play_from_hints(&self, hints: &HashMap<String, OwnedValue>, allow_sound: bool) -> bool {
         // Hard gates first to keep the common no-sound path fast
-        if !self.enabled || !allow_sound {
+        if !self.has_playback_backend() || !allow_sound {
             return false;
         }
         // Per-notification hint can force silence even when daemon sound is enabled
@@ -93,10 +95,6 @@ impl SoundSettings {
             return false;
         };
         self.play_with_cooldown(source, Instant::now())
-    }
-
-    fn should_warn_missing_backend(sound_enabled: bool, backend: SoundBackend) -> bool {
-        sound_enabled && backend == SoundBackend::None
     }
 
     fn default_source(&self) -> Option<SoundSource> {

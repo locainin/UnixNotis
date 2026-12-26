@@ -1,6 +1,6 @@
 use crate::system_tools;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
 pub(super) enum SoundBackend {
     // Event-name and file playback via libcanberra helper
     Canberra,
@@ -9,6 +9,7 @@ pub(super) enum SoundBackend {
     // PulseAudio file playback fallback
     PaPlay,
     // No supported playback command found
+    #[default]
     None,
 }
 
