@@ -13,7 +13,7 @@ use super::notifications::HistoryStore;
 
 /// Mutable notification state owned by the daemon
 pub struct NotificationStore {
-    // Immutable runtime config snapshot
+    // Last accepted configuration for new notifications
     pub(super) config: Config,
     // Next candidate id for allocation
     pub(super) next_id: u32,

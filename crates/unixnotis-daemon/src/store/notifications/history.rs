@@ -104,15 +104,18 @@ impl HistoryStore {
         }
         self.order.push_back(id);
 
-        // The runtime limit is fixed, so one insertion displaces at most one generation
+        // Reload trims before accepting new entries, so insertion displaces at most one
         if self.entries.len() > max_entries {
-            let oldest = self.order.pop_front()?;
-            return self
-                .entries
-                .remove(&oldest)
-                .map(|entry| entry.notification.key());
+            return self.pop_oldest();
         }
         replaced.map(|entry| entry.notification.key())
+    }
+
+    pub(in crate::store) fn pop_oldest(&mut self) -> Option<NotificationKey> {
+        let oldest = self.order.pop_front()?;
+        self.entries
+            .remove(&oldest)
+            .map(|entry| entry.notification.key())
     }
 
     pub(in crate::store) fn remove_if_source(

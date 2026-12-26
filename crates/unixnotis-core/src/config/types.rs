@@ -87,7 +87,7 @@ impl Default for HistoryConfig {
 }
 
 /// Notification sound behavior
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SoundConfig {
     /// Enables sound playback when the daemon receives notifications

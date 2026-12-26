@@ -237,6 +237,68 @@ async fn private_session_bus_accepts_full_notification_view_after_added_signal()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_rule_edit_changes_new_arrivals_without_replacing_the_owner_or_queue() {
+    let bus = PrivateBus::start();
+    let client = connect(&bus.address).await;
+    let sender = client.unique_name().expect("client name").to_string();
+    let daemon = spawn_daemon(&bus, 4, Some(sender));
+    let owners = wait_for_both_owners(&client).await;
+    let control = ControlProxy::new(&client).await.expect("control");
+    let notifications = NotificationsProxy::new(&client)
+        .await
+        .expect("notifications");
+    let send = |id| {
+        notifications.notify(
+            "Config test",
+            id,
+            "",
+            "Build",
+            "",
+            Vec::new(),
+            HashMap::from([("urgency".to_string(), OwnedValue::from(1_u8))]),
+            0,
+        )
+    };
+    let original = send(0).await.expect("notify before save");
+    let before = control
+        .get_active_notification(original)
+        .await
+        .expect("get original");
+    assert_eq!(before[0].urgency, 1);
+
+    std::fs::write(
+        bus.config_path(),
+        "[[rules]]\nsummary = 'Build'\nforce_urgency = 'critical'\nsilent = true",
+    )
+    .expect("save rule");
+    // Replace one probe until the debounced reload becomes observable on the bus
+    tokio::time::timeout(Duration::from_secs(2), async {
+        let mut probe = 0;
+        loop {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            probe = send(probe).await.expect("notify after save");
+            let view = control
+                .get_active_notification(probe)
+                .await
+                .expect("get new arrival");
+            if view[0].urgency == 2 {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("rule applied without restart");
+    let after = control
+        .get_active_notification(original)
+        .await
+        .expect("get original after edit");
+    assert_eq!(after[0].generation, before[0].generation);
+    assert_eq!(after[0].urgency, 1);
+    assert_eq!(wait_for_both_owners(&client).await, owners);
+    daemon.await.expect("join daemon").expect("bounded run");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bus() {
     let bus = PrivateBus::start();
     let client = connect(&bus.address).await;

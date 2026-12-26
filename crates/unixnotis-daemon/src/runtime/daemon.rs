@@ -121,10 +121,18 @@ pub(super) async fn run_daemon(
     // Both UI processes share one shutdown flag and reap their current child before exit
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let popups_task = spawn_popups_supervisor(args.clone(), state.clone(), shutdown_rx.clone());
-    let center_task = spawn_center_supervisor(args.clone(), state, shutdown_rx);
+    let center_task = spawn_center_supervisor(args.clone(), state.clone(), shutdown_rx);
 
     info!("unixnotis-daemon running");
-    let runtime_result = wait_for_runtime_exit(args.run_seconds, connection.clone()).await;
+    let exit = wait_for_runtime_exit(args.run_seconds, connection.clone());
+    tokio::pin!(exit);
+    // Keep the reload future's pending config off the main task's stack
+    let watch = Box::pin(state.watch_config(&startup.path));
+    // Shutdown drops the watcher. A failed watch leaves the running service available
+    let runtime_result = tokio::select! {
+        result = &mut exit => result,
+        () = watch => exit.await,
+    };
 
     if let Err(failure) = &runtime_result {
         error!(
