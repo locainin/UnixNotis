@@ -1,7 +1,19 @@
-use unixnotis_core::{Action, AttributionReason, ImageData, NotificationAttribution};
+use unixnotis_core::{
+    Action, AttributionReason, ImageData, NotificationAttribution, NotificationView,
+};
+use unixnotis_ui::presentation::NotificationPresentation;
 
 use super::super::{PopupEntryViewModel, PopupKind, ThumbnailKind};
 use super::support::notification;
+
+impl PopupEntryViewModel {
+    pub(in crate::ui::entry) fn for_notification_at(
+        notification: &NotificationView,
+        now: i64,
+    ) -> Self {
+        Self::from_shared(NotificationPresentation::from_view_at(notification, now))
+    }
+}
 
 #[test]
 fn view_model_formats_relative_time_without_losing_original_age() {

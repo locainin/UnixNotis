@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
-use super::{build_reconcile_plan_with_icon_refresh, desired_seed_popups};
+use super::{build_reconcile_plan, desired_seed_popups};
+use crate::ui::entry::PopupEntry;
 use crate::ui::UiState;
 use gtk::prelude::*;
 use unixnotis_core::{
@@ -76,12 +77,18 @@ fn desired_seed_keeps_only_critical_popups_during_dnd() {
 #[test]
 fn reconcile_plan_removes_missing_rows_and_updates_changed_payloads() {
     let mut local = HashMap::new();
-    local.insert(5, make_view(5, Urgency::Normal, "old"));
-    local.insert(7, make_view(7, Urgency::Normal, "stale"));
+    local.insert(
+        5,
+        PopupEntry::queued(make_view(5, Urgency::Normal, "old"), 0),
+    );
+    local.insert(
+        7,
+        PopupEntry::queued(make_view(7, Urgency::Normal, "stale"), 0),
+    );
     let local_order = VecDeque::from([7, 5]);
     let desired = vec![make_view(5, Urgency::Normal, "new")];
 
-    let plan = build_reconcile_plan_with_icon_refresh(&local, &local_order, &desired, false);
+    let plan = build_reconcile_plan(&mut local, &local_order, desired, 0);
 
     assert_eq!(plan.stale_ids, vec![7]);
     assert_eq!(plan.updates.len(), 1);
@@ -92,11 +99,14 @@ fn reconcile_plan_removes_missing_rows_and_updates_changed_payloads() {
 #[test]
 fn reconcile_plan_preserves_unchanged_rows_without_rebuild() {
     let mut local = HashMap::new();
-    local.insert(1, make_view(1, Urgency::Normal, "keep"));
+    local.insert(
+        1,
+        PopupEntry::queued(make_view(1, Urgency::Normal, "keep"), 0),
+    );
     let local_order = VecDeque::from([1]);
     let desired = vec![make_view(1, Urgency::Normal, "keep")];
 
-    let plan = build_reconcile_plan_with_icon_refresh(&local, &local_order, &desired, false);
+    let plan = build_reconcile_plan(&mut local, &local_order, desired, 0);
 
     assert!(plan.stale_ids.is_empty());
     assert!(plan.updates.is_empty());
@@ -104,16 +114,19 @@ fn reconcile_plan_preserves_unchanged_rows_without_rebuild() {
 }
 
 #[test]
-fn reconcile_plan_refreshes_unchanged_rows_when_icon_sources_changed() {
+fn reconcile_plan_advances_queued_icons_without_payload_updates() {
     let mut local = HashMap::new();
-    local.insert(1, make_view(1, Urgency::Normal, "keep"));
+    local.insert(
+        1,
+        PopupEntry::queued(make_view(1, Urgency::Normal, "keep"), 0),
+    );
     let local_order = VecDeque::from([1]);
     let desired = vec![make_view(1, Urgency::Normal, "keep")];
 
-    let plan = build_reconcile_plan_with_icon_refresh(&local, &local_order, &desired, true);
+    let plan = build_reconcile_plan(&mut local, &local_order, desired, 1);
 
-    assert_eq!(plan.updates.len(), 1);
-    assert_eq!(plan.updates[0].id, 1);
+    assert!(plan.updates.is_empty());
+    assert_eq!(local[&1].icon_source_generation, 1);
 }
 
 #[gtk::test]

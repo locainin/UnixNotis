@@ -14,27 +14,7 @@ impl UiState {
         // Visibility contract is driven strictly by configured max_visible count
         let max_visible = self.config.popups.max_visible;
 
-        // Max-visible of zero disables popups entirely
-        if max_visible == 0 {
-            let update = self.apply_visible_popups(Vec::new());
-            let window_changed = set_window_visible_if_changed(&self.popup_window, false);
-            // Keep input region empty when popups are disabled
-            if needs_input_region_refresh(
-                force_region_refresh,
-                update.stack_changed,
-                window_changed,
-            ) {
-                refresh_popup_input_region(
-                    &self.popup_window,
-                    &self.popup_stack,
-                    &self.popup_input_region,
-                );
-            }
-            debug!("popups disabled by max_visible = 0");
-            return;
-        }
-
-        // Only the leading visible slice should pay GTK visibility churn on every update
+        // A zero limit naturally clears the visible slice and hides the window
         let desired_visible = self
             .popup_order
             .iter()
@@ -62,15 +42,9 @@ impl UiState {
 
     pub(in super::super) fn refresh_after_config_reload(&mut self) {
         // Rebuild only materialized content while retaining each revealer and hide timer
-        let notifications = self
-            .popups
-            .values()
-            .filter(|entry| entry.is_materialized())
-            .map(|entry| entry.notification.clone())
-            .collect::<Vec<_>>();
-        let materialized_roots = notifications.len();
-        for notification in &notifications {
-            self.rebuild_materialized_popup(notification);
+        let materialized_roots = self.visible_popups.len();
+        for index in 0..materialized_roots {
+            self.rebuild_materialized_popup(self.visible_popups[index]);
         }
         // Re-run visibility so max_visible changes take effect right away
         self.update_popup_visibility(true);
@@ -85,7 +59,7 @@ impl UiState {
 
     fn apply_visible_popups(&mut self, desired_visible: Vec<u32>) -> VisiblePopupUpdate {
         // Leaving the visible slice drops widget trees so overflow stays lightweight
-        let previous_visible = self.visible_popups.clone();
+        let previous_visible = std::mem::take(&mut self.visible_popups);
         let desired_visible_set = desired_visible.iter().copied().collect::<HashSet<_>>();
         let restack_ids = visible_popup_restack_ids(&previous_visible, &desired_visible);
         let mut update = VisiblePopupUpdate::default();
@@ -107,7 +81,9 @@ impl UiState {
                 .popups
                 .get(id)
                 .is_some_and(super::super::entry::PopupEntry::is_materialized);
-            self.materialize_popup(*id);
+            if !was_materialized {
+                self.materialize_popup(*id);
+            }
             let Some(entry) = self.popups.get(id) else {
                 warn!(id, "popup marked visible but entry is missing");
                 continue;

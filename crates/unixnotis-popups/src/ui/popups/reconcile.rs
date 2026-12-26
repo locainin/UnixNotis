@@ -1,11 +1,19 @@
-use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use tracing::debug;
 use unixnotis_core::{popup_allowed_by_state, ControlState, NotificationView, PopupDeliveryStage};
 
+use super::super::entry::PopupEntry;
 use super::super::UiState;
-use super::mutation::ReconcilePlan;
+
+struct ReconcilePlan {
+    // Local rows missing from the daemon snapshot
+    stale_ids: Vec<u32>,
+    // Rows that must be inserted or updated to match daemon truth
+    updates: Vec<NotificationView>,
+    // Final order copied from the daemon seed
+    desired_order: VecDeque<u32>,
+}
 
 impl UiState {
     pub(in super::super) fn reconcile_seed(&mut self, active: Vec<NotificationView>) {
@@ -16,37 +24,16 @@ impl UiState {
             .into_iter()
             .filter(|notification| !self.hidden_popups.contains(&notification.key()))
             .collect::<Vec<_>>();
-        // Compare only the portable notification payload so seed logic stays deterministic
-        let local = self
-            .popups
-            .iter()
-            .map(|(id, entry)| (*id, &entry.notification))
-            .collect();
-        let refresh_icons = desired.iter().any(|notification| {
-            self.popups.get(&notification.id).is_some_and(|entry| {
-                entry.is_materialized()
-                    && entry.icon_source_generation != self.icon_source_generation
-            })
-        });
-        let plan = build_reconcile_plan_with_icon_refresh(
-            &local,
+        let plan = build_reconcile_plan(
+            &mut self.popups,
             &self.popup_order,
-            &desired,
-            refresh_icons,
+            desired,
+            self.icon_source_generation,
         );
-
-        // Queued rows have no GTK tree to rebuild, so advance them to the current source generation
-        for notification in &desired {
-            if let Some(entry) = self.popups.get_mut(&notification.id) {
-                if !entry.is_materialized() {
-                    entry.icon_source_generation = self.icon_source_generation;
-                }
-            }
-        }
 
         // Remove old ids first so inserts and updates work on the final set
         for id in plan.stale_ids {
-            self.remove_popup_internal(id, false);
+            self.remove_popup_entry(id);
         }
 
         // Walk oldest to newest so front insertion lands in daemon order
@@ -73,55 +60,50 @@ impl UiState {
             .collect();
         let removed_any = !remove_ids.is_empty();
         for id in remove_ids {
-            self.remove_popup_internal(id, false);
+            self.remove_popup_entry(id);
         }
         if removed_any {
+            // Filter once even if a gate change suppresses the entire backlog
+            self.popup_order.retain(|id| self.popups.contains_key(id));
             self.update_popup_visibility(false);
         }
     }
 }
 
-fn build_reconcile_plan_with_icon_refresh<T>(
-    local: &HashMap<u32, T>,
+fn build_reconcile_plan(
+    local: &mut HashMap<u32, PopupEntry>,
     local_order: &VecDeque<u32>,
-    desired: &[NotificationView],
-    refresh_icons: bool,
-) -> ReconcilePlan
-where
-    T: Borrow<NotificationView>,
-{
-    // Desired order comes straight from the daemon snapshot
+    mut desired: Vec<NotificationView>,
+    icon_source_generation: u64,
+) -> ReconcilePlan {
     let desired_order = desired
         .iter()
         .map(|notification| notification.id)
-        .collect::<VecDeque<u32>>();
-    let desired_ids = desired
-        .iter()
-        .map(|notification| notification.id)
-        .collect::<HashSet<u32>>();
-
-    // Local rows that the daemon no longer lists must be removed
+        .collect::<VecDeque<_>>();
+    let desired_ids = desired_order.iter().copied().collect::<HashSet<_>>();
     let stale_ids = local_order
         .iter()
         .copied()
         .filter(|id| !desired_ids.contains(id))
-        .collect::<Vec<u32>>();
-    // Seed order is restored by popup_order, so only payload changes need a rebuild
-    let updates = desired
-        .iter()
-        .filter(|notification| match local.get(&notification.id) {
-            // Identical rows can stay as they are while visibility fixes order later
-            Some(existing) => refresh_icons || existing.borrow() != *notification,
-            // Missing rows must be inserted from seed
-            None => true,
-        })
-        .cloned()
-        .collect::<Vec<NotificationView>>();
+        .collect();
+
+    // Keep the seed's owned payloads so updates never copy image buffers
+    desired.retain(|notification| {
+        let Some(entry) = local.get_mut(&notification.id) else {
+            return true;
+        };
+        // Queued rows will use current icons when first built
+        if !entry.is_materialized() {
+            entry.icon_source_generation = icon_source_generation;
+        }
+        entry.icon_source_generation != icon_source_generation
+            || entry.notification != *notification
+    });
 
     ReconcilePlan {
         // Plan keeps remove, update, and order work in one place
         stale_ids,
-        updates,
+        updates: desired,
         desired_order,
     }
 }

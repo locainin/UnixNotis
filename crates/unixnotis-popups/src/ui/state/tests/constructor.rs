@@ -1,3 +1,4 @@
+use crate::ui::entry::PopupEntry;
 use gtk::prelude::*;
 use unixnotis_core::{hooks, Config, CutCorners, NotificationImage, NotificationView, Urgency};
 use unixnotis_ui::{css::CssManager, CutCorner};
@@ -49,7 +50,7 @@ fn popup_entry_uses_the_configured_cut_corner_primitive() {
         popup_hide_after_ms: 0,
     };
 
-    let entry = state.build_popup_entry(&notification);
+    let entry = state.build_popup_entry(PopupEntry::queued(notification, 0));
     let plate = entry
         .revealer
         .and_then(|revealer| revealer.child())
@@ -99,7 +100,7 @@ fn default_popup_entry_uses_the_native_rounded_card_without_a_clipper() {
         popup_hide_after_ms: 0,
     };
 
-    let entry = state.build_popup_entry(&notification);
+    let entry = state.build_popup_entry(PopupEntry::queued(notification, 0));
     let root = entry.root.expect("popup entry should keep its styled root");
     let child = entry
         .revealer

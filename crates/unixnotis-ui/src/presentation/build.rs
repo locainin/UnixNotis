@@ -254,36 +254,26 @@ fn communication_category_class(category_class: &str) -> bool {
 fn visible_actions(notification: &NotificationView, kind: NotificationKind) -> ActionPresentation {
     let default_policy = notification.attribution.default_activation_policy();
     let button_policy = notification.attribution.action_button_policy();
-    // Only unconditional default activation becomes a whole-card action
-    let advertised_default = notification
-        .actions
-        .iter()
-        .find(|action| action.key == "default");
-    let default_key = (default_policy == ApplicationActionPolicy::Allow)
-        .then(|| advertised_default.map(|action| action.key.clone()))
-        .flatten();
-    let mut actions = notification
-        .actions
-        .iter()
-        .filter(|action| {
-            action.key != "inline-reply"
-                && !action.key.trim().is_empty()
-                && !action.label.trim().is_empty()
-        })
-        .filter_map(|action| {
-            let policy = if action.key == "default" {
+    let mut advertised_default = None;
+    let mut actions = Vec::new();
+    for action in &notification.actions {
+        // The first default controls card activation even when it has no button label
+        let policy = match action.key.as_str() {
+            "inline-reply" => continue,
+            "default" => {
+                advertised_default.get_or_insert(action);
                 default_policy
-            } else {
-                button_policy
-            };
-            // Allowed defaults keep a labeled button while blank labels use card activation
-            (policy != ApplicationActionPolicy::Deny
-                && !(action.key == "default"
-                    && policy == ApplicationActionPolicy::Allow
-                    && action.label.trim().is_empty()))
-            .then(|| action_view(action, policy))
-        })
-        .collect::<Vec<_>>();
+            }
+            key if key.trim().is_empty() => continue,
+            _ => button_policy,
+        };
+        if policy != ApplicationActionPolicy::Deny && !action.label.trim().is_empty() {
+            actions.push(action_view(action, policy));
+        }
+    }
+    let default_key = advertised_default
+        .filter(|_| default_policy == ApplicationActionPolicy::Allow)
+        .map(|action| action.key.clone());
     if default_policy == ApplicationActionPolicy::Confirm
         && advertised_default.is_some_and(|action| action.label.trim().is_empty())
     {
@@ -311,16 +301,14 @@ fn action_view(action: &Action, policy: ApplicationActionPolicy) -> ActionView {
 }
 
 fn thumbnail_kind(notification: &NotificationView) -> ThumbnailKind {
-    let has_content = !notification.image.content_image.data.is_empty();
-    let category_is_media = ["image", "media", "photo"].iter().any(|category| {
-        notification
-            .category
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .eq_ignore_ascii_case(category)
-    });
-    if category_is_media || has_content {
+    if !notification.image.content_image.data.is_empty() {
+        return ThumbnailKind::Content;
+    }
+    let category = notification.category.split('.').next().unwrap_or_default();
+    if ["image", "media", "photo"]
+        .iter()
+        .any(|candidate| category.eq_ignore_ascii_case(candidate))
+    {
         return ThumbnailKind::Content;
     }
     ThumbnailKind::None

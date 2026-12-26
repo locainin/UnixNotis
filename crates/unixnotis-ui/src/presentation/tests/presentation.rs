@@ -780,3 +780,34 @@ fn shared_model_requires_verified_identity_and_exact_critical_urgency() {
     view.urgency = (Urgency::Critical as u8).saturating_add(1);
     assert!(!NotificationPresentation::from_view_at(&view, 1_000).critical);
 }
+
+#[test]
+fn blank_and_reply_actions_do_not_take_button_slots() {
+    let mut view = notification();
+    view.actions = [
+        ("default", " "),
+        ("open", "Open"),
+        ("inline-reply", "Reply"),
+        (" ", "Invalid"),
+        ("mute", "Mute"),
+        ("archive", "Archive"),
+    ]
+    .into_iter()
+    .map(|(key, label)| Action {
+        key: key.into(),
+        label: label.into(),
+    })
+    .collect();
+
+    let presentation = NotificationPresentation::from_view_at(&view, 1_000);
+
+    assert_eq!(presentation.kind, NotificationKind::Communication);
+    assert_eq!(presentation.trust.reply, ReplyPresentation::Unavailable);
+    let actions = presentation.actions;
+    assert_eq!(actions.default_key.as_deref(), Some("default"));
+    assert_eq!(actions.primary.len(), 2);
+    assert_eq!(actions.primary[0].key, "open");
+    assert_eq!(actions.primary[1].key, "mute");
+    assert_eq!(actions.overflow.len(), 1);
+    assert_eq!(actions.overflow[0].key, "archive");
+}

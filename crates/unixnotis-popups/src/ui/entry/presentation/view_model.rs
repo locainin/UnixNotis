@@ -1,7 +1,5 @@
 //! Popup adapter over the shared non-GTK notification presentation
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use unixnotis_core::NotificationView;
 use unixnotis_ui::presentation::{NotificationPresentation, VisualPresentation};
 
@@ -33,22 +31,10 @@ pub(in crate::ui::entry) struct PopupEntryViewModel {
 
 impl PopupEntryViewModel {
     pub(in crate::ui::entry) fn for_notification(notification: &NotificationView) -> Self {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |duration| {
-                i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
-            });
-        Self::for_notification_at(notification, now)
+        Self::from_shared(NotificationPresentation::from_view(notification))
     }
 
-    pub(in crate::ui::entry) fn for_notification_at(
-        notification: &NotificationView,
-        now: i64,
-    ) -> Self {
-        Self::from_shared(NotificationPresentation::from_view_at(notification, now))
-    }
-
-    fn from_shared(shared: NotificationPresentation) -> Self {
+    pub(super) fn from_shared(shared: NotificationPresentation) -> Self {
         Self {
             kind: shared.kind,
             app_label: shared.identity.primary_label,
