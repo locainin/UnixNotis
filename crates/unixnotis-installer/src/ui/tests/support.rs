@@ -9,19 +9,11 @@ use ratatui::Terminal;
 
 use crate::actions::{BuildAccelConfigStatus, BuildAccelDetection, BuildAccelOutcome};
 use crate::app::{App, BuildAccelState, ProgressState, Screen};
-use crate::checks::{CheckItem, CheckState, Checks};
-use crate::detect::{DetectedDaemon, Detection};
+use crate::detect::DetectedDaemon;
 use crate::model::{ActionStep, ResetAction, StepStatus};
 
 pub(super) fn app_for_rendering(screen: Screen) -> App {
-    // Render tests avoid App::new so they do not depend on the host service manager
     App {
-        checks: passing_checks(),
-        detection: Detection {
-            owner: None,
-            daemons: Vec::new(),
-        },
-        menu_index: 0,
         screen,
         logs: VecDeque::from(["first log".to_string(), "second log".to_string()]),
         steps: vec![
@@ -36,8 +28,6 @@ pub(super) fn app_for_rendering(screen: Screen) -> App {
         ],
         progress_state: ProgressState::Running,
         last_error: Some("command failed: cargo build".to_string()),
-        install_state: None,
-        progress_ready_at: None,
         build_accel: Some(BuildAccelState {
             detection: BuildAccelDetection {
                 sccache_installed: true,
@@ -53,8 +43,6 @@ pub(super) fn app_for_rendering(screen: Screen) -> App {
             }),
         }),
         build_accel_menu_index: 1,
-        release_status: crate::release::ReleaseStatus::current_only(),
-        reset_menu_index: 0,
         reset_action: ResetAction::RestoreBackup {
             path: PathBuf::from("/tmp/unixnotis-backup"),
         },
@@ -63,7 +51,7 @@ pub(super) fn app_for_rendering(screen: Screen) -> App {
             PathBuf::from("/tmp/Backup-2026-01-02"),
         ],
         restore_menu_index: 1,
-        service_manager: None,
+        ..App::for_test()
     }
 }
 
@@ -155,28 +143,5 @@ pub(super) fn detected_daemon_with_status(
         systemd_error,
         running_pids,
         is_owner,
-    }
-}
-
-fn passing_checks() -> Checks {
-    let item = CheckItem {
-        label: "test",
-        state: CheckState::Ok,
-        detail: "ok".to_string(),
-    };
-
-    Checks {
-        release_archive: false,
-        wayland: item.clone(),
-        hyprland: item.clone(),
-        service_manager: item.clone(),
-        cargo: item.clone(),
-        pkg_config: item.clone(),
-        gtk4_css_features: item.clone(),
-        gtk4_layer_shell: item.clone(),
-        busctl: item.clone(),
-        dbus_update_env: item.clone(),
-        install_paths: item.clone(),
-        path_contains_bin: item,
     }
 }

@@ -17,8 +17,7 @@ fn key(code: KeyCode) -> KeyEvent {
 
 #[test]
 fn vim_keys_move_welcome_menu_like_arrow_keys() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
 
     // j/k should mirror Down/Up without changing menu bounds
     handle_welcome_key(&mut app, key(KeyCode::Char('j')));
@@ -34,8 +33,7 @@ fn vim_keys_move_welcome_menu_like_arrow_keys() {
 
 #[test]
 fn welcome_menu_quit_key_exits_without_starting_action() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
 
     let action = handle_welcome_key(&mut app, key(KeyCode::Char('q')));
 
@@ -46,8 +44,7 @@ fn welcome_menu_quit_key_exits_without_starting_action() {
 
 #[test]
 fn welcome_enter_opens_confirm_or_reset_submenu_for_selected_action() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
 
     app.menu_index = 1;
     handle_welcome_key(&mut app, key(KeyCode::Enter));
@@ -63,8 +60,7 @@ fn welcome_enter_opens_confirm_or_reset_submenu_for_selected_action() {
 
 #[test]
 fn vim_keys_move_reset_menu_like_arrow_keys() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
 
     // Reset has a fixed three-entry menu, so j/k must stay within 0..=2
     handle_reset_menu_key(&mut app, key(KeyCode::Char('j')));
@@ -79,7 +75,7 @@ fn vim_keys_move_reset_menu_like_arrow_keys() {
 #[test]
 fn reset_menu_escape_and_enter_select_expected_destinations() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::ResetMenu;
 
     handle_reset_menu_key(&mut app, key(KeyCode::Esc));
@@ -103,8 +99,7 @@ fn reset_menu_escape_and_enter_select_expected_destinations() {
 
 #[test]
 fn vim_keys_move_restore_selection_only_when_backups_exist() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
 
     // Empty restore lists should not underflow or invent a selection
     handle_restore_select_key(&mut app, key(KeyCode::Char('j')));
@@ -120,8 +115,7 @@ fn vim_keys_move_restore_selection_only_when_backups_exist() {
 
 #[test]
 fn restore_selection_escape_and_enter_only_confirm_existing_backup() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::RestoreSelect;
 
     handle_restore_select_key(&mut app, key(KeyCode::Enter));
@@ -140,7 +134,7 @@ fn restore_selection_escape_and_enter_only_confirm_existing_backup() {
 #[test]
 fn progress_screen_ignores_keys_while_running_and_returns_after_completion() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Uninstall);
     app.progress_state = ProgressState::Running;
 
@@ -158,7 +152,7 @@ fn progress_screen_ignores_keys_while_running_and_returns_after_completion() {
 #[test]
 fn progress_screen_quit_and_escape_work_after_action_finishes() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Install);
     app.progress_state = ProgressState::Failed;
     app.last_error = Some("failed".into());
@@ -179,8 +173,7 @@ fn progress_screen_quit_and_escape_work_after_action_finishes() {
 
 #[test]
 fn recovery_required_progress_allows_only_quit() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Install);
     app.progress_state = ProgressState::RecoveryRequired;
     app.progress_ready_at = None;
@@ -197,8 +190,7 @@ fn recovery_required_progress_allows_only_quit() {
 
 #[test]
 fn progress_screen_respects_ready_delay_after_completion() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Reset);
     app.progress_state = ProgressState::Completed;
     app.progress_ready_at = Some(Instant::now() + Duration::from_mins(1));
@@ -214,7 +206,7 @@ fn progress_screen_respects_ready_delay_after_completion() {
 #[test]
 fn completed_install_progress_enters_build_accel_prompt() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Install);
     app.progress_state = ProgressState::Completed;
     app.progress_ready_at = None;
@@ -228,8 +220,7 @@ fn completed_install_progress_enters_build_accel_prompt() {
 
 #[test]
 fn vim_keys_move_build_accel_menu_like_arrow_keys() {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.build_accel = Some(BuildAccelState {
         detection: BuildAccelDetection {
             sccache_installed: true,
@@ -251,7 +242,7 @@ fn vim_keys_move_build_accel_menu_like_arrow_keys() {
 #[test]
 fn build_accel_escape_and_quit_have_distinct_outcomes() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::BuildAccel;
     app.progress_state = ProgressState::Completed;
 
@@ -269,7 +260,7 @@ fn build_accel_escape_and_quit_have_distinct_outcomes() {
 #[test]
 fn archive_install_skips_source_build_setup() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::Progress(ActionMode::Install);
     app.progress_state = ProgressState::Completed;
     app.checks.release_archive = true;

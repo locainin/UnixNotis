@@ -1,17 +1,16 @@
-use std::collections::VecDeque;
+use crate::test_support::fs::unique_temp_path;
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
 use crate::actions::{
     check_install_state, BuildAccelConfigStatus, BuildAccelDetection, InstallationDisposition,
 };
-use crate::app::{App, BuildAccelMenuMode, BuildAccelState, MenuItem, ProgressState, Screen};
+use crate::app::{App, BuildAccelMenuMode, BuildAccelState, MenuItem};
 use crate::checks::{CheckItem, CheckState, Checks};
 use crate::detect::Detection;
-use crate::model::{ActionMode, ResetAction};
+use crate::model::ActionMode;
 use crate::paths::InstallPaths;
 use crate::service_manager::{ServiceArtifactKind, ServiceManager};
 
@@ -29,7 +28,7 @@ fn menu_items_keep_expected_order() {
 
 #[test]
 fn selected_menu_clamps_out_of_range_index_to_last_item() {
-    let mut app = app_with_build_accel(None);
+    let mut app = App::for_test();
     app.menu_index = usize::MAX;
 
     // Clamping prevents stale indices from panicking after menu length changes
@@ -39,7 +38,7 @@ fn selected_menu_clamps_out_of_range_index_to_last_item() {
 #[test]
 fn refresh_reloads_environment_checks_instead_of_retaining_stale_state() {
     let _lock = crate::test_support::env::test_env_lock();
-    let root = test_root("app-refresh-checks");
+    let root = unique_temp_path("app-refresh-checks");
     let _session = crate::test_support::env::EnvGuard::set("XDG_SESSION_TYPE", "x11");
     let _display = crate::test_support::env::EnvGuard::set("WAYLAND_DISPLAY", "");
     let _runtime = crate::test_support::env::EnvGuard::set("XDG_RUNTIME_DIR", root.join("run"));
@@ -48,7 +47,7 @@ fn refresh_reloads_environment_checks_instead_of_retaining_stale_state() {
     let fake_bin = root.join("fake-bin");
     fs::create_dir_all(&fake_bin).expect("fake bin dir");
     let _fake_tools = crate::system_tools::routing::use_fake_tool_bin(&fake_bin);
-    let mut app = app_with_build_accel(None);
+    let mut app = App::for_test();
 
     assert_eq!(app.checks.wayland.state, CheckState::Ok);
     app.refresh();
@@ -60,12 +59,12 @@ fn refresh_reloads_environment_checks_instead_of_retaining_stale_state() {
 #[test]
 fn refresh_backups_replaces_stale_rows_and_resets_selection() {
     let _lock = crate::test_support::env::test_env_lock();
-    let root = test_root("app-refresh-backups");
+    let root = unique_temp_path("app-refresh-backups");
     let config_home = root.join("config");
     let backup = config_home.join("unixnotis").join("Backup-2026-08-08");
     fs::create_dir_all(&backup).expect("backup fixture");
     let _config = crate::test_support::env::EnvGuard::set("XDG_CONFIG_HOME", &config_home);
-    let mut app = app_with_build_accel(None);
+    let mut app = App::for_test();
     app.restore_backups = vec![root.join("stale-backup")];
     app.restore_menu_index = 9;
 
@@ -78,7 +77,7 @@ fn refresh_backups_replaces_stale_rows_and_resets_selection() {
 
 #[test]
 fn build_accel_menu_mode_returns_only_when_no_prompt_state_exists() {
-    let app = app_with_build_accel(None);
+    let app = App::for_test();
 
     // No prompt state means the only valid action is returning to the main menu
     assert_eq!(app.build_accel_menu_mode(), BuildAccelMenuMode::ReturnOnly);
@@ -87,11 +86,11 @@ fn build_accel_menu_mode_returns_only_when_no_prompt_state_exists() {
 
 #[test]
 fn build_accel_menu_mode_allows_enable_when_tools_exist_and_config_is_missing() {
-    let app = app_with_build_accel(Some(BuildAccelDetection {
+    let app = app_with_build_accel(BuildAccelDetection {
         sccache_installed: true,
         mold_installed: false,
         config_status: BuildAccelConfigStatus::Missing,
-    }));
+    });
 
     // Missing config plus at least one tool gives the user a real enable choice
     assert_eq!(
@@ -103,13 +102,13 @@ fn build_accel_menu_mode_allows_enable_when_tools_exist_and_config_is_missing() 
 
 #[test]
 fn build_accel_menu_mode_allows_reinstall_for_managed_config() {
-    let app = app_with_build_accel(Some(BuildAccelDetection {
+    let app = app_with_build_accel(BuildAccelDetection {
         sccache_installed: false,
         mold_installed: false,
         config_status: BuildAccelConfigStatus::Managed {
             wrapper_present: true,
         },
-    }));
+    });
 
     // Managed configs can be refreshed even when tool detection changed since the first install
     assert_eq!(app.build_accel_menu_mode(), BuildAccelMenuMode::Reinstall);
@@ -118,7 +117,7 @@ fn build_accel_menu_mode_allows_reinstall_for_managed_config() {
 
 #[test]
 fn action_label_uses_install_wording_when_state_is_unknown() {
-    let app = app_with_build_accel(None);
+    let app = App::for_test();
 
     // Unknown install state should stay non-destructive in the menu label
     assert_eq!(app.action_label(ActionMode::Install), "Install");
@@ -128,7 +127,7 @@ fn action_label_uses_install_wording_when_state_is_unknown() {
 #[test]
 fn action_label_distinguishes_healthy_install_from_missing_service_artifact() {
     let _lock = crate::test_support::env::test_env_lock();
-    let root = test_root("app-reinstall-label");
+    let root = unique_temp_path("app-reinstall-label");
     let repo_root = root.join("repo");
     let bin_dir = root.join("bin");
     let systemd_dir = root.join("config").join("systemd").join("user");
@@ -218,7 +217,7 @@ fn action_label_distinguishes_healthy_install_from_missing_service_artifact() {
         bin_dir,
         service,
     };
-    let mut app = app_with_build_accel(None);
+    let mut app = App::for_test();
     app.install_state = Some(check_install_state(&paths));
 
     // Installed binaries plus a safe service artifact should turn the primary
@@ -251,41 +250,29 @@ fn release_build_id(package_version: &str, binary_name: &str, size: u64, digest:
     format!("{:x}", release_digest.finalize())
 }
 
-fn app_with_build_accel(detection: Option<BuildAccelDetection>) -> App {
-    App {
-        checks: passing_checks(),
-        detection: Detection {
-            owner: None,
-            daemons: Vec::new(),
-        },
-        menu_index: 0,
-        screen: Screen::Welcome,
-        logs: VecDeque::new(),
-        steps: Vec::new(),
-        progress_state: ProgressState::Idle,
-        last_error: None,
-        install_state: None,
-        progress_ready_at: None,
-        build_accel: detection.map(|detection| BuildAccelState {
-            detection,
-            outcome: None,
-        }),
-        build_accel_menu_index: 0,
-        reset_menu_index: 0,
-        reset_action: ResetAction::ResetDefaults,
-        restore_backups: Vec::new(),
-        restore_menu_index: 0,
-        service_manager: None,
-        release_status: crate::release::ReleaseStatus::current_only(),
+impl App {
+    // Keyboard and rendering tests should never run system discovery to build their inputs
+    pub fn for_test() -> Self {
+        Self::from_state(
+            None,
+            passing_checks(),
+            Detection {
+                owner: None,
+                daemons: Vec::new(),
+            },
+            None,
+        )
     }
 }
 
-fn test_root(name: &str) -> std::path::PathBuf {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system clock")
-        .as_nanos();
-    std::env::temp_dir().join(format!("unixnotis-{name}-{unique}"))
+fn app_with_build_accel(detection: BuildAccelDetection) -> App {
+    App {
+        build_accel: Some(BuildAccelState {
+            detection,
+            outcome: None,
+        }),
+        ..App::for_test()
+    }
 }
 
 fn passing_checks() -> Checks {

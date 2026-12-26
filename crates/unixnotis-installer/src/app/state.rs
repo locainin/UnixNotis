@@ -125,6 +125,15 @@ impl App {
     pub fn new(service_manager: Option<ServiceManagerChoice>) -> Self {
         // Initialize with current system state
         let (checks, detection, install_state) = Self::load_state(service_manager);
+        Self::from_state(service_manager, checks, detection, install_state)
+    }
+
+    fn from_state(
+        service_manager: Option<ServiceManagerChoice>,
+        checks: Checks,
+        detection: Detection,
+        install_state: Option<InstallState>,
+    ) -> Self {
         let release_status = ReleaseStatus::current_only();
 
         Self {
