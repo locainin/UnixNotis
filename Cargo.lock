@@ -3749,7 +3749,6 @@ dependencies = [
  "serde",
  "serde_ignored",
  "serde_repr",
- "shell-words",
  "thiserror 1.0.69",
  "tokio",
  "toml 0.8.23",
