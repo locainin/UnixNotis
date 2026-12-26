@@ -102,7 +102,8 @@ pub async fn handle_command(client: &impl ControlClient, command: Command) -> Re
             // Developer D-Bus commands still use the normal client and timeout boundary
             handle_dev_command(client, command).await?;
         }
-        Command::CssCheck { .. }
+        Command::Config { .. }
+        | Command::CssCheck { .. }
         | Command::Doctor { .. }
         | Command::Preset { .. }
         | Command::Theme { .. } => {

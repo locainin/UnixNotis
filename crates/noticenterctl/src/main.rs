@@ -17,6 +17,7 @@
 
 mod app;
 mod cli;
+mod config;
 mod config_path;
 mod css_check;
 mod dbus;

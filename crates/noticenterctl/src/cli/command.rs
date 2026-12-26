@@ -10,23 +10,23 @@ use super::{DndClockTime, DndDuration};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExecutionKind {
-    // Runs without Tokio or a daemon connection
+    /// Runs without Tokio or a daemon connection
     LocalSync,
-    // Runs on Tokio but owns any D-Bus connections it needs
+    /// Runs on Tokio but owns any D-Bus connections it needs
     LocalAsync,
-    // Uses the shared daemon control bootstrap and API version check
+    /// Uses the shared daemon control bootstrap and API version check
     Daemon,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    // Toggle the panel visibility without changing other state
+    /// Toggle the panel visibility without changing other state
     TogglePanel,
-    // Open the panel without enabling diagnostic rendering
+    /// Open the panel without enabling diagnostic rendering
     OpenPanel,
-    // Close the panel if it is visible
+    /// Close the panel if it is visible
     ClosePanel,
-    // Set or toggle Do Not Disturb mode
+    /// Set or toggle Do Not Disturb mode
     Dnd {
         #[arg(value_enum)]
         state: DndState,
@@ -35,38 +35,39 @@ pub enum Command {
         #[arg(long, value_name = "HH:MM", conflicts_with = "for_duration")]
         until: Option<DndClockTime>,
     },
-    // Clear active notifications and saved history
+    /// Clear active notifications and saved history
     Clear,
-    // Clear active notifications without deleting saved history
+    /// Clear active notifications without deleting saved history
     ClearActive,
-    // Clear saved history without closing active notifications
+    /// Clear saved history without closing active notifications
     ClearHistory,
-    // Dismiss a single notification by identifier
-    Dismiss {
-        id: u32,
-    },
-    // List active notifications using bounded terminal-safe output
+    /// Dismiss a single notification by identifier
+    Dismiss { id: u32 },
+    /// List active notifications using bounded terminal-safe output
     ListActive,
-    // List notification history using bounded terminal-safe output
+    /// List notification history using bounded terminal-safe output
     ListHistory,
-    // Create a new inhibitor token
+    /// Create a new inhibitor token
     Inhibit {
         reason: String,
         #[arg(long, value_enum, default_value = "all")]
         scope: InhibitScopeArg,
     },
-    // Remove an inhibitor by token
-    Uninhibit {
-        id: u64,
-    },
-    // Print current inhibitors to stdout
+    /// Remove an inhibitor by token
+    Uninhibit { id: u64 },
+    /// Print current inhibitors to stdout
     ListInhibitors,
-    // Validate theme CSS files without touching D-Bus
+    /// Create, preview or validate a configuration file
+    Config {
+        #[command(subcommand)]
+        command: crate::config::ConfigCommand,
+    },
+    /// Validate theme CSS files without touching D-Bus
     CssCheck {
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
     },
-    // Collect independent configuration, theme, bus, service, and log diagnostics
+    /// Collect independent configuration, theme, bus, service, and log diagnostics
     Doctor {
         #[command(subcommand)]
         command: Option<DoctorCommand>,
@@ -79,17 +80,17 @@ pub enum Command {
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
     },
-    // Export, inspect, or import a shareable preset bundle
+    /// Export, inspect, or import a shareable preset bundle
     Preset {
         #[command(subcommand)]
         command: PresetCommand,
     },
-    // Export editable bundled theme files without changing the active configuration
+    /// Export editable bundled theme files without changing the active configuration
     Theme {
         #[command(subcommand)]
         command: ThemeCommand,
     },
-    // Keep maintenance commands discoverable only through explicit dev help
+    /// Keep maintenance commands discoverable only through explicit dev help
     #[command(hide = true)]
     Dev {
         #[command(subcommand)]
@@ -141,7 +142,8 @@ impl Command {
     pub(crate) const fn execution_kind(&self) -> ExecutionKind {
         // One classification prevents contradictory local and synchronous flags
         match self {
-            Self::CssCheck { .. }
+            Self::Config { .. }
+            | Self::CssCheck { .. }
             | Self::Preset { .. }
             | Self::Theme { .. }
             | Self::Doctor {
