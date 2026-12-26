@@ -29,13 +29,12 @@ pub(super) fn stylesheet_paths(roots: &[PathBuf]) -> HashSet<PathBuf> {
         let Ok(css) = std::str::from_utf8(&bytes) else {
             continue;
         };
-        collect_assets(css, &sheet, &mut assets);
-        if !css.contains('@') || paths.len() >= roots.len() + MAX_IMPORT_FILES {
-            continue;
-        }
-        let Ok(imports) = collect_css_import_dependency_values(css) else {
-            continue;
+        let imports = if css.contains('@') {
+            collect_css_import_dependency_values(css).unwrap_or_default()
+        } else {
+            Vec::new()
         };
+        collect_assets(css, &sheet, &imports, &mut assets);
         for import in imports {
             if paths.len() >= roots.len() + MAX_IMPORT_FILES {
                 break;
@@ -55,15 +54,28 @@ pub(super) fn stylesheet_paths(roots: &[PathBuf]) -> HashSet<PathBuf> {
 }
 
 // Track local images without opening them or counting them against the import limit
-fn collect_assets(css: &str, sheet: &Path, assets: &mut HashSet<PathBuf>) {
+fn collect_assets(
+    css: &str,
+    sheet: &Path,
+    imports: &[CssImportReference],
+    assets: &mut HashSet<PathBuf>,
+) {
     if assets.len() >= MAX_ASSET_FILES {
         return;
     }
     let Ok(references) = collect_css_url_values(css) else {
         return;
     };
+    // The URL scanner also sees @import url(...). Count those only as stylesheets
+    let imported: HashSet<_> = imports
+        .iter()
+        .filter_map(|import| match import {
+            CssImportReference::Target(value) => Some(value.as_str()),
+            CssImportReference::Ambiguous => None,
+        })
+        .collect();
     for reference in references {
-        if reference.ambiguous {
+        if reference.ambiguous || imported.contains(reference.value.as_str()) {
             continue;
         }
         if let Some(path) = local_reference_path(&reference.value, sheet) {
