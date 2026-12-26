@@ -47,8 +47,8 @@ pub(in super::super) fn build_slider_widgets(
     scale.set_hexpand(true);
     scale.set_vexpand(false);
     scale.set_valign(Align::Center);
-    // One size request is enough here and keeps the layout less rigid
-    scale.set_size_request(180, 24);
+    // A paired mixer can be narrower than the full-width stock slider
+    scale.set_size_request(64, 24);
     scale.add_css_class(hooks::slider::SCALE);
 
     // Keep the first frame neutral so generic sliders do not imply a percent value
