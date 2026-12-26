@@ -20,6 +20,7 @@ use super::plan::ShellCompositionPlan;
 use super::shell::compose_card_shell;
 
 pub(in super::super) struct MediaWidgetParts {
+    pub(in super::super) panel_root: gtk::Box,
     pub(in super::super) root: gtk::Box,
     pub(in super::super) row: gtk::Box,
     pub(in super::super) width_boundary: gtk::ScrolledWindow,
@@ -29,6 +30,7 @@ pub(in super::super) struct MediaWidgetParts {
 }
 
 pub(in super::super) fn build_media_widget(
+    panel_root: &gtk::Box,
     handle: &MediaHandle,
     selection: Rc<RefCell<MediaSelection>>,
     panel_width: i32,
@@ -108,6 +110,7 @@ pub(in super::super) fn build_media_widget(
 
     root.append(&width_boundary);
     MediaWidgetParts {
+        panel_root: panel_root.clone(),
         root,
         row,
         width_boundary,

@@ -22,7 +22,7 @@ pub struct MediaWidget {
 
 impl MediaWidget {
     pub(in crate::ui) fn new(
-        container: &gtk::Box,
+        panel: &crate::ui::panel::widgets::PanelWidgets,
         handle: MediaHandle,
         panel_width: i32,
         config: &MediaConfig,
@@ -30,13 +30,14 @@ impl MediaWidget {
         let selection = Rc::new(RefCell::new(MediaSelection::default()));
         let shell = MediaShellConfig::from_config(config);
         let parts = Rc::new(build_media_widget(
+            &panel.root,
             &handle,
             selection.clone(),
             panel_width,
             config,
             &shell,
         ));
-        container.append(&parts.root);
+        panel.sections.media_container.append(&parts.root);
 
         // The buttons can live inside the card itself. Weak ownership breaks that cycle
         // and lets both callbacks see the current layout after a width change
@@ -115,9 +116,21 @@ impl MediaWidget {
     }
 }
 
+pub(in crate::ui::media) fn sync_playback_classes(root: &gtk::Box, current: Option<&MediaInfo>) {
+    use crate::ui::panel::set_class_state;
+    use unixnotis_core::hooks::panel_shell;
+
+    let status = current.map(|info| info.playback_status.as_str());
+    set_class_state(root, panel_shell::MEDIA_PLAYING, status == Some("Playing"));
+    set_class_state(root, panel_shell::MEDIA_PAUSED, status == Some("Paused"));
+}
+
 impl MediaWidgetParts {
     fn render_selection(&self, selection: &MediaSelection) {
-        if let Some(info) = selection.current() {
+        // Both snapshot updates and local navigation render through this path
+        let current = selection.current();
+        sync_playback_classes(&self.panel_root, current);
+        if let Some(info) = current {
             let (current, total) = selection.position();
             self.card.apply_player_count_width(total);
             self.card.update(info, current, total);

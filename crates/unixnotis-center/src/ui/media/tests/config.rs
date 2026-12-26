@@ -272,3 +272,42 @@ fn in_card_navigation_releases_the_card_on_reload() {
     state.apply_media_config(&config);
     assert!(weak.upgrade().is_none());
 }
+
+#[gtk::test]
+fn panel_hooks_follow_the_displayed_player_across_reload() {
+    let (_dir, mut state) = media_state();
+    let root = state.panel.root.clone();
+    let mut second = sample_media("Second");
+    second.bus_name.push_str(".second");
+    second.playback_status = "Paused".into();
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First"), second]));
+    state.apply_panel_request(unixnotis_core::PanelRequest::open());
+    assert!(root.has_css_class("unixnotis-media-playing"));
+    assert!(!root.has_css_class("unixnotis-media-paused"));
+
+    let next = find_with_class::<gtk::Button>(root.upcast_ref(), hooks::media_shell::NAV_NEXT)
+        .expect("next player");
+    next.emit_clicked();
+    assert!(!root.has_css_class("unixnotis-media-playing"));
+    assert!(root.has_css_class("unixnotis-media-paused"));
+    let mut config = state.config.clone();
+    config.media.layout = MediaLayout::Inline;
+    state.apply_media_config(&config);
+    assert!(root.has_css_class("unixnotis-media-paused"));
+
+    config.media.enabled = false;
+    state.apply_media_config(&config);
+    assert!(!root.has_css_class("unixnotis-media-paused"));
+    config.media.enabled = true;
+    state.apply_media_config(&config);
+    assert!(root.has_css_class("unixnotis-media-playing"));
+    let mut stopped = sample_media("First");
+    stopped.playback_status = "Stopped".into();
+    state.handle_event(UiEvent::MediaUpdated(vec![stopped]));
+    assert!(!root.has_css_class("unixnotis-media-playing"));
+    assert!(!root.has_css_class("unixnotis-media-paused"));
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Resume")]));
+    state.handle_event(UiEvent::MediaUpdated(Vec::new()));
+    assert!(!root.has_css_class("unixnotis-media-playing"));
+    assert!(!root.has_css_class("unixnotis-media-paused"));
+}

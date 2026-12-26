@@ -9,4 +9,5 @@ mod parts;
 mod selection;
 mod shell;
 
+pub(super) use self::controller::sync_playback_classes;
 pub(in crate::ui) use self::controller::MediaWidget;

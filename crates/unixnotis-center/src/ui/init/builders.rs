@@ -28,12 +28,7 @@ pub(super) fn build_media_widget(
 ) -> Option<media::MediaWidget> {
     let panel_width = panel::geometry::requested_panel_width(&panel.root);
     let media = init.media_handle.as_ref().map(|handle| {
-        let media = media::MediaWidget::new(
-            &panel.sections.media_container,
-            handle.clone(),
-            panel_width,
-            &init.config.media,
-        );
+        let media = media::MediaWidget::new(panel, handle.clone(), panel_width, &init.config.media);
         media.set_reduced_motion(init.config.panel.reduced_motion);
         media
     });

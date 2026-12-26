@@ -50,6 +50,8 @@ fn hook_names_stay_unique() {
         panel_shell::ROOT,
         panel_shell::REDUCED_MOTION,
         panel_shell::DND,
+        panel_shell::MEDIA_PLAYING,
+        panel_shell::MEDIA_PAUSED,
         panel_shell::HAS_CRITICAL,
         panel_shell::EMPTY,
         panel_shell::FOCUSED,

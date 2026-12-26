@@ -35,12 +35,8 @@ impl UiState {
 
         // Creation and structural reload use the same shell. Retire old widgets first
         self.clear_media_container();
-        let media = widget::MediaWidget::new(
-            &self.panel.sections.media_container,
-            handle.clone(),
-            panel_width,
-            &config.media,
-        );
+        let media =
+            widget::MediaWidget::new(&self.panel, handle.clone(), panel_width, &config.media);
         media.set_reduced_motion(config.panel.reduced_motion);
         if let Some(previous) = self.media.take() {
             media.inherit_selection(&previous);
@@ -59,6 +55,7 @@ impl UiState {
     }
 
     fn disable_media_widget(&mut self) {
+        widget::sync_playback_classes(&self.panel.root, None);
         self.panel.sections.media_container.set_visible(false);
         self.clear_media_container();
         if let Some(media) = self.media.take() {
