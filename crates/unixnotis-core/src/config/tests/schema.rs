@@ -55,3 +55,12 @@ fn clock_formats_are_checked_only_for_live_headings() {
         assert!(error.contains(&format!("panel.{field}")));
     }
 }
+
+#[test]
+fn misspelled_rule_filter_cannot_silence_every_app() {
+    let bad = "[[rules]]\napp_name = 'Chat'\nsilent = true";
+    let error = deserialize_config(bad).expect_err("unknown filter must not become a global rule");
+    assert!(error.contains("app_name"), "{error}");
+    let (config, _) = deserialize_config("[[rules]]\nsilent = true").expect("explicit global rule");
+    assert_eq!(config.rules[0].silent, Some(true));
+}
