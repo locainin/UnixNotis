@@ -54,11 +54,11 @@ pub(super) fn resolve_default_file(
 }
 
 pub(super) fn resolve_config_dir(config_path: Option<&Path>) -> Option<PathBuf> {
-    // An explicit daemon path owns relative assets even when the environment selects another file
-    let config_path = config_path
-        .map(Path::to_path_buf)
-        .or_else(|| Config::active_config_path().ok())?;
-    config_path.parent().map(Path::to_path_buf)
+    // Match daemon selection, including the working directory for a bare file name
+    config_path.map_or_else(
+        || Config::default_config_dir().ok(),
+        |path| Config::config_dir_for_path(path).ok(),
+    )
 }
 
 pub(super) fn resolve_allowed_file_hint_dirs(
