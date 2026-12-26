@@ -6,8 +6,8 @@ mod config;
 mod conflicts;
 mod context;
 mod daemon;
+mod daemon_status;
 mod environment;
-mod format;
 mod hyprland;
 mod install;
 mod plan;
@@ -22,7 +22,7 @@ pub use build::{
 pub use context::ActionContext;
 pub use daemon::ensure_selected_service_inactive;
 pub use daemon::DaemonActivationReservation;
-pub use format::{
+pub use daemon_status::{
     daemon_has_displayable_status, daemon_status_is_warning, format_daemon_status, summarize_owner,
 };
 pub use plan::run_step_with_reservation;
