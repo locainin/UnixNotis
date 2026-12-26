@@ -1,14 +1,14 @@
-use super::super::budget::MAX_PRESET_COMPRESSED_BYTES;
-use super::super::preflight::{MAX_PRESET_ARCHIVE_ENTRIES, MAX_PRESET_EXTENSION_METADATA_BYTES};
-use super::super::read::{
-    checked_payload_total, read_bundle, read_bundle_with_limits, MAX_PRESET_FILE_BYTES,
+use super::super::budget::{
+    checked_payload_total, MAX_PRESET_COMPRESSED_BYTES, MAX_PRESET_FILE_BYTES,
     MAX_PRESET_MANIFEST_BYTES, MAX_PRESET_PAYLOAD_FILES, MAX_PRESET_TOTAL_PAYLOAD_BYTES,
 };
+use super::super::preflight::{MAX_PRESET_ARCHIVE_ENTRIES, MAX_PRESET_EXTENSION_METADATA_BYTES};
+use super::super::read::{read_bundle, read_bundle_with_limits};
 use super::support::{
     append_raw_tar_dir, append_raw_tar_file, append_raw_tar_header, write_raw_gzip_tar,
-    TempDirGuard,
 };
 use crate::preset::manifest::{PresetManifest, PresetManifestFile};
+use crate::test_support::TempDirGuard;
 use std::io::Write as _;
 use std::path::Path;
 
@@ -494,105 +494,54 @@ fn read_bundle_allows_payload_file_count_at_exact_budget() {
 }
 
 #[test]
-fn read_bundle_rejects_manifest_that_claims_too_many_payload_files() {
-    let root = TempDirGuard::new("manifest-too-many-files");
-    let bundle_path = root.path.join("demo.unixnotis");
-    let manifest = manifest_with_files(zero_sized_manifest_files(MAX_PRESET_PAYLOAD_FILES + 1));
-    let manifest_bytes = manifest.encode().expect("encode manifest").into_bytes();
-
-    write_raw_gzip_tar(&bundle_path, |encoder| {
-        append_raw_tar_file(encoder, Path::new("manifest.toml"), &manifest_bytes, 0o644);
-    });
-
-    let error = read_bundle(&bundle_path).expect_err("manifest file count must be bounded");
-
-    assert!(error.to_string().contains("too many payload files"));
+fn manifest_file_count_limits() {
+    assert_manifest_error(
+        zero_sized_manifest_files(MAX_PRESET_PAYLOAD_FILES + 1),
+        "too many payload files",
+    );
+    // At the limit, validation reaches the missing payload check
+    assert_manifest_error(
+        zero_sized_manifest_files(MAX_PRESET_PAYLOAD_FILES),
+        "file list does not match",
+    );
 }
 
 #[test]
-fn read_bundle_allows_manifest_file_count_at_exact_budget() {
-    let root = TempDirGuard::new("manifest-file-count-exact-budget");
-    let bundle_path = root.path.join("demo.unixnotis");
-    let manifest = manifest_with_files(zero_sized_manifest_files(MAX_PRESET_PAYLOAD_FILES));
-    let manifest_bytes = manifest.encode().expect("encode manifest").into_bytes();
-
-    write_raw_gzip_tar(&bundle_path, |encoder| {
-        append_raw_tar_file(encoder, Path::new("manifest.toml"), &manifest_bytes, 0o644);
+fn manifest_payload_size_limits() {
+    let mut files = Vec::new();
+    let mut remaining = MAX_PRESET_TOTAL_PAYLOAD_BYTES;
+    while remaining > 0 {
+        let size = remaining.min(MAX_PRESET_FILE_BYTES);
+        files.push(PresetManifestFile {
+            path: format!("assets/{}.bin", files.len()),
+            size,
+        });
+        remaining -= size;
+    }
+    assert_manifest_error(files.clone(), "file list does not match");
+    files.push(PresetManifestFile {
+        path: "extra".into(),
+        size: 1,
     });
-
-    let error = read_bundle(&bundle_path).expect_err("payload mismatch should still be checked");
-
-    assert!(error.to_string().contains("file list does not match"));
+    assert_manifest_error(files, "manifest payload is too large");
 }
 
-#[test]
-fn read_bundle_rejects_manifest_total_payload_budget_overflow() {
-    let root = TempDirGuard::new("manifest-total-budget");
+fn assert_manifest_error(files: Vec<PresetManifestFile>, expected: &str) {
+    let root = TempDirGuard::new("manifest-limits");
     let bundle_path = root.path.join("demo.unixnotis");
-    let manifest = manifest_with_files(vec![
-        PresetManifestFile {
-            path: "assets/a.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/b.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/c.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/d.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/e.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-    ]);
-    let manifest_bytes = manifest.encode().expect("encode manifest").into_bytes();
-
+    let manifest = manifest_with_files(files)
+        .encode()
+        .expect("encode manifest");
     write_raw_gzip_tar(&bundle_path, |encoder| {
-        append_raw_tar_file(encoder, Path::new("manifest.toml"), &manifest_bytes, 0o644);
+        append_raw_tar_file(
+            encoder,
+            Path::new("manifest.toml"),
+            manifest.as_bytes(),
+            0o644,
+        );
     });
-
-    let error = read_bundle(&bundle_path).expect_err("manifest total payload must be bounded");
-
-    assert!(error.to_string().contains("manifest payload is too large"));
-}
-
-#[test]
-fn read_bundle_allows_manifest_total_payload_at_exact_budget() {
-    let root = TempDirGuard::new("manifest-total-exact-budget");
-    let bundle_path = root.path.join("demo.unixnotis");
-    let manifest = manifest_with_files(vec![
-        PresetManifestFile {
-            path: "assets/a.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/b.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/c.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-        PresetManifestFile {
-            path: "assets/d.bin".to_string(),
-            size: MAX_PRESET_FILE_BYTES,
-        },
-    ]);
-    let manifest_bytes = manifest.encode().expect("encode manifest").into_bytes();
-
-    write_raw_gzip_tar(&bundle_path, |encoder| {
-        append_raw_tar_file(encoder, Path::new("manifest.toml"), &manifest_bytes, 0o644);
-    });
-
-    let error = read_bundle(&bundle_path).expect_err("payload mismatch should still be checked");
-
-    assert!(error.to_string().contains("file list does not match"));
+    let error = read_bundle(&bundle_path).expect_err("manifest without matching payload");
+    assert!(error.to_string().contains(expected), "{error:#}");
 }
 
 #[test]
@@ -691,4 +640,34 @@ fn manifest_with_files(files: Vec<PresetManifestFile>) -> PresetManifest {
         "0.1.0".to_string(),
         files,
     )
+}
+
+#[test]
+fn read_bundle_rejects_duplicate_payload_paths() {
+    let root = TempDirGuard::new("duplicate-payload");
+    let bundle_path = root.path.join("demo.unixnotis");
+    write_raw_gzip_tar(&bundle_path, |encoder| {
+        for contents in [b"a", b"b"] {
+            append_raw_tar_file(encoder, Path::new("payload/config.toml"), contents, 0o644);
+        }
+    });
+    let error = read_bundle(&bundle_path).expect_err("duplicate payload paths must fail");
+    assert!(error.to_string().contains("duplicate payload entry"));
+}
+
+#[test]
+fn read_bundle_rejects_incorrect_manifest_size() {
+    let root = TempDirGuard::new("manifest-size");
+    let bundle_path = root.path.join("demo.unixnotis");
+    let manifest = manifest_with_files(vec![PresetManifestFile {
+        path: "config.toml".into(),
+        size: 1,
+    }]);
+    write_raw_gzip_tar(&bundle_path, |encoder| {
+        let text = manifest.encode().expect("encode manifest");
+        append_raw_tar_file(encoder, Path::new("manifest.toml"), text.as_bytes(), 0o644);
+        append_raw_tar_file(encoder, Path::new("payload/config.toml"), b"", 0o644);
+    });
+    let error = read_bundle(&bundle_path).expect_err("size mismatch must fail");
+    assert!(error.to_string().contains("file list does not match"));
 }

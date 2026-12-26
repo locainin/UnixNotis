@@ -1,6 +1,7 @@
 use super::super::read_bundle;
-use super::support::{append_raw_tar_file, write_raw_gzip_tar, TempDirGuard};
+use super::support::{append_raw_tar_file, write_raw_gzip_tar};
 use crate::preset::manifest::{PresetManifest, PresetManifestFile};
+use crate::test_support::TempDirGuard;
 use std::path::Path;
 
 #[test]

@@ -9,11 +9,11 @@ use tar::{Builder, Header};
 use super::super::config_root::CollectedConfigFiles;
 use super::super::manifest::PresetManifest;
 use super::super::pathing::{archive_payload_path, MANIFEST_ARCHIVE_PATH};
-use super::modes::sanitize_payload_mode;
-use super::read::{
+use super::budget::{
     MAX_PRESET_FILE_BYTES, MAX_PRESET_MANIFEST_BYTES, MAX_PRESET_PAYLOAD_FILES,
     MAX_PRESET_TOTAL_PAYLOAD_BYTES,
 };
+use super::sanitize_payload_mode;
 
 pub fn write_bundle(
     bundle_path: &Path,

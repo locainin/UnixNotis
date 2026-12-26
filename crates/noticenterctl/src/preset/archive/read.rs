@@ -1,26 +1,22 @@
 use anyhow::{anyhow, Context, Result};
 use flate2::read::GzDecoder;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use tar::Archive;
 
-use super::super::manifest::PRESET_FORMAT_VERSION;
+use super::super::manifest::{PresetManifest, PRESET_FORMAT_VERSION};
 use super::super::pathing::{
     archive_payload_relative, format_relative_path, normalize_relative_path, MANIFEST_ARCHIVE_PATH,
 };
 use super::budget::{
-    DecompressedBudget, MAX_PRESET_COMPRESSED_BYTES, MAX_PRESET_DECOMPRESSED_BYTES,
+    checked_payload_total, validate_entry_size, DecompressedBudget, MAX_PRESET_COMPRESSED_BYTES,
+    MAX_PRESET_DECOMPRESSED_BYTES, MAX_PRESET_FILE_BYTES, MAX_PRESET_MANIFEST_BYTES,
+    MAX_PRESET_PAYLOAD_FILES, MAX_PRESET_TOTAL_PAYLOAD_BYTES,
 };
-use super::modes::sanitize_payload_mode;
 use super::preflight::preflight_archive;
-use super::{BundleArchive, BundleFile};
-
-pub(in crate::preset) const MAX_PRESET_PAYLOAD_FILES: usize = 512;
-pub(super) const MAX_PRESET_MANIFEST_BYTES: u64 = 1_048_576;
-pub(in crate::preset) const MAX_PRESET_FILE_BYTES: u64 = 16_777_216;
-pub(in crate::preset) const MAX_PRESET_TOTAL_PAYLOAD_BYTES: u64 = 67_108_864;
+use super::{sanitize_payload_mode, BundleArchive, BundleFile};
 
 pub fn read_bundle(bundle_path: &Path) -> Result<BundleArchive> {
     read_bundle_with_limits(
@@ -57,12 +53,13 @@ pub(super) fn read_bundle_with_limits(
     // The decoder budget also covers extension records that tar consumes before yielding entries
     let decoder = GzDecoder::new(input);
     let bounded = DecompressedBudget::new(decoder, decompressed_limit);
-    let mut archive = Archive::new(bounded);
+    read_entries(Archive::new(bounded))
+}
 
+fn read_entries(mut archive: Archive<impl Read>) -> Result<BundleArchive> {
     let mut manifest_contents = None::<String>;
     let mut files = BTreeMap::<PathBuf, BundleFile>::new();
 
-    let mut payload_count = 0usize;
     let mut total_payload_bytes = 0u64;
 
     for entry in archive.entries().context("read preset bundle entries")? {
@@ -111,8 +108,7 @@ pub(super) fn read_bundle_with_limits(
                 archive_path.display()
             ));
         }
-        payload_count += 1;
-        if payload_count > MAX_PRESET_PAYLOAD_FILES {
+        if files.len() >= MAX_PRESET_PAYLOAD_FILES {
             return Err(anyhow!(
                 "preset bundle contains too many payload files: max {MAX_PRESET_PAYLOAD_FILES}"
             ));
@@ -124,13 +120,13 @@ pub(super) fn read_bundle_with_limits(
             MAX_PRESET_FILE_BYTES,
         )?;
         total_payload_bytes = checked_payload_total(total_payload_bytes, declared_size)?;
-        if files.contains_key(&relative_path) {
-            // Duplicate payload paths would make import order-sensitive, so reject them
+        // Check duplicates before allocating or reading the payload
+        let Entry::Vacant(slot) = files.entry(relative_path.clone()) else {
             return Err(anyhow!(
                 "preset bundle contains duplicate payload entry: {}",
                 format_relative_path(&relative_path)
             ));
-        }
+        };
 
         let mut contents = Vec::new();
         entry
@@ -138,21 +134,27 @@ pub(super) fn read_bundle_with_limits(
             .with_context(|| format!("read bundle payload {}", archive_path.display()))?;
         let mode = sanitize_payload_mode(entry.header().mode().unwrap_or(0o644), &relative_path)?;
 
-        files.insert(
-            relative_path.clone(),
-            BundleFile {
-                relative_path,
-                contents,
-                mode,
-            },
-        );
+        slot.insert(BundleFile {
+            relative_path,
+            contents,
+            mode,
+        });
     }
 
     let manifest_contents =
         manifest_contents.ok_or_else(|| anyhow!("preset bundle is missing manifest.toml"))?;
-    // Decode first, then fail hard on unsupported format versions
-    let manifest = super::super::manifest::PresetManifest::decode(&manifest_contents)
-        .context("decode preset manifest")?;
+    let manifest = validate_manifest(&manifest_contents, &files)?;
+    Ok(BundleArchive {
+        manifest,
+        files: files.into_values().collect(),
+    })
+}
+
+fn validate_manifest(
+    manifest_contents: &str,
+    files: &BTreeMap<PathBuf, BundleFile>,
+) -> Result<PresetManifest> {
+    let manifest = PresetManifest::decode(manifest_contents).context("decode preset manifest")?;
     if manifest.format_version != PRESET_FORMAT_VERSION {
         return Err(anyhow!(
             "unsupported preset format version {}",
@@ -162,17 +164,17 @@ pub(super) fn read_bundle_with_limits(
     validate_manifest_budget(&manifest)?;
 
     let expected_paths = validated_manifest_paths(&manifest)?;
+    // Both maps are sorted by normalized path, so compare sizes without copying paths
     let actual_paths = files
         .iter()
-        .map(|(path, file)| (path.clone(), file.contents.len() as u64))
-        .collect::<BTreeMap<_, _>>();
-    if expected_paths != actual_paths {
+        .map(|(path, file)| (path, file.contents.len() as u64));
+    if !actual_paths.eq(expected_paths.iter().map(|(path, size)| (path, *size))) {
         // Import trusts the manifest file list, so a mismatch means the bundle is corrupt
         let expected = expected_paths
             .keys()
             .map(|path| format_relative_path(path))
             .collect::<BTreeSet<_>>();
-        let actual = actual_paths
+        let actual = files
             .keys()
             .map(|path| format_relative_path(path))
             .collect::<BTreeSet<_>>();
@@ -181,15 +183,10 @@ pub(super) fn read_bundle_with_limits(
         ));
     }
 
-    Ok(BundleArchive {
-        manifest,
-        files: files.into_values().collect(),
-    })
+    Ok(manifest)
 }
 
-fn validated_manifest_paths(
-    manifest: &super::super::manifest::PresetManifest,
-) -> Result<BTreeMap<PathBuf, u64>> {
+fn validated_manifest_paths(manifest: &PresetManifest) -> Result<BTreeMap<PathBuf, u64>> {
     let mut expected = BTreeMap::new();
     for file in &manifest.files {
         // Manifest paths follow the same relative-path contract as archive payload entries
@@ -214,38 +211,7 @@ fn validated_manifest_paths(
     Ok(expected)
 }
 
-pub(super) fn validate_entry_size(
-    kind: &str,
-    path: &Path,
-    declared_size: u64,
-    max: u64,
-) -> Result<()> {
-    if declared_size <= max {
-        return Ok(());
-    }
-
-    Err(anyhow!(
-        "preset bundle {kind} entry is too large: {} ({} bytes, max {} bytes)",
-        path.display(),
-        declared_size,
-        max
-    ))
-}
-
-pub(super) fn checked_payload_total(current: u64, next: u64) -> Result<u64> {
-    let total = current
-        .checked_add(next)
-        .ok_or_else(|| anyhow!("preset bundle payload size overflow"))?;
-    if total > MAX_PRESET_TOTAL_PAYLOAD_BYTES {
-        return Err(anyhow!(
-            "preset bundle payload is too large: {total} bytes, max {MAX_PRESET_TOTAL_PAYLOAD_BYTES} bytes"
-        ));
-    }
-
-    Ok(total)
-}
-
-fn validate_manifest_budget(manifest: &super::super::manifest::PresetManifest) -> Result<()> {
+fn validate_manifest_budget(manifest: &PresetManifest) -> Result<()> {
     if manifest.files.len() > MAX_PRESET_PAYLOAD_FILES {
         return Err(anyhow!(
             "preset manifest lists too many payload files: max {MAX_PRESET_PAYLOAD_FILES}"

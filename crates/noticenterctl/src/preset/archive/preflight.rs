@@ -8,8 +8,9 @@ use anyhow::{anyhow, Context, Result};
 use flate2::read::GzDecoder;
 use tar::{Header, PaxExtensions};
 
-use super::budget::DecompressedBudget;
-use super::read::{validate_entry_size, MAX_PRESET_FILE_BYTES, MAX_PRESET_MANIFEST_BYTES};
+use super::budget::{
+    validate_entry_size, DecompressedBudget, MAX_PRESET_FILE_BYTES, MAX_PRESET_MANIFEST_BYTES,
+};
 use crate::preset::pathing::{archive_payload_relative, MANIFEST_ARCHIVE_PATH};
 
 pub(super) const MAX_PRESET_ARCHIVE_ENTRIES: usize = 2_048;
