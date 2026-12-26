@@ -25,7 +25,7 @@ impl UiState {
 
         self.panel.sections.media_container.set_visible(true);
         let panel_width = super::super::panel::geometry::requested_panel_width(&self.panel.root);
-        if let Some(media) = self.media.as_mut() {
+        if let Some(media) = self.media.as_ref() {
             if media.matches_layout(&config.media) {
                 media.apply_layout(panel_width, &config.media);
                 media.set_reduced_motion(config.panel.reduced_motion);

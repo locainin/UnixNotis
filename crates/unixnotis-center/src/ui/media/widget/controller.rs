@@ -1,29 +1,22 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use glib::clone;
 use gtk::prelude::*;
-
-use crate::media::{MediaHandle, MediaInfo};
 use unixnotis_core::MediaConfig;
 
-use super::build::build_media_widget;
-use super::card::{set_scrolled_content_width, MediaCardWidgets};
-use super::layout::{marquee_width_for_shell, marquee_width_for_shell_player_count};
+use crate::media::{MediaHandle, MediaInfo};
+
+use super::build::{build_media_widget, MediaWidgetParts};
+use super::card::set_scrolled_content_width;
+use super::layout::{
+    marquee_width_for_shell, marquee_width_for_shell_player_count, media_content_width,
+};
 use super::selection::MediaSelection;
 use super::shell::MediaShellConfig;
 
 pub struct MediaWidget {
-    // The outer stack is what gets attached to the panel container
-    root: gtk::Box,
-    // Outer nav buttons are still used by the carousel shell and reused elsewhere
-    nav_prev: gtk::Button,
-    nav_next: gtk::Button,
-    // The shared card owns labels, art, and transport buttons
-    card: MediaCardWidgets,
-    // Selection state is shared with button handlers and update calls
+    parts: Rc<MediaWidgetParts>,
     selection: Rc<RefCell<MediaSelection>>,
-    // The resolved shell captures structure and geometry that need a rebuild when changed
     shell: MediaShellConfig,
 }
 
@@ -36,24 +29,35 @@ impl MediaWidget {
     ) -> Self {
         let selection = Rc::new(RefCell::new(MediaSelection::default()));
         let shell = MediaShellConfig::from_config(config);
-        // One build call assembles the shared card parts into the requested preset
-        let built = build_media_widget(&handle, selection.clone(), panel_width, config, &shell);
-        let root = built.root;
-        let nav_prev = built.nav_prev;
-        let nav_next = built.nav_next;
-        let card = built.card;
-        // The container only ever holds one media shell at a time
-        container.append(&root);
+        let parts = Rc::new(build_media_widget(
+            &handle,
+            selection.clone(),
+            panel_width,
+            config,
+            &shell,
+        ));
+        container.append(&parts.root);
 
-        // Nav buttons update selection only, never the player list itself
-        connect_prev_button(&nav_prev, &nav_next, &root, selection.clone(), card.clone());
-        connect_next_button(&nav_prev, &nav_next, &root, selection.clone(), card.clone());
-
+        // The buttons can live inside the card itself. Weak ownership breaks that cycle
+        // and lets both callbacks see the current layout after a width change
+        for (button, navigate) in [
+            (
+                &parts.nav_prev,
+                MediaSelection::prev as fn(&mut MediaSelection),
+            ),
+            (&parts.nav_next, MediaSelection::next),
+        ] {
+            let parts = Rc::downgrade(&parts);
+            let selection = selection.clone();
+            button.connect_clicked(move |_| {
+                if let Some(parts) = parts.upgrade() {
+                    navigate(&mut selection.borrow_mut());
+                    parts.render_selection(&selection.borrow());
+                }
+            });
+        }
         Self {
-            root,
-            nav_prev,
-            nav_next,
-            card,
+            parts,
             selection,
             shell,
         }
@@ -61,144 +65,67 @@ impl MediaWidget {
 
     pub(in crate::ui) fn update(&self, infos: Vec<MediaInfo>) {
         self.selection.borrow_mut().set_players(infos);
-        self.render_selection();
+        self.parts.render_selection(&self.selection.borrow());
     }
 
     pub(in crate::ui::media) fn inherit_selection(&self, previous: &Self) {
         // The old shell is detached. Move both the players and the current index as one value
         self.selection.replace(previous.selection.take());
-        self.render_selection();
+        self.parts.render_selection(&self.selection.borrow());
     }
 
     pub(in crate::ui) fn set_reduced_motion(&self, reduced_motion: bool) {
-        self.card.title_label.set_reduced_motion(reduced_motion);
+        self.parts
+            .card
+            .title_label
+            .set_reduced_motion(reduced_motion);
     }
 
     pub(in crate::ui) fn matches_layout(&self, config: &MediaConfig) -> bool {
         self.shell == MediaShellConfig::from_config(config)
     }
 
-    fn render_selection(&self) {
-        apply_selection(
-            &self.selection.borrow(),
-            &self.card,
-            &self.root,
-            &self.nav_prev,
-            &self.nav_next,
-        );
-    }
+    pub(in crate::ui) fn apply_layout(&self, panel_width: i32, config: &MediaConfig) {
+        // The outer viewport and its child must follow the same budget as the text lane
+        let width = media_content_width(panel_width);
+        self.parts.root.set_width_request(width);
+        self.parts.row.set_width_request(width);
+        set_scrolled_content_width(&self.parts.width_boundary, width);
 
-    pub(in crate::ui) fn apply_layout(&mut self, panel_width: i32, config: &MediaConfig) {
-        // Width updates stay lightweight when the structural preset is unchanged
-        let marquee_width = marquee_width_for_shell(&self.shell, panel_width);
-        let single_player_width =
-            marquee_width_for_shell_player_count(&self.shell, panel_width, false);
-        self.card.single_player_text_width.set(single_player_width);
-        self.card.multi_player_text_width.set(marquee_width);
-        // The next selection pass applies the width for the current player count exactly once
-        self.card.applied_text_width.set(0);
-        // Metadata formatting and visibility are light enough to update in place
-        self.card.apply_display_config(config);
-        // Text width stays the only size request that changes on a light relayout
-        self.card.text_box.set_size_request(marquee_width, -1);
-        set_scrolled_content_width(&self.card.title_boundary, marquee_width);
-        self.card
-            .title_label
-            .update_limits(marquee_width, config.title_char_limit);
-        self.render_selection();
+        let card = &self.parts.card;
+        let multi = marquee_width_for_shell(&self.shell, panel_width);
+        let single = marquee_width_for_shell_player_count(&self.shell, panel_width, false);
+        card.single_player_text_width.set(single);
+        card.multi_player_text_width.set(multi);
+        card.apply_display_config(config);
+
+        let selection = self.selection.borrow();
+        let width = if selection.has_multiple() {
+            multi
+        } else {
+            single
+        };
+        card.title_label
+            .update_limits(width, config.title_char_limit);
+        self.parts.render_selection(&selection);
     }
 }
 
-fn connect_prev_button(
-    nav_prev: &gtk::Button,
-    nav_next: &gtk::Button,
-    root: &gtk::Box,
-    selection: Rc<RefCell<MediaSelection>>,
-    card: MediaCardWidgets,
-) {
-    let selection_prev = selection;
-    let card_prev = card;
-    nav_prev.connect_clicked(clone!(
-        #[weak]
-        root,
-        #[weak]
-        nav_prev,
-        #[weak]
-        nav_next,
-        #[strong]
-        selection_prev,
-        #[strong]
-        card_prev,
-        move |_| {
-            // Weak captures avoid cycles when the panel rebuilds on config reload
-            selection_prev.borrow_mut().prev();
-            apply_selection(
-                &selection_prev.borrow(),
-                &card_prev,
-                &root,
-                &nav_prev,
-                &nav_next,
-            );
+impl MediaWidgetParts {
+    fn render_selection(&self, selection: &MediaSelection) {
+        if let Some(info) = selection.current() {
+            let (current, total) = selection.position();
+            self.card.apply_player_count_width(total);
+            self.card.update(info, current, total);
+            self.root.set_visible(true);
+        } else {
+            self.root.set_visible(false);
         }
-    ));
-}
 
-fn connect_next_button(
-    nav_prev: &gtk::Button,
-    nav_next: &gtk::Button,
-    root: &gtk::Box,
-    selection: Rc<RefCell<MediaSelection>>,
-    card: MediaCardWidgets,
-) {
-    let selection_next = selection;
-    let card_next = card;
-    nav_next.connect_clicked(clone!(
-        #[weak]
-        root,
-        #[weak]
-        nav_prev,
-        #[weak]
-        nav_next,
-        #[strong]
-        selection_next,
-        #[strong]
-        card_next,
-        move |_| {
-            // Weak captures avoid cycles when the panel rebuilds on config reload
-            selection_next.borrow_mut().next();
-            apply_selection(
-                &selection_next.borrow(),
-                &card_next,
-                &root,
-                &nav_prev,
-                &nav_next,
-            );
+        let multiple = selection.has_multiple();
+        for button in [&self.nav_prev, &self.nav_next] {
+            button.set_sensitive(multiple);
+            button.set_visible(multiple);
         }
-    ));
-}
-
-fn apply_selection(
-    selection: &MediaSelection,
-    card: &MediaCardWidgets,
-    root: &gtk::Box,
-    nav_prev: &gtk::Button,
-    nav_next: &gtk::Button,
-) {
-    if let Some(info) = selection.current() {
-        let (current, total) = selection.position();
-        card.apply_player_count_width(total);
-        // One update call refreshes labels, controls, and artwork together
-        card.update(info, current, total);
-        root.set_visible(true);
-    } else {
-        // No active player means the whole media shell should disappear
-        root.set_visible(false);
     }
-
-    let has_multiple = selection.has_multiple();
-    // Single-player snapshots do not need navigation affordances
-    nav_prev.set_sensitive(has_multiple);
-    nav_next.set_sensitive(has_multiple);
-    nav_prev.set_visible(has_multiple);
-    nav_next.set_visible(has_multiple);
 }

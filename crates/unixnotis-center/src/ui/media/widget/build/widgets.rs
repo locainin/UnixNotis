@@ -21,30 +21,11 @@ use super::shell::compose_card_shell;
 
 pub(in super::super) struct MediaWidgetParts {
     pub(in super::super) root: gtk::Box,
+    pub(in super::super) row: gtk::Box,
+    pub(in super::super) width_boundary: gtk::ScrolledWindow,
     pub(in super::super) nav_prev: gtk::Button,
     pub(in super::super) nav_next: gtk::Button,
     pub(in super::super) card: MediaCardWidgets,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct MediaWidthBoundaryConfig {
-    // Exact content budget inherited from the configured panel width
-    pub(super) content_width: i32,
-    // External policy clips oversized children without drawing a scrollbar
-    pub(super) horizontal_policy: PolicyType,
-    // Media rows never need a vertical scrollbar inside the panel
-    pub(super) vertical_policy: PolicyType,
-    // Disabling propagation stops child natural width from resizing the panel
-    pub(super) propagate_natural_width: bool,
-}
-
-pub(super) const fn media_width_boundary_config(content_width: i32) -> MediaWidthBoundaryConfig {
-    MediaWidthBoundaryConfig {
-        content_width,
-        horizontal_policy: PolicyType::External,
-        vertical_policy: PolicyType::Never,
-        propagate_natural_width: false,
-    }
 }
 
 pub(in super::super) fn build_media_widget(
@@ -128,6 +109,8 @@ pub(in super::super) fn build_media_widget(
     root.append(&width_boundary);
     MediaWidgetParts {
         root,
+        row,
+        width_boundary,
         nav_prev,
         nav_next,
         card: parts.card,
@@ -138,12 +121,11 @@ pub(super) fn build_media_width_boundary(
     row: &gtk::Box,
     content_width: i32,
 ) -> gtk::ScrolledWindow {
-    let config = media_width_boundary_config(content_width);
     let width_boundary = gtk::ScrolledWindow::new();
     // External horizontal policy allows clipping without a visible scrollbar or child minimum leak
-    width_boundary.set_policy(config.horizontal_policy, config.vertical_policy);
-    width_boundary.set_propagate_natural_width(config.propagate_natural_width);
-    super::super::card::set_scrolled_content_width(&width_boundary, config.content_width);
+    width_boundary.set_policy(PolicyType::External, PolicyType::Never);
+    width_boundary.set_propagate_natural_width(false);
+    super::super::card::set_scrolled_content_width(&width_boundary, content_width);
     width_boundary.set_hexpand(true);
     width_boundary.set_halign(Align::Fill);
     width_boundary.set_overflow(Overflow::Hidden);
