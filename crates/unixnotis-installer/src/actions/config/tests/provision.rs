@@ -70,6 +70,31 @@ fn ensure_config_provisions_default_css_and_preserves_the_live_config() {
 }
 
 #[test]
+fn provisioning_reads_linked_profiles_without_replacing_them() {
+    let _lock = test_env_lock();
+    let root = crate::test_support::fs::unique_temp_path("linked-profile");
+    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root);
+    let paths = test_paths(&root);
+    let mut context = test_context(&paths, ActionMode::Install);
+    let config_dir = root.join("unixnotis");
+    fs::create_dir_all(&config_dir).expect("create config directory");
+    let link = config_dir.join("config.toml");
+    let profile = root.join("profile.toml");
+    std::os::unix::fs::symlink(&profile, &link).expect("link external profile");
+
+    // A dangling profile must remain available for repair
+    ensure_config(&mut context).expect_err("dangling profile must fail");
+    assert!(!profile.exists());
+    let text = "[theme]\nbase_css = 'profile.css'\n";
+    fs::write(&profile, text).expect("write profile");
+    ensure_config(&mut context).expect("use linked profile");
+    assert_eq!(fs::read_link(link).expect("preserved link"), profile);
+    assert_eq!(fs::read_to_string(profile).expect("intact profile"), text);
+    assert!(config_dir.join("profile.css").is_file());
+    fs::remove_dir_all(root).expect("remove linked profile fixture");
+}
+
+#[test]
 fn ensure_config_provisions_the_existing_configured_theme_paths() {
     let _lock = test_env_lock();
     let root = crate::test_support::fs::unique_temp_path("ensure-configured-theme-paths");
