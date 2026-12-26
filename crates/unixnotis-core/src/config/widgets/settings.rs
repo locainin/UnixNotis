@@ -39,6 +39,13 @@ pub struct WidgetsConfig {
     pub refresh_interval_slow_ms: u64,
 }
 
+impl WidgetsConfig {
+    // Reset individual grids without constructing the full set of stock widgets
+    pub(in crate::config) const DEFAULT_TOGGLE_COLUMNS: usize = 2;
+    pub(in crate::config) const DEFAULT_STAT_COLUMNS: usize = 3;
+    pub(in crate::config) const DEFAULT_CARD_COLUMNS: usize = 1;
+}
+
 impl Default for WidgetsConfig {
     fn default() -> Self {
         Self {
@@ -50,11 +57,11 @@ impl Default for WidgetsConfig {
             toggle_tooltips: false,
             toggle_layout: ToggleLayout::Horizontal,
             // Two wide toggle columns keep labels readable in a narrow side panel
-            toggle_columns: 2,
+            toggle_columns: Self::DEFAULT_TOGGLE_COLUMNS,
             // CPU, memory, and battery share one balanced status row
-            stat_columns: 3,
+            stat_columns: Self::DEFAULT_STAT_COLUMNS,
             // Optional information cards receive the full width when enabled
-            card_columns: 1,
+            card_columns: Self::DEFAULT_CARD_COLUMNS,
             toggles: vec![
                 ToggleWidgetConfig::default_wifi(),
                 ToggleWidgetConfig::default_bluetooth(),

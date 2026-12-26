@@ -1,5 +1,7 @@
 use super::{media, panel, plugins, shell, theme};
-use crate::{Config, PanelConfig, PopupConfig, MAX_POPUP_TIMEOUT_MS, PANEL_HEIGHT_PERCENT_DEFAULT};
+use crate::{
+    Config, Margins, PanelConfig, PopupConfig, MAX_POPUP_TIMEOUT_MS, PANEL_HEIGHT_PERCENT_DEFAULT,
+};
 
 pub(super) const MIN_REFRESH_MS: u64 = 100;
 pub(super) const MAX_REFRESH_MS: u64 = 60_000;
@@ -25,7 +27,6 @@ pub(super) const MAX_BORDER_WIDTH: u8 = 16;
 pub(super) const MAX_CARD_RADIUS: u8 = 64;
 pub(super) const MAX_CORNER_CUT: u16 = 512;
 pub(super) const MAX_DECORATION_HEIGHT: u16 = 128;
-pub(super) const MIN_WIDGET_COLUMNS: usize = 1;
 pub(super) const MAX_WIDGET_COLUMNS: usize = 8;
 
 pub(in crate::config) fn sanitize_config(config: &mut Config) {
@@ -95,18 +96,20 @@ fn sanitize_panel_geometry(config: &mut Config) {
     }
 
     panel::sanitize_panel_text(&mut config.panel);
-    panel::sanitize_panel_section_order(&mut config.panel.section_order);
-    panel::sanitize_panel_widget_order(&mut config.panel.widget_order);
-    panel::sanitize_panel_action_order(&mut config.panel.action_order);
+    panel::sanitize_panel_order(&mut config.panel);
     panel::sanitize_dnd_menu(&mut config.panel);
     panel::sanitize_notification_metadata(&mut config.panel.notification_metadata);
-    panel::sanitize_widget_columns(config);
+    panel::sanitize_widget_columns(&mut config.widgets);
 
-    config.panel.margin.top = config.panel.margin.top.clamp(0, MAX_MARGIN);
-    config.panel.margin.right = config.panel.margin.right.clamp(0, MAX_MARGIN);
-    config.panel.margin.bottom = config.panel.margin.bottom.clamp(0, MAX_MARGIN);
-    config.panel.margin.left = config.panel.margin.left.clamp(0, MAX_MARGIN);
+    sanitize_margins(&mut config.panel.margin);
     config.panel.empty_offset_top = config.panel.empty_offset_top.clamp(0, MAX_MARGIN);
+}
+
+fn sanitize_margins(margins: &mut Margins) {
+    margins.top = margins.top.clamp(0, MAX_MARGIN);
+    margins.right = margins.right.clamp(0, MAX_MARGIN);
+    margins.bottom = margins.bottom.clamp(0, MAX_MARGIN);
+    margins.left = margins.left.clamp(0, MAX_MARGIN);
 }
 
 fn sanitize_popup_geometry(config: &mut Config) {
@@ -116,10 +119,7 @@ fn sanitize_popup_geometry(config: &mut Config) {
     config.popups.width = config.popups.width.clamp(1, MAX_POPUP_WIDTH);
     config.popups.spacing = config.popups.spacing.clamp(0, MAX_SPACING);
 
-    config.popups.margin.top = config.popups.margin.top.clamp(0, MAX_MARGIN);
-    config.popups.margin.right = config.popups.margin.right.clamp(0, MAX_MARGIN);
-    config.popups.margin.bottom = config.popups.margin.bottom.clamp(0, MAX_MARGIN);
-    config.popups.margin.left = config.popups.margin.left.clamp(0, MAX_MARGIN);
+    sanitize_margins(&mut config.popups.margin);
 
     // Keep card text and direct action rows bounded so one sender cannot create
     // an unbounded popup surface or an oversized direct-action lane

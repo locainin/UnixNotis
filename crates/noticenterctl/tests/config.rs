@@ -86,3 +86,24 @@ fn init_preserves_existing_files_and_check_explains_mistakes() {
     assert!(String::from_utf8_lossy(&check.stderr).contains("5000"));
     fs::remove_dir_all(root).expect("clean up");
 }
+
+#[test]
+fn css_check_reports_ignored_keys_and_all_missing_layers() {
+    let root = std::env::temp_dir().join(format!("unixnotis-css-config-{}", std::process::id()));
+    fs::create_dir(&root).expect("exclusive directory");
+    let path = root.join("config.toml");
+    fs::write(&path, "[panel]\nwidht = 400\n").expect("write config");
+    let output = Command::new(env!("CARGO_BIN_EXE_noticenterctl"))
+        .args(["css-check", "--config"])
+        .arg(&path)
+        .env("DBUS_SESSION_BUS_ADDRESS", "invalid:")
+        .output()
+        .expect("css-check");
+    fs::remove_dir_all(root).expect("remove fixture");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.matches("panel.widht").count(), 1, "{stderr}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("errors: 5"), "{stdout}");
+    assert!(stdout.contains("warnings: 0"), "{stdout}");
+}

@@ -430,6 +430,25 @@ fn sanitize_preserves_icon_only_action_blocks_with_default_chrome() {
 }
 
 #[test]
+fn empty_orders_and_zero_columns_restore_stock_layout() {
+    let mut config = Config::default();
+    config.panel.section_order.clear();
+    config.panel.widget_order.clear();
+    config.panel.action_order.clear();
+    config.widgets.toggle_columns = 0;
+    config.widgets.stat_columns = 0;
+    config.widgets.card_columns = 0;
+
+    sanitize_config(&mut config);
+
+    let stock = Config::default();
+    assert_eq!(config.panel.section_order, stock.panel.section_order);
+    assert_eq!(config.panel.widget_order, stock.panel.widget_order);
+    assert_eq!(config.panel.action_order, stock.panel.action_order);
+    assert_eq!(config.widgets, stock.widgets);
+}
+
+#[test]
 fn sanitize_clamps_widget_grid_columns() {
     let mut config = Config::default();
     config.widgets.toggle_columns = 0;

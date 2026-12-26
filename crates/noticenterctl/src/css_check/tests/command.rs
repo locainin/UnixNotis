@@ -11,10 +11,10 @@ fn explicit_existing_config_is_loaded_instead_of_the_default() {
     let config_path = root.join("config.toml");
     fs::write(&config_path, "[panel]\nwidth = 517\n").expect("write command config");
 
-    let config = load_config_for_path(&config_path, ConfigPathSource::Cli)
+    let loaded = load_config_for_path(&config_path, ConfigPathSource::Cli)
         .expect("load explicit command config");
 
-    assert_eq!(config.panel.width, 517);
+    assert_eq!(loaded.config.panel.width, 517);
     fs::remove_dir_all(root).expect("remove command config directory");
 }
 
@@ -66,11 +66,11 @@ fn absent_default_config_uses_builtin_defaults() {
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root);
     let config_path = root.join("missing.toml");
 
-    let config = load_config_for_path(&config_path, ConfigPathSource::Default)
+    let loaded = load_config_for_path(&config_path, ConfigPathSource::Default)
         .expect("load built-in defaults for absent default path");
 
     assert_eq!(
-        config.panel.width,
+        loaded.config.panel.width,
         unixnotis_core::Config::default().panel.width
     );
     fs::remove_dir_all(root).expect("remove absent default config directory");

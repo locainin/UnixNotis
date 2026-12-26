@@ -6,7 +6,7 @@ mod paths;
 mod scripts;
 
 pub use error::ConfigError;
-pub use load::{StartupConfig, MAX_CONFIG_BYTES};
+pub use load::{ConfigOrigin, StartupConfig, MAX_CONFIG_BYTES};
 pub use paths::ThemePaths;
 
 #[cfg(test)]

@@ -18,11 +18,30 @@ use super::ConfigError;
 /// Maximum accepted `config.toml` size before parsing
 pub const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
+/// Distinguish an explicit selection, a file at the default path and a first launch
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConfigOrigin {
+    Custom,
+    Default,
+    Builtin,
+}
+
+impl ConfigOrigin {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Custom => "custom",
+            Self::Default => "default",
+            Self::Builtin => "builtin",
+        }
+    }
+}
+
 /// The selected path remains the watch target even when starting without a file
 pub struct StartupConfig {
     pub path: PathBuf,
     pub report: ConfigLoadReport,
-    pub source: &'static str,
+    pub source: ConfigOrigin,
 }
 
 impl Config {
@@ -36,16 +55,28 @@ impl Config {
             return Ok(StartupConfig {
                 report: Self::load_from_path_with_report(&path)?,
                 path,
-                source: "custom",
+                source: ConfigOrigin::Custom,
             });
         }
-        let path = Self::default_config_path()?;
+        Self::load_default_at(Self::default_config_path()?)
+    }
+
+    /// Load an already resolved default path, falling back only for a missing file
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for inaccessible paths, broken links or invalid configuration
+    pub fn load_default_at(path: PathBuf) -> Result<StartupConfig, ConfigError> {
         // A dangling link is an existing, broken configuration, just like invalid TOML
         let (report, source) = match path.symlink_metadata() {
-            Ok(_) => (Self::load_from_path_with_report(&path)?, "default"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                (Self::default().into_report(Vec::new()), "builtin")
-            }
+            Ok(_) => (
+                Self::load_from_path_with_report(&path)?,
+                ConfigOrigin::Default,
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
+                Self::default().into_report(Vec::new()),
+                ConfigOrigin::Builtin,
+            ),
             Err(error) => return Err(ConfigError::ReadFailed(error.to_string())),
         };
         Ok(StartupConfig {
@@ -103,32 +134,14 @@ impl Config {
         Ok(config.into_report(diagnostics))
     }
 
-    /// Load configuration from the default XDG config location, if present
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the default location cannot be resolved or an existing config file
-    /// cannot be read and parsed
-    pub fn load_default() -> Result<Self, ConfigError> {
-        let report = Self::load_default_with_report()?;
-        log_config_diagnostics(&report.diagnostics);
-        Ok(report.config)
-    }
-
-    /// Load default configuration with structured diagnostics
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the default location cannot be resolved or read
-    pub fn load_default_with_report() -> Result<ConfigLoadReport, ConfigError> {
-        Ok(Self::load_for_startup(None)?.report)
-    }
-
     fn into_report(mut self, mut diagnostics: Vec<crate::ConfigDiagnostic>) -> ConfigLoadReport {
-        let before = self.clone();
+        // Capture the diagnostic tree before mutation without cloning the entire typed config
+        let before = toml::Value::try_from(&self);
         apply_volume_backend(&mut self.widgets.volume);
         sanitize_config(&mut self);
-        diagnostics.extend(adjustment_diagnostics(&before, &self));
+        if let Ok(before) = before {
+            diagnostics.extend(adjustment_diagnostics(&before, &self));
+        }
         ConfigLoadReport {
             config: self,
             diagnostics,

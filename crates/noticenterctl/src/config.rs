@@ -76,24 +76,7 @@ pub fn run(command: ConfigCommand) -> Result<()> {
             // Checking an absent file must never report success for the built-in defaults
             let report = Config::load_from_path_with_report(&path)
                 .with_context(|| format!("check {}", path.display()))?;
-            let mut warnings = 0;
-            for diagnostic in report.diagnostics {
-                let kind = match diagnostic.kind {
-                    ConfigDiagnosticKind::Warning => {
-                        warnings += 1;
-                        "warning"
-                    }
-                    ConfigDiagnosticKind::Adjustment => "adjusted",
-                    ConfigDiagnosticKind::Note => "note",
-                };
-                let key = diagnostic.path.as_deref().unwrap_or("config");
-                let change = match (diagnostic.original, diagnostic.effective) {
-                    (Some(from), Some(to)) => format!(" ({from} -> {to})"),
-                    _ => String::new(),
-                };
-                let message = format!("{kind}: {key}: {}{change}", diagnostic.message);
-                write_stderr(&format!("{}\n", sanitize_log_value(&message, 512)))?;
-            }
+            let warnings = print_diagnostics(report.diagnostics)?;
             // Auto-detected backend changes are normal on a different machine
             if warnings > 0 {
                 bail!("configuration has {warnings} warning(s)");
@@ -104,4 +87,27 @@ pub fn run(command: ConfigCommand) -> Result<()> {
             ))
         }
     }
+}
+
+// Config checks fail on ignored keys while CSS checks still report all independent layers
+pub fn print_diagnostics(diagnostics: Vec<unixnotis_core::ConfigDiagnostic>) -> Result<usize> {
+    let mut warnings = 0;
+    for diagnostic in diagnostics {
+        let kind = match diagnostic.kind {
+            ConfigDiagnosticKind::Warning => {
+                warnings += 1;
+                "warning"
+            }
+            ConfigDiagnosticKind::Adjustment => "adjusted",
+            ConfigDiagnosticKind::Note => "note",
+        };
+        let key = diagnostic.path.as_deref().unwrap_or("config");
+        let change = match (diagnostic.original, diagnostic.effective) {
+            (Some(from), Some(to)) => format!(" ({from} -> {to})"),
+            _ => String::new(),
+        };
+        let message = format!("{kind}: {key}: {}{change}", diagnostic.message);
+        write_stderr(&format!("{}\n", sanitize_log_value(&message, 512)))?;
+    }
+    Ok(warnings)
 }
