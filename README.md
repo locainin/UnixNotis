@@ -17,7 +17,66 @@ git clone https://github.com/locainin/UnixNotis.wiki.git
 
 ### Configuration and Styling
 
-[See the wiki for more details.](https://github.com/locainin/UnixNotis/wiki)
+The installer creates a short, commented config. Run `noticenterctl config check` to
+check it and print its location. These commands work without a running daemon or D-Bus session.
+
+```sh
+noticenterctl config example          # Preview the starter in the terminal
+noticenterctl config example --full   # Print the stock settings
+noticenterctl config init             # Create the starter if the file is missing
+noticenterctl config check            # Check edits with the runtime parser
+```
+
+The default file is `$XDG_CONFIG_HOME/unixnotis/config.toml`, falling back to
+`$HOME/.config/unixnotis/config.toml`. For a separate profile, use
+`noticenterctl config init --config ./profile/config.toml` and
+`noticenterctl config check --config ./profile/config.toml`. Both commands prefer
+`--config` over `UNIXNOTIS_CONFIG_PATH` and the default location. Add `--full` to
+`init` for the expanded file. Neither form overwrites an existing file.
+
+Only include settings that differ from the defaults. This complete example sets the
+panel width to 420 logical pixels and its height to 85% of the available space.
+It keeps 50 closed notifications and silences popups and sounds from one app.
+
+```toml
+[panel]
+width = 420
+height = 85
+
+[panel.margin]
+right = 12
+
+[popups]
+anchor = "bottom-right"
+default_timeout_ms = 5000
+
+[history]
+max_entries = 50
+
+[[rules]]
+claimed_app = "Example"
+no_popup = true
+silent = true
+```
+
+Use the current TOML keys directly. There is no version field or automatic migration.
+Remove `config_version` from existing files. For example, the clear button label is
+`panel.clear_action.label`. Widget commands use explicit tables such as
+`{ mode = "direct", program = "date", args = ["+%H:%M"] }`. Only use
+`mode = "shell"` with a trusted `script` that needs shell syntax.
+
+`config check` exits unsuccessfully for a missing file, invalid TOML, or warnings
+such as ignored keys. It also reports runtime adjustments such as audio tool selection.
+Adjustments alone do not fail the check.
+
+The panel and popups reload accepted UI settings and CSS. Restart the daemon with
+the configured user service manager to apply changes to rules, history, or sound.
+Run `noticenterctl theme export-stock` to copy the five bundled stylesheets to a
+new `stock-theme` directory beside the config. Point the corresponding `[theme]`
+keys at the edited files, for example `base_css = "stock-theme/base.css"`.
+Run `noticenterctl css-check` to validate the active stylesheets.
+
+[More documentation in the wiki](https://github.com/locainin/UnixNotis/wiki)
 
 ## Features
 
@@ -29,7 +88,7 @@ git clone https://github.com/locainin/UnixNotis.wiki.git
 - Toast popup UI with configurable timeouts and styling.
 - D-Bus inhibit API for programmatic popup suppression.
 - MPRIS media integration with playback controls.
-- Hot-reloaded config and CSS for fast iteration.
+- Live reload of panel and popup settings and CSS.
 - CLI control via `noticenterctl`.
 - Structured health diagnostics through `noticenterctl doctor`.
 - Installer-managed startup through `systemd --user`, `dinit --user`, user runit, or user s6-rc.
@@ -91,6 +150,13 @@ scripts/package-release.sh v1.3.0
 ```
 
 ## Development
+
+Start with [the shared configuration module](crates/unixnotis-core/src/config).
+`schema.rs` checks keys, `io/load.rs` reads files, `runtime/` applies runtime limits,
+and `template.rs` generates both starter and expanded files. The
+[CLI commands](crates/noticenterctl/src/config.rs) and
+[installer](crates/unixnotis-installer/src/actions/config/provision.rs) use these same defaults.
+The panel and popups share [UI startup](crates/unixnotis-ui/src/startup.rs).
 
 ```sh
 cargo test --workspace
