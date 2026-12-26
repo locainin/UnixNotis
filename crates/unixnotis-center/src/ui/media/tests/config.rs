@@ -206,7 +206,7 @@ fn clearing_visible_media_resets_navigation_and_selection() {
 }
 
 #[gtk::test]
-fn width_reload_updates_the_whole_media_shell() {
+fn unallocated_media_uses_the_configured_width_without_expanding_the_panel() {
     let (_dir, mut state) = media_state();
     let config = state.config.clone();
     let shell = state
@@ -223,9 +223,9 @@ fn width_reload_updates_the_whole_media_shell() {
     for width in [640, 380] {
         state.panel.root.set_width_request(width);
         state.apply_media_config(&config);
-        assert_eq!(shell.width_request(), width);
-        assert_eq!(boundary.min_content_width(), width);
-        assert_eq!(boundary.max_content_width(), width);
+        assert_eq!(shell.width_request(), -1);
+        assert!(boundary.min_content_width() <= 0);
+        assert!(!boundary.propagates_natural_width());
         assert_eq!(row.width_request(), width);
     }
 }
@@ -338,4 +338,72 @@ fn fitted_feed_gives_space_to_a_live_player_and_reclaims_it() {
     state.apply_media_config(&state.config.clone());
     assert!(!section.get_visible());
     assert_eq!(scroller.max_content_height(), initial);
+}
+
+#[gtk::test]
+fn media_reload_uses_the_latest_viewport_width() {
+    let (_dir, mut state) = media_state();
+    let config = state.config.clone();
+    state.panel.root.set_width_request(604);
+    state.apply_media_config(&config);
+    let media = state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("media shell");
+    let boundary = media
+        .first_child()
+        .and_downcast::<gtk::ScrolledWindow>()
+        .expect("media viewport");
+    let row = find_with_class::<gtk::Box>(&media, hooks::media_shell::ROW).expect("media row");
+    let text =
+        find_with_class::<gtk::Box>(&media, hooks::media_shell::TEXT).expect("media text lane");
+    let viewport = boundary.hadjustment();
+    // Simulate a two-column allocation and then additional padding from a theme
+    viewport.set_page_size(400.0);
+    state.apply_media_config(&config);
+    assert_eq!(row.width_request(), 400);
+    let wide = text.width_request();
+    viewport.set_page_size(368.0);
+    state.apply_media_config(&config);
+    assert_eq!(row.width_request(), 368);
+    assert!(text.width_request() < wide);
+    viewport.set_page_size(400.0);
+    state.apply_media_config(&config);
+    assert_eq!(text.width_request(), wide);
+}
+
+#[gtk::test]
+fn allocated_player_keeps_transport_buttons_inside_the_viewport() {
+    let (_dir, mut state) = media_state();
+    state.panel.root.set_width_request(620);
+    state.apply_media_config(&state.config.clone());
+    state.panel_visible = true;
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Track")]));
+    let parent = &state.panel.sections.media_container;
+    let media = parent.first_child().expect("media shell");
+    let row = find_with_class::<gtk::Box>(&media, hooks::media_shell::ROW).expect("media row");
+    // A tiling compositor can override the window's default width, so constrain the cell
+    parent.remove(&media);
+    let cell = gtk::Box::builder()
+        .width_request(460)
+        .halign(gtk::Align::Center)
+        .build();
+    cell.append(&media);
+    let window = gtk::Window::builder().child(&cell).build();
+    window.present();
+    let context = gtk::glib::MainContext::default();
+    let settled = context.block_on(gtk::glib::future_with_timeout(
+        std::time::Duration::from_secs(2),
+        async {
+            while media.width() == 0 || row.width() != media.width() {
+                gtk::glib::timeout_future(std::time::Duration::from_millis(16)).await;
+            }
+        },
+    ));
+    let widths = (row.width(), media.width());
+    window.close();
+    assert!(settled.is_ok(), "row and viewport widths {widths:?}");
+    assert_eq!(widths, (460, 460));
 }

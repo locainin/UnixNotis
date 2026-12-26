@@ -12,13 +12,13 @@ use super::super::shell::MediaShellConfig;
 use super::widgets::{build_media_widget, build_media_width_boundary, build_navigation_button};
 
 #[gtk::test]
-fn media_width_boundary_applies_the_exact_content_budget_and_child() {
+fn media_width_boundary_isolates_wide_content() {
     // GTK may insert a viewport, so the real widget tree is checked end to end
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let boundary = build_media_width_boundary(&row, 438);
+    let boundary = build_media_width_boundary(&row);
 
-    assert_eq!(boundary.min_content_width(), 438);
-    assert_eq!(boundary.max_content_width(), 438);
+    row.set_width_request(800);
+    assert!(boundary.measure(gtk::Orientation::Horizontal, -1).0 < 438);
     assert!(!boundary.propagates_natural_width());
     assert_eq!(
         boundary.policy(),
@@ -76,7 +76,7 @@ fn media_widget_build_keeps_width_requests_in_the_panel_coordinate_space() {
         &shell,
     );
 
-    assert_eq!(parts.root.width_request(), 438);
+    assert_eq!(parts.root.width_request(), -1);
     assert_eq!(parts.root.height_request(), -1);
     assert_eq!(parts.card.root.width_request(), -1);
     assert_eq!(parts.card.root.height_request(), shell.card_height_px);
