@@ -1,6 +1,5 @@
-//! Theme values and safely resolved icon assets
+//! Theme values and decoration geometry
 
-pub(in crate::config) mod corners;
-pub(in crate::config) mod decorations;
-pub(in crate::config) mod icon_assets;
-pub(in crate::config) mod theme;
+pub(super) mod corners;
+pub(super) mod decorations;
+pub(super) mod theme;

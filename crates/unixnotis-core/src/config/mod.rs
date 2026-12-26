@@ -4,6 +4,7 @@
 
 mod appearance;
 mod command;
+mod icon_assets;
 mod installer_settings;
 mod layout;
 mod loading;
@@ -15,7 +16,7 @@ mod types;
 mod validation;
 mod widgets;
 
-pub(in crate::config) use appearance::{corners, decorations, icon_assets, theme};
+pub(in crate::config) use appearance::{corners, decorations, theme};
 pub use corners::CutCorners;
 pub use decorations::NotificationDecorationConfig;
 pub use diagnostics::{
