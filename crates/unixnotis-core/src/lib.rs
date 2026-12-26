@@ -21,6 +21,7 @@ pub mod config;
 pub mod control;
 pub mod css;
 pub mod embedded;
+pub mod file_watch;
 pub mod filesystem;
 pub mod model;
 pub mod notification_daemons;

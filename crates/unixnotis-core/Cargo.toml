@@ -8,6 +8,7 @@ license.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 image.workspace = true
+notify.workspace = true
 resvg.workspace = true
 rustix.workspace = true
 serde.workspace = true

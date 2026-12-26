@@ -7,7 +7,6 @@ mod manager;
 mod overrides;
 mod reload;
 mod subscription;
-mod watch;
 
 pub use loader::CssLayerSource;
 pub use manager::{CssKind, CssLayerReload, CssManager, CssProviderLayer, CssReloadReport};

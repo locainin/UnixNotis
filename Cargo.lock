@@ -3741,6 +3741,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "image",
+ "notify",
  "proptest",
  "resvg",
  "rustix",
