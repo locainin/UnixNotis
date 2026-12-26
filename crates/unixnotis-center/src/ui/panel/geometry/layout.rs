@@ -101,11 +101,7 @@ pub(in crate::ui) fn configure_window(
     config: &Config,
     reserved: Option<Margins>,
 ) -> i32 {
-    let monitor = if let Some(output) = config.panel.output.as_ref() {
-        monitor::find_monitor(output).or_else(monitor::default_monitor)
-    } else {
-        monitor::default_monitor()
-    };
+    let monitor = monitor::configured_monitor(config.panel.output.as_deref());
     if let Some(monitor) = monitor.as_ref() {
         panel.window.set_monitor(Some(monitor));
     }
@@ -124,6 +120,18 @@ pub(in crate::ui) fn configure_window(
 fn feed_limits(height: i32, chrome: i32, minimum: u16) -> (i32, i32) {
     let available = height.saturating_sub(chrome).max(1);
     (i32::from(minimum).clamp(1, available), available)
+}
+
+pub(in crate::ui) fn refit_content(
+    panel: &PanelWidgets,
+    config: &Config,
+    reserved: Option<Margins>,
+) {
+    // Changing the space above the feed should leave the live layer anchors alone
+    let monitor = monitor::configured_monitor(config.panel.output.as_deref());
+    if let Some(height) = resolve_panel_height(config, monitor.as_ref(), reserved) {
+        size_content(panel, height, &config.panel);
+    }
 }
 
 pub(in crate::ui) fn size_content(

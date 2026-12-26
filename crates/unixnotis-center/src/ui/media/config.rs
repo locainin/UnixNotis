@@ -23,7 +23,6 @@ impl UiState {
             return;
         };
 
-        self.panel.sections.media_container.set_visible(true);
         let panel_width = super::super::panel::geometry::requested_panel_width(&self.panel.root);
         if let Some(media) = self.media.as_ref() {
             if media.matches_layout(&config.media) {

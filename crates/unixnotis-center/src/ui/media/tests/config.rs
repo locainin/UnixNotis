@@ -311,3 +311,31 @@ fn panel_hooks_follow_the_displayed_player_across_reload() {
     assert!(!root.has_css_class("unixnotis-media-playing"));
     assert!(!root.has_css_class("unixnotis-media-paused"));
 }
+
+#[gtk::test]
+fn fitted_feed_gives_space_to_a_live_player_and_reclaims_it() {
+    let (_dir, mut state) = media_state();
+    state.config.panel.fit_content = true;
+    state.config.panel.height = 90;
+    state.config.widgets.rows =
+        unixnotis_core::Config::parse("[widgets]\nrows=[[{group='player',rows=[['media']]}]]")
+            .expect("media-only group")
+            .widgets
+            .rows;
+    state.mount_widget_layout();
+    let section = state.panel.sections.media_container.clone();
+    assert!(!section.get_visible());
+    state.apply_panel_request(unixnotis_core::PanelRequest::open());
+    let scroller = state.panel.sections.scroller.clone();
+    let initial = scroller.max_content_height();
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Player")]));
+    assert!(section.get_visible());
+    assert!(
+        scroller.max_content_height() < initial,
+        "feed still has {initial}px"
+    );
+    state.handle_event(UiEvent::MediaUpdated(Vec::new()));
+    state.apply_media_config(&state.config.clone());
+    assert!(!section.get_visible());
+    assert_eq!(scroller.max_content_height(), initial);
+}

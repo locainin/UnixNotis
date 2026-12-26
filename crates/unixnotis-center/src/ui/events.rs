@@ -170,8 +170,15 @@ impl UiState {
                 self.log_debug(PanelDebugLevel::Verbose, || {
                     format!("media updated: {} players", infos.len())
                 });
+                let was_visible = self.panel.sections.media_container.get_visible();
                 self.pending_media = Some(infos);
                 self.apply_pending_media();
+                // Track the first and last player without resizing on every track change
+                if self.config.panel.fit_content
+                    && self.panel.sections.media_container.get_visible() != was_visible
+                {
+                    panel::geometry::refit_content(&self.panel, &self.config, self.work_area);
+                }
             }
             UiEvent::ClickOutside => {
                 // The watcher may have queued this event before a reload disabled closing

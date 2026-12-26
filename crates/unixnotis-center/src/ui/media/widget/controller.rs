@@ -37,6 +37,12 @@ impl MediaWidget {
             config,
             &shell,
         ));
+        // Collapse the outer section and its row spacing when the last player leaves
+        parts
+            .root
+            .bind_property("visible", &panel.sections.media_container, "visible")
+            .sync_create()
+            .build();
         panel.sections.media_container.append(&parts.root);
 
         // The buttons can live inside the card itself. Weak ownership breaks that cycle
