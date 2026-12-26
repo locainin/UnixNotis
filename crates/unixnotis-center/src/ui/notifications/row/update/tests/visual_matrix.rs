@@ -269,7 +269,7 @@ fn malformed_conversation_avatar_falls_back_to_valid_content_media() {
         channels: 4,
         data: vec![9, 8, 7, 255],
     };
-    let data = row_data(
+    let mut data = row_data(
         Rc::new(notification),
         RowFlags {
             show_avatar: true,
@@ -279,8 +279,16 @@ fn malformed_conversation_avatar_falls_back_to_valid_content_media() {
     );
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
 
+    data.presentation.layout = unixnotis_core::Config::parse(
+        "[panel.notification_layout]\navatar_size = 24\nthumbnail_size = 80",
+    )
+    .expect("thumbnail size")
+    .panel
+    .notification_layout;
     update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
 
+    assert_eq!(row.thumbnail.pixel_size(), 80);
+    assert_eq!(row.thumbnail.width_request(), 80);
     assert!(row.thumbnail.get_visible());
     assert!(row.thumbnail.paintable().is_some());
     assert!(row
@@ -318,6 +326,12 @@ fn malformed_conversation_avatar_falls_back_to_valid_content_media() {
             ..Default::default()
         },
     );
+    data.presentation.layout = unixnotis_core::Config::parse(
+        "[panel.notification_layout]\navatar_size = 24\nthumbnail_size = 80",
+    )
+    .expect("thumbnail size")
+    .panel
+    .notification_layout;
     update_notification_row(&row, &hidden_data, &IconResolver::new(), &command_tx);
     assert!(row.thumbnail.paintable().is_none());
     assert!(!row.thumbnail.get_visible());

@@ -248,6 +248,17 @@ pub(in crate::ui::notifications) fn update_notification_row(
     // A semantic role is not enough to reserve a slot; the bounded texture must exist
     let has_thumbnail =
         actual_visual != PanelLeadVisual::None && row.thumbnail.paintable().is_some();
+    if has_thumbnail {
+        // Choose after fallback so malformed avatars never dictate the content image size
+        let layout = data.presentation.layout;
+        let size = i32::from(if actual_visual == PanelLeadVisual::ConversationAvatar {
+            layout.avatar_size
+        } else {
+            layout.thumbnail_size
+        });
+        row.thumbnail.set_pixel_size(size);
+        row.thumbnail.set_size_request(size, size);
+    }
     apply_visual_state(
         row,
         data,

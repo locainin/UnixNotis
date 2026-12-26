@@ -122,8 +122,6 @@ pub(in crate::ui::notifications) fn build_notification_row(
 
     let thumbnail = gtk::Image::new();
     thumbnail.add_css_class(hooks::panel_card::THUMBNAIL);
-    thumbnail.set_pixel_size(56);
-    thumbnail.set_size_request(56, 56);
     thumbnail.set_visible(false);
 
     let text_stack = gtk::Box::new(gtk::Orientation::Vertical, 2);

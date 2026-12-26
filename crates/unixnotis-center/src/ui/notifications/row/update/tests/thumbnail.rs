@@ -170,7 +170,7 @@ fn update_notification_row_shows_thumbnail_when_config_and_image_allow_it() {
 }
 
 #[gtk::test]
-fn conversation_avatar_uses_the_master_panel_lead_slot_by_default() {
+fn conversation_avatar_resizes_on_row_reuse() {
     let (_root, row) = notification_row();
     let mut notification = sample_notification();
     notification.image.sender_visual_role =
@@ -184,7 +184,7 @@ fn conversation_avatar_uses_the_master_panel_lead_slot_by_default() {
         channels: 4,
         data: vec![255, 0, 0, 255],
     };
-    let data = row_data(Rc::new(notification), RowFlags::default());
+    let mut data = row_data(Rc::new(notification), RowFlags::default());
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
 
     update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
@@ -195,6 +195,17 @@ fn conversation_avatar_uses_the_master_panel_lead_slot_by_default() {
     assert!(row.thumbnail.get_visible());
     assert!(row.thumbnail.paintable().is_some());
     assert!(!row.thumbnail.has_css_class("unixnotis-panel-sender-visual"));
+
+    // A recycled row must follow the new size even for the same notification
+    data.presentation.layout =
+        unixnotis_core::Config::parse("[panel.notification_layout]\navatar_size = 32")
+            .expect("avatar size")
+            .panel
+            .notification_layout;
+    update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
+    assert_eq!(row.thumbnail.pixel_size(), 32);
+    assert_eq!(row.thumbnail.width_request(), 32);
+    assert_eq!(row.thumbnail.height_request(), 32);
 }
 
 #[gtk::test]
