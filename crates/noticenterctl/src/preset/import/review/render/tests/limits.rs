@@ -3,27 +3,27 @@
 use super::super::measure::measured_review_size;
 use super::super::model::ReviewDetail;
 use super::{
-    render_exec_content_review_with_style, ImportedExecCommand, ImportedExecContent,
-    ImportedExecFile, PathBuf, ReviewStyle, MAX_COMPLETE_REVIEW_OUTPUT_BYTES,
+    render_exec_content_review_with_style, BundleFile, ImportedExecCommand, ImportedExecContent,
+    PathBuf, ReviewStyle, MAX_COMPLETE_REVIEW_OUTPUT_BYTES,
 };
 
 #[test]
 fn exec_review_uses_metadata_when_escaped_bodies_exceed_aggregate_limit() {
     // NUL is valid UTF-8 but expands from one byte to an eight-byte visible escape
     let files = (0..32)
-        .map(|index| ImportedExecFile {
+        .map(|index| BundleFile {
             relative_path: PathBuf::from(format!("assets/control-heavy-{index}.txt")),
             contents: vec![0; 32 * 1_024],
             mode: 0o644,
         })
-        .collect();
+        .collect::<Vec<_>>();
     let review = render_exec_content_review_with_style(
         &ImportedExecContent {
             commands: vec![ImportedExecCommand {
                 slot: "widgets.stats[0].cmd".to_string(),
                 command: "sh assets/control-heavy-0.txt".to_string(),
             }],
-            files,
+            files: files.iter().collect(),
         },
         ReviewStyle { color: false },
     );
@@ -67,26 +67,31 @@ fn exec_review_uses_summary_when_metadata_alone_exceeds_aggregate_limit() {
 
 #[test]
 fn exec_review_accepts_output_at_the_exact_aggregate_limit() {
-    let mut content = ImportedExecContent {
-        commands: vec![ImportedExecCommand {
-            slot: "widgets.stats[0].cmd".to_string(),
-            command: "sh assets/exact-0.txt".to_string(),
-        }],
-        files: (0..128)
-            .map(|index| ImportedExecFile {
-                relative_path: PathBuf::from(format!("assets/exact-{index}.txt")),
-                contents: if index == 127 {
-                    Vec::new()
-                } else {
-                    vec![b'x'; 64 * 1_024]
-                },
-                mode: 0o644,
-            })
-            .collect(),
-    };
+    fn review_content(files: &[BundleFile]) -> ImportedExecContent<'_> {
+        ImportedExecContent {
+            commands: vec![ImportedExecCommand {
+                slot: "widgets.stats[0].cmd".to_string(),
+                command: "sh assets/exact-0.txt".to_string(),
+            }],
+            files: files.iter().collect(),
+        }
+    }
+
+    let mut files = (0..128)
+        .map(|index| BundleFile {
+            relative_path: PathBuf::from(format!("assets/exact-{index}.txt")),
+            contents: if index == 127 {
+                Vec::new()
+            } else {
+                vec![b'x'; 64 * 1_024]
+            },
+            mode: 0o644,
+        })
+        .collect::<Vec<_>>();
 
     // Header digit changes can shift the target by a few bytes, so converge on the exact size
     for _ in 0..8 {
+        let content = review_content(&files);
         let measured = measured_review_size(
             &content,
             ReviewStyle { color: false },
@@ -97,7 +102,7 @@ fn exec_review_accepts_output_at_the_exact_aggregate_limit() {
         if measured == MAX_COMPLETE_REVIEW_OUTPUT_BYTES {
             break;
         }
-        let final_body = &mut content.files[127].contents;
+        let final_body = &mut files[127].contents;
         if measured < MAX_COMPLETE_REVIEW_OUTPUT_BYTES {
             final_body.extend(std::iter::repeat_n(
                 b'x',
@@ -113,6 +118,7 @@ fn exec_review_accepts_output_at_the_exact_aggregate_limit() {
         }
     }
 
+    let content = review_content(&files);
     let measured = measured_review_size(
         &content,
         ReviewStyle { color: false },

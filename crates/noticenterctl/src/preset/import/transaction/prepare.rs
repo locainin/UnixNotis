@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, Context, Result};
 
-use super::super::super::archive::read_bundle;
+use super::super::super::archive::{read_bundle, BundleFile};
 use super::super::super::css_asset_refs::{
     collect_external_css_asset_refs_from_bundle, ExternalCssAssetRef,
 };
@@ -15,10 +15,7 @@ use super::super::super::pathing::{
     parse_except_paths, relative_path_matches_exclusion, validate_preset_bundle_path,
 };
 use super::super::css_assets::harden_imported_css_assets;
-use super::super::review::checks::{
-    collect_imported_exec_content, validate_imported_command_paths_stay_in_root,
-    validate_imported_icon_assets, validate_imported_theme_paths_stay_in_root, ImportedExecContent,
-};
+use super::super::review::checks::{review_import_config, ImportedExecContent};
 use super::plan::{build_import_plan, ImportPlan};
 use unixnotis_core::MAX_CONFIG_BYTES;
 
@@ -76,39 +73,25 @@ pub(in crate::preset) fn prepare_import(
         &local_bytes
     };
 
-    let included_bundle_files = bundle
-        .files
-        .iter()
-        // Warning and review prompts should only talk about files that will actually be applied
-        .filter(|file| !relative_path_matches_exclusion(&file.relative_path, &exclusions))
-        .cloned()
-        .collect::<Vec<_>>();
-
-    // This closes both bundled and kept-local config chains before any file is written
-    validate_imported_theme_paths_stay_in_root(config_dir, effective_config_bytes)?;
-    // Explicit path commands should stay inside the shared config root too
-    validate_imported_command_paths_stay_in_root(config_dir, effective_config_bytes)?;
-    // Widget image assets must stay config-relative even though missing optional files can fall back at runtime
-    validate_imported_icon_assets(effective_config_bytes, &included_bundle_files)?;
-    // Shared presets default to data-only imports unless the caller explicitly trusts exec content
-    let exec_content =
-        collect_imported_exec_content(effective_config_bytes, &included_bundle_files)?;
-    // The exec review prompt must run before the CSS prompt so trust comes first
+    // Filter the original and transformed bundles alike, including any generated CSS assets
+    let included =
+        |file: &&BundleFile| !relative_path_matches_exclusion(&file.relative_path, &exclusions);
+    let exec_content = review_import_config(
+        config_dir,
+        effective_config_bytes,
+        bundle.files.iter().filter(included).collect(),
+    )?;
+    // Confirm executable content before CSS processing changes the reviewed files
     confirm_exec_content(&exec_content, trust_policy.allow_exec)?;
-    // Release the first validation snapshot before image decoding allocates bounded pixel buffers
     drop(exec_content);
-    drop(included_bundle_files);
+
     // Local and embedded images become bounded PNG files before GTK can inspect their source bytes
     harden_imported_css_assets(config_dir, &mut bundle.files, &exclusions)?;
-    let included_bundle_files = bundle
-        .files
-        .iter()
-        .filter(|file| !relative_path_matches_exclusion(&file.relative_path, &exclusions))
-        .cloned()
-        .collect::<Vec<_>>();
     // External references need a deliberate expert flag in addition to any terminal confirmation
-    let external_css_refs =
-        collect_external_css_asset_refs_from_bundle(config_dir, &included_bundle_files)?;
+    let external_css_refs = collect_external_css_asset_refs_from_bundle(
+        config_dir,
+        bundle.files.iter().filter(included),
+    )?;
     if !external_css_refs.is_empty() && !trust_policy.allow_external_css {
         let details =
             super::super::review::prompts::format_external_css_ref_lines(&external_css_refs);

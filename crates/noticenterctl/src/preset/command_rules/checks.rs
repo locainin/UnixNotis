@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 use unixnotis_core::Config;
 
 use super::super::pathing::normalize_lexical_path;
@@ -112,17 +112,4 @@ pub fn validate_config_command_paths_stay_in_root(
         mode_label,
         first.slot
     ))
-}
-
-pub fn validate_command_paths_in_config_bytes(
-    config_dir: &Path,
-    config_bytes: &[u8],
-    mode_label: &str,
-) -> Result<()> {
-    // Byte validation is used before imported configuration reaches the live directory
-    let config_text =
-        std::str::from_utf8(config_bytes).context("preset config.toml is not valid UTF-8")?;
-    let config =
-        Config::parse(config_text).context("parse bundled config.toml for command path checks")?;
-    validate_config_command_paths_stay_in_root(config_dir, &config, mode_label)
 }

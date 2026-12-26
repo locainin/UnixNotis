@@ -9,6 +9,7 @@ mod config_root;
 pub mod css_asset_refs;
 mod export;
 mod filesystem;
+mod icon_assets;
 mod import;
 mod inspect;
 mod manifest;

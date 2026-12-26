@@ -1,7 +1,4 @@
-use super::super::checks::{
-    collect_imported_exec_content, validate_imported_command_paths_stay_in_root,
-    validate_imported_icon_assets, validate_imported_theme_paths_stay_in_root,
-};
+use super::super::checks::{review_import_config, ImportedExecContent};
 use crate::preset::archive::BundleFile;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,13 +19,17 @@ fn temp_root(name: &str) -> PathBuf {
     ))
 }
 
+fn review<'a>(config: &[u8], files: &'a [BundleFile]) -> anyhow::Result<ImportedExecContent<'a>> {
+    review_import_config(&temp_root("review"), config, files.iter().collect())
+}
+
 #[test]
 fn imported_theme_checks_reject_parent_traversal_targets() {
     // `../` theme paths should be treated the same as any other root escape
     let config_dir = temp_root("relative-escape");
     let config = b"[theme]\nbase_css = \"../escaped-base.css\"\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n";
 
-    let error = validate_imported_theme_paths_stay_in_root(&config_dir, config)
+    let error = review_import_config(&config_dir, config, Vec::new())
         .expect_err("reject relative theme escape");
 
     assert!(error
@@ -42,7 +43,7 @@ fn imported_command_checks_reject_absolute_plugin_command() {
     let config_dir = temp_root("outside-command");
     let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n";
 
-    let error = validate_imported_command_paths_stay_in_root(&config_dir, config)
+    let error = review_import_config(&config_dir, config, Vec::new())
         .expect_err("reject outside command path");
 
     assert!(error
@@ -59,7 +60,7 @@ icon = "drive-harddisk-symbolic"
 icon_asset = "assets/ram.svg"
 "#;
 
-    validate_imported_icon_assets(config, &[]).expect("valid optional icon asset reference");
+    review(config, &[]).expect("valid optional icon asset reference");
 }
 
 #[test]
@@ -75,8 +76,8 @@ title = "Weather"
 icon_asset = "/etc/passwd"
 "#;
 
-    assert!(validate_imported_icon_assets(escape, &[]).is_err());
-    assert!(validate_imported_icon_assets(absolute, &[]).is_err());
+    assert!(review(escape, &[]).is_err());
+    assert!(review(absolute, &[]).is_err());
 }
 
 #[test]
@@ -92,8 +93,8 @@ title = "Run"
 icon_asset = "assets/run.sh"
 "#;
 
-    assert!(validate_imported_icon_assets(remote, &[]).is_err());
-    assert!(validate_imported_icon_assets(script, &[]).is_err());
+    assert!(review(remote, &[]).is_err());
+    assert!(review(script, &[]).is_err());
 }
 
 #[test]
@@ -109,9 +110,9 @@ icon_asset = "assets/ram.svg"
         mode,
     };
 
-    assert!(validate_imported_icon_assets(config, &[file(b"not svg".to_vec(), 0o644)]).is_err());
-    assert!(validate_imported_icon_assets(config, &[file(vec![b' '; 2_097_153], 0o644)]).is_err());
-    assert!(validate_imported_icon_assets(
+    assert!(review(config, &[file(b"not svg".to_vec(), 0o644)]).is_err());
+    assert!(review(config, &[file(vec![b' '; 2_097_153], 0o644)]).is_err());
+    assert!(review(
         config,
         &[file(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>"#.to_vec(),
@@ -134,15 +135,19 @@ icon_asset = "assets/ram.svg"
         mode: 0o644,
     }];
 
-    validate_imported_icon_assets(config, &files).expect("safe bundled SVG");
+    review(config, &files).expect("safe bundled SVG");
 }
 
 #[test]
 fn imported_icon_asset_checks_reject_namespaced_external_image_nodes() {
     let config = br#"
 [[widgets.cards]]
+title = "First"
+icon_asset = "   "
+
+[[widgets.cards]]
 title = "Probe"
-icon_asset = "assets/probe.svg"
+icon_asset = "  assets/probe.svg  "
 "#;
     let files = [BundleFile {
         relative_path: PathBuf::from("assets/probe.svg"),
@@ -150,10 +155,12 @@ icon_asset = "assets/probe.svg"
         mode: 0o644,
     }];
 
-    let error = validate_imported_icon_assets(config, &files)
+    let error = review(config, &files)
         .expect_err("namespaced image elements must not reach usvg's file resolver");
 
-    assert!(error.to_string().contains("unsafe icon asset"));
+    assert!(error
+        .to_string()
+        .contains("widgets.cards[1].icon_asset references unsafe icon asset assets/probe.svg"));
 }
 
 #[test]
@@ -166,7 +173,7 @@ label = "Probe"
 cmd = { mode = "direct", program = "scripts/check.sh" }
 "#;
 
-    let content = collect_imported_exec_content(config, &[]).expect("collect exec content");
+    let content = review(config, &[]).expect("collect exec content");
 
     assert_eq!(content.commands.len(), 1);
     assert_eq!(content.commands[0].slot, "widgets.stats[0].cmd");
@@ -181,8 +188,7 @@ fn imported_exec_collection_ignores_unknown_command_keys_and_keeps_real_command(
     }
     config.push_str("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"sh\", args = [\"assets/payload.dat\"] }\n");
 
-    let content = collect_imported_exec_content(config.as_bytes(), &[])
-        .expect("collect only typed command fields");
+    let content = review(config.as_bytes(), &[]).expect("collect only typed command fields");
 
     assert_eq!(content.commands.len(), 1);
     assert_eq!(content.commands[0].slot, "widgets.stats[0].cmd");
@@ -222,7 +228,7 @@ cmd = { mode = "direct", program = "card-command" }
 command = { mode = "direct", program = "card-plugin" }
 "#;
 
-    let content = collect_imported_exec_content(config, &[]).expect("collect known commands");
+    let content = review(config, &[]).expect("collect known commands");
     let slots = content
         .commands
         .iter()
@@ -255,7 +261,7 @@ command = { mode = "direct", program = "card-plugin" }
 
 #[test]
 fn imported_exec_collection_does_not_include_runtime_defaults() {
-    let content = collect_imported_exec_content(b"", &[]).expect("parse data-only config");
+    let content = review(b"", &[]).expect("parse data-only config");
 
     assert!(content.commands.is_empty());
     assert!(content.files.is_empty());
@@ -280,8 +286,7 @@ base_css = "base.css"
         },
     ];
 
-    let content =
-        collect_imported_exec_content(config, &bundle_files).expect("collect script payload");
+    let content = review(config, &bundle_files).expect("collect script payload");
 
     assert!(content.commands.is_empty());
     assert_eq!(content.files.len(), 2);
@@ -322,11 +327,17 @@ cmd = { mode = "direct", program = "scripts/check.sh" }
         },
     ];
 
-    let content =
-        collect_imported_exec_content(config, &bundle_files).expect("collect trusted exec");
+    let content = review(config, &bundle_files).expect("collect trusted exec");
 
     assert_eq!(content.commands.len(), 1);
     assert_eq!(content.files.len(), 3);
+    // Reviewing neighbors must reuse the archive buffers even for large payloads
+    for (reviewed, source) in content.files.iter().zip(&bundle_files) {
+        assert!(std::ptr::eq(
+            reviewed.contents.as_slice(),
+            source.contents.as_slice()
+        ));
+    }
     assert!(content
         .files
         .iter()
@@ -357,8 +368,8 @@ fn imported_exec_collection_inventories_plain_payloads_for_each_command_form() {
             mode: 0o644,
         }];
 
-        let content = collect_imported_exec_content(config.as_bytes(), &files)
-            .expect("collect command-backed plain payload");
+        let content =
+            review(config.as_bytes(), &files).expect("collect command-backed plain payload");
 
         assert_eq!(content.commands.len(), 1);
         assert_eq!(content.files.len(), 1);
@@ -374,7 +385,7 @@ fn imported_exec_collection_ignores_plain_assets_without_commands() {
         mode: 0o644,
     }];
 
-    let content = collect_imported_exec_content(b"", &files).expect("collect data-only bundle");
+    let content = review(b"", &files).expect("collect data-only bundle");
 
     assert!(content.commands.is_empty());
     assert!(content.files.is_empty());

@@ -16,9 +16,9 @@ use crate::preset::pathing::normalize_lexical_path;
 
 const MAX_COLLECTED_CSS_REFERENCES: usize = 4_096;
 
-pub(in crate::preset) fn collect_external_css_asset_refs_from_bundle(
+pub(in crate::preset) fn collect_external_css_asset_refs_from_bundle<'a>(
     config_dir: &Path,
-    files: &[BundleFile],
+    files: impl IntoIterator<Item = &'a BundleFile>,
 ) -> Result<Vec<ExternalCssAssetRef>> {
     let mut refs = Vec::new();
 

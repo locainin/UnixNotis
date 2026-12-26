@@ -1,8 +1,8 @@
 //! Complete and per-item review rendering coverage
 
 use super::{
-    render_exec_content_review_with_style, ImportedExecCommand, ImportedExecContent,
-    ImportedExecFile, PathBuf, ReviewStyle,
+    render_exec_content_review_with_style, BundleFile, ImportedExecCommand, ImportedExecContent,
+    PathBuf, ReviewStyle,
 };
 
 #[test]
@@ -13,7 +13,7 @@ fn exec_review_renders_complete_commands_files_and_metadata() {
                 slot: "widgets.stats[0].cmd".to_string(),
                 command: "scripts/check.sh".to_string(),
             }],
-            files: vec![ImportedExecFile {
+            files: vec![&BundleFile {
                 relative_path: PathBuf::from("scripts/check.sh"),
                 contents: b"#!/bin/sh\necho ok\n".to_vec(),
                 mode: 0o755,
@@ -44,7 +44,7 @@ fn exec_review_escapes_terminal_controls_without_hiding_text() {
                 slot: "widgets.stats[0].cmd\u{001b}[2J".to_string(),
                 command: "scripts/check.sh\nnext\u{202e}spoof".to_string(),
             }],
-            files: vec![ImportedExecFile {
+            files: vec![&BundleFile {
                 relative_path: PathBuf::from("scripts/check\u{001b}[2J.sh"),
                 contents,
                 mode: 0o755,
@@ -76,15 +76,18 @@ fn exec_review_shows_every_command_and_file_without_count_omissions() {
         })
         .collect();
     let files = (0..33)
-        .map(|index| ImportedExecFile {
+        .map(|index| BundleFile {
             relative_path: PathBuf::from(format!("scripts/{index}")),
             contents: b"true\n".to_vec(),
             mode: 0o755,
         })
-        .collect();
+        .collect::<Vec<_>>();
 
     let review = render_exec_content_review_with_style(
-        &ImportedExecContent { commands, files },
+        &ImportedExecContent {
+            commands,
+            files: files.iter().collect(),
+        },
         ReviewStyle { color: false },
     );
 
@@ -110,7 +113,7 @@ fn exec_review_shows_long_command_and_script_suffixes_in_full() {
                 slot: "widgets.stats[0].cmd".to_string(),
                 command: command.clone(),
             }],
-            files: vec![ImportedExecFile {
+            files: vec![&BundleFile {
                 relative_path: PathBuf::from("scripts/long-helper"),
                 contents: script.into_bytes(),
                 mode: 0o755,
@@ -133,7 +136,7 @@ fn exec_review_marks_oversized_text_as_incomplete() {
                 slot: "widgets.stats[0].cmd".to_string(),
                 command: "sh assets/large.txt".to_string(),
             }],
-            files: vec![ImportedExecFile {
+            files: vec![&BundleFile {
                 relative_path: PathBuf::from("assets/large.txt"),
                 contents: vec![b'x'; 70 * 1_024],
                 mode: 0o644,
@@ -178,7 +181,7 @@ fn exec_review_marks_opaque_binary_files_as_incomplete() {
                 slot: "widgets.stats[0].cmd".to_string(),
                 command: "loader assets/module.so".to_string(),
             }],
-            files: vec![ImportedExecFile {
+            files: vec![&BundleFile {
                 relative_path: PathBuf::from("assets/module.so"),
                 contents,
                 mode: 0o644,
