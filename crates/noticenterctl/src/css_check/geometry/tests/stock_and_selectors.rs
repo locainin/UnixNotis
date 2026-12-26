@@ -202,19 +202,21 @@ fn suppresses_small_panel_count_badge_width_override() {
 
 #[test]
 fn warns_for_quick_slider_width_override_on_known_class() {
-    // Widget-side hooks need the same loud custom behavior as panel and popup hooks
-    let css = r"
-        .unixnotis-quick-slider {
-            min-width: 280px;
-            padding: 12px 32px;
-            border: 1px solid red;
-        }
-    ";
-
+    let config = Config::parse(
+        r#"[widgets]
+        rows = [["volume", "stat.cpu"]]"#,
+    )
+    .expect("slider layout");
     let mut model = GeometryModel::default();
-    let warnings = collect_geometry_from_contents(css, &mut model);
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contains("does not model its width yet"));
+    let warnings = collect_geometry_from_contents(
+        ".unixnotis-quick-slider { min-width: 280px; padding: 12px 32px; }",
+        &mut model,
+    );
+    assert!(warnings.is_empty());
+    assert!(model
+        .finalize_warnings(&config)
+        .iter()
+        .any(|w| w.contains("widget row 1")));
 }
 
 #[test]

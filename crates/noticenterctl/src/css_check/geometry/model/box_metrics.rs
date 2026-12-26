@@ -71,6 +71,12 @@ impl BoxMetrics {
         content_size(self.width, self.min_width, fallback_px) + self.outer_insets_px()
     }
 
+    // CSS minima can grow a container but cannot shrink the grid inside it
+    pub(super) fn enclosing_width_px(&self, children: i64) -> i64 {
+        self.outer_width_px(0)
+            .max(children + self.outer_insets_px())
+    }
+
     pub(in super::super) fn outer_insets_px(&self) -> i64 {
         self.margin.horizontal() + self.inner_insets_px()
     }

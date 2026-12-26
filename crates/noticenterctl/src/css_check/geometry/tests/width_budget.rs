@@ -282,3 +282,59 @@ fn extreme_media_boxes_still_report_width_pressure() {
     let warnings = model.finalize_warnings(&Config::default());
     assert!(warnings.iter().any(|w| w.contains("media row")));
 }
+
+#[test]
+fn custom_rows_replace_fixed_column_pressure() {
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-stat-card { min-width: 190px; }", &mut model);
+    let stacked = Config::parse(
+        r#"[widgets]
+        rows = [["stat.cpu"], ["stat.ram"], ["stat.battery"]]"#,
+    )
+    .expect("stacked stats");
+    assert!(!model
+        .finalize_warnings(&stacked)
+        .iter()
+        .any(|w| w.contains("stat grid")));
+    let across = Config::parse(
+        r#"[widgets]
+        stat_columns = 1
+        rows = [["stat.cpu", "stat.ram", "stat.battery"]]"#,
+    )
+    .expect("horizontal stats");
+    assert!(model
+        .finalize_warnings(&across)
+        .iter()
+        .any(|w| w.contains("widget row 1") && w.contains("586px")));
+}
+
+#[test]
+fn nested_rows_budget_the_widest_child_with_its_span() {
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-stat-card { min-width: 210px; }", &mut model);
+    let config = Config::parse(
+        r#"[widgets]
+        rows = [[{group="pair", span=2, rows=[["stat.cpu", "stat.ram"]]}, "brightness"]]"#,
+    )
+    .expect("nested row");
+    let warnings = model.finalize_warnings(&config);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("widget row 1") && w.contains("646px")),
+        "{warnings:?}"
+    );
+    assert!(!warnings.iter().any(|w| w.contains("stat grid")));
+}
+
+#[test]
+fn enabling_a_single_card_does_not_add_the_entire_stock_panel_width() {
+    let mut config = Config::default();
+    config.widgets.cards[0].enabled = true;
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-info-card { min-width: 160px; }", &mut model);
+    assert!(!model
+        .finalize_warnings(&config)
+        .iter()
+        .any(|w| w.contains("card grid")));
+}
