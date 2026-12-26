@@ -44,3 +44,18 @@ fn desktop_index_rejects_empty_lookup_keys() {
 
     assert_eq!(index.icons_for("  "), None);
 }
+
+#[test]
+fn icon_priority_preserves_normalized_desktop_ids() {
+    let mut index = DesktopIconIndex::default();
+    index.add_executable("demo", "exec");
+    index.add_name("Demo", "name");
+    index.add_wm_class("DEMO", "wm");
+    index.add_id(" Demo.DESKTOP ", "id");
+    index.add_name("demo", "wm");
+
+    assert_eq!(
+        index.icons_for("demo").expect("icon candidates"),
+        ["id", "wm", "name", "exec"]
+    );
+}

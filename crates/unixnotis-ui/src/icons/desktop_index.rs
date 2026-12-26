@@ -65,28 +65,16 @@ impl DesktopIconIndex {
         if normalized.is_empty() {
             return None;
         }
-        let mut out = Vec::new();
-        if let Some(values) = self.ids.get(&normalized) {
-            out.extend(values.iter().cloned());
-        }
-        if let Some(values) = self.wm_classes.get(&normalized) {
-            out.extend(values.iter().cloned());
-        }
-        if let Some(values) = self.names.get(&normalized) {
-            out.extend(values.iter().cloned());
-        }
-        if let Some(values) = self.executables.get(&normalized) {
-            out.extend(values.iter().cloned());
-        }
-        if out.is_empty() {
-            return None;
-        }
+        // Preserve lookup priority and only clone distinct candidates returned to the caller
         let mut seen = HashSet::new();
-        Some(
-            out.into_iter()
-                .filter(|value| seen.insert(value.clone()))
-                .collect(),
-        )
+        let icons: Vec<_> = [&self.ids, &self.wm_classes, &self.names, &self.executables]
+            .into_iter()
+            .filter_map(|map| map.get(&normalized))
+            .flatten()
+            .filter(|icon| seen.insert(icon.as_str()))
+            .cloned()
+            .collect();
+        (!icons.is_empty()).then_some(icons)
     }
 
     fn add_name(&mut self, key: &str, icon: &str) {
@@ -99,8 +87,11 @@ impl DesktopIconIndex {
 
     fn add_id(&mut self, key: &str, icon: &str) {
         add_icon_to_map(&mut self.ids, key, icon);
-        if let Some(stripped) = key.strip_suffix(".desktop") {
-            add_icon_to_map(&mut self.ids, stripped, icon);
+        // Strip the extension with the same whitespace and case rules used for lookups
+        if let Some((id, extension)) = key.trim().rsplit_once('.') {
+            if extension.eq_ignore_ascii_case("desktop") {
+                add_icon_to_map(&mut self.ids, id, icon);
+            }
         }
     }
 
