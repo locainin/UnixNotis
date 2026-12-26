@@ -206,8 +206,22 @@ impl App {
     pub fn action_label(&self, mode: ActionMode) -> &'static str {
         match mode {
             ActionMode::Install => self.install_label(),
+            // The welcome menu always opens the reset submenu, even after cancelling a restore
+            ActionMode::Reset
+                if !matches!(self.screen, Screen::Welcome)
+                    && matches!(self.reset_action, ResetAction::RestoreBackup { .. }) =>
+            {
+                "Restore backup"
+            }
             _ => mode.label(),
         }
+    }
+
+    pub const fn offer_build_acceleration(&self) -> bool {
+        // Only a source checkout can use repository-local Cargo settings
+        matches!(self.screen, Screen::Progress(ActionMode::Install))
+            && matches!(self.progress_state, ProgressState::Completed)
+            && !self.checks.release_archive
     }
 
     pub fn installation_disposition(&self) -> InstallationDisposition {

@@ -161,6 +161,8 @@ fn progress_screen_quit_and_escape_work_after_action_finishes() {
     let mut app = App::new(None);
     app.screen = Screen::Progress(ActionMode::Install);
     app.progress_state = ProgressState::Failed;
+    app.last_error = Some("failed".into());
+    app.logs.push_back("stale log".into());
     app.progress_ready_at = None;
 
     let action = handle_progress_key(&mut app, key(KeyCode::Char('Q')));
@@ -170,6 +172,9 @@ fn progress_screen_quit_and_escape_work_after_action_finishes() {
     let action = handle_progress_key(&mut app, key(KeyCode::Esc));
     assert!(action.is_none());
     assert_eq!(app.screen, Screen::Welcome);
+    assert_eq!(app.progress_state, ProgressState::Idle);
+    assert!(app.last_error.is_none());
+    assert!(app.logs.is_empty());
 }
 
 #[test]
@@ -259,4 +264,18 @@ fn build_accel_escape_and_quit_have_distinct_outcomes() {
     // Escape returns to the menu and clears stale progress, unlike q which exits
     assert_eq!(app.screen, Screen::Welcome);
     assert_eq!(app.progress_state, ProgressState::Idle);
+}
+
+#[test]
+fn archive_install_skips_source_build_setup() {
+    let _lock = crate::test_support::env::test_env_lock();
+    let mut app = App::new(None);
+    app.screen = Screen::Progress(ActionMode::Install);
+    app.progress_state = ProgressState::Completed;
+    app.checks.release_archive = true;
+
+    handle_progress_key(&mut app, key(KeyCode::Enter));
+
+    assert_eq!(app.screen, Screen::Welcome);
+    assert!(app.build_accel.is_none());
 }
