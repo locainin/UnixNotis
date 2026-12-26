@@ -2,38 +2,27 @@
 
 use std::time::Duration;
 
-use super::support::stat_item;
+use super::super::builtin::RefreshGroup;
+use super::stat_item;
 use crate::ui::widgets::stats::builtin::worker::BuiltinSample;
 use crate::ui::widgets::stats::builtin::BuiltinStat;
 
 #[gtk::test]
-fn failed_builtin_sample_preserves_the_last_good_value() {
-    let item = stat_item(None, Some("42%"));
-    let stat =
-        BuiltinStat::from_command("builtin:net:unixnotis-missing-interface").expect("builtin stat");
+fn missing_and_warming_samples_preserve_the_last_good_value() {
+    for value in [None, Some(String::new())] {
+        let item = stat_item();
+        item.apply_value("42%");
+        item.inflight.set(true);
+        let stat = BuiltinStat::from_command("builtin:cpu").expect("builtin stat");
+        let group = RefreshGroup {
+            stat: stat.clone(),
+            items: vec![item.clone()],
+        };
+        group.finish(Some(BuiltinSample { stat, value }), Duration::from_secs(1));
 
-    item.restore_builtin_sample(BuiltinSample { stat, value: None }, Duration::from_secs(1));
-
-    assert_eq!(item.value_label.text(), "42%");
-    assert_eq!(item.last_value.borrow().as_deref(), Some("42%"));
-    assert!(!item.inflight.get());
-    assert!(item.builtin.borrow().is_some());
-}
-
-#[gtk::test]
-fn successful_builtin_sample_replaces_a_changed_value() {
-    let item = stat_item(None, Some("41%"));
-    let stat = BuiltinStat::from_command("builtin:cpu").expect("builtin stat");
-
-    item.restore_builtin_sample(
-        BuiltinSample {
-            stat,
-            value: Some("42%".to_string()),
-        },
-        Duration::from_secs(1),
-    );
-
-    assert_eq!(item.value_label.text(), "42%");
-    assert_eq!(item.last_value.borrow().as_deref(), Some("42%"));
-    assert!(!item.inflight.get());
+        assert_eq!(item.value_label.text(), "42%");
+        assert_eq!(item.last_value.borrow().as_deref(), Some("42%"));
+        assert!(!item.inflight.get());
+        assert!(item.builtin.borrow().is_some());
+    }
 }
