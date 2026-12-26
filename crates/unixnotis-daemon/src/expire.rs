@@ -25,31 +25,36 @@ pub struct ExpirationScheduler {
 }
 
 impl ExpirationScheduler {
-    pub fn start(state: Arc<DaemonState>) -> Self {
+    pub fn start(state: &Arc<DaemonState>) -> Self {
+        // The daemon owns the sender, so an idle worker must not keep the daemon alive
+        let state = Arc::downgrade(state);
         let (sender, mut receiver) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             let mut heap: BinaryHeap<ExpirationItem> = BinaryHeap::new();
             // Tracks the latest deadline per notification to discard stale heap entries
             let mut scheduled: HashMap<u32, ExpirationTicket> = HashMap::new();
             loop {
-                let next_deadline = heap.peek().map(|item| item.ticket.deadline);
-                if next_deadline.is_none() {
+                let Some(deadline) = heap.peek().map(|item| item.ticket.deadline) else {
                     let Some(cmd) = receiver.recv().await else {
                         break;
                     };
                     apply_command(cmd, &mut heap, &mut scheduled);
                     continue;
-                }
-                let Some(deadline) = next_deadline else {
-                    continue;
                 };
 
                 tokio::select! {
-                    Some(cmd) = receiver.recv() => {
+                    cmd = receiver.recv() => {
+                        // Shutdown cancels pending timers even when the deadline is far away
+                        let Some(cmd) = cmd else {
+                            break;
+                        };
                         apply_command(cmd, &mut heap, &mut scheduled);
                         maybe_compact(&mut heap, &scheduled);
                     }
                     () = tokio::time::sleep_until(deadline.into()) => {
+                        let Some(state) = state.upgrade() else {
+                            break;
+                        };
                         let now = Instant::now();
                         while let Some(item) = heap.peek() {
                             if item.ticket.deadline > now {
@@ -68,10 +73,8 @@ impl ExpirationScheduler {
                                 let mut store = state.store.lock().await;
                                 store.expire_if_current(item.ticket)
                             };
-                            // Remove only the exact scheduler generation that was inspected
-                            if scheduled.get(&item.ticket.id) == Some(&item.ticket) {
-                                scheduled.remove(&item.ticket.id);
-                            }
+                            // Only this worker consumes commands, so the ticket is still current
+                            scheduled.remove(&item.ticket.id);
                             if removed.is_some() {
                                 // Fanout happens only after the exact generation was removed
                                 if let Err(err) = state
@@ -95,7 +98,6 @@ impl ExpirationScheduler {
                         }
                         maybe_compact(&mut heap, &scheduled);
                     }
-                    else => break,
                 };
             }
         });

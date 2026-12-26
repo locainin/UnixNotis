@@ -18,7 +18,9 @@ pub struct DndExpirationScheduler {
 }
 
 impl DndExpirationScheduler {
-    pub fn start(state: Arc<DaemonState>) -> Self {
+    pub fn start(state: &Arc<DaemonState>) -> Self {
+        // The daemon owns the sender, so an idle worker must not keep the daemon alive
+        let state = Arc::downgrade(state);
         // A watch channel keeps only the newest deadline during rapid menu changes
         let (sender, mut receiver) = watch::channel(None);
         tokio::spawn(async move {
@@ -34,8 +36,13 @@ impl DndExpirationScheduler {
 
                 let delay = delay_until_recheck(chrono::Utc::now().timestamp(), expires_at);
                 if delay.is_zero() {
+                    let Some(state) = state.upgrade() else {
+                        break;
+                    };
                     // The store verifies this is still the current deadline before mutating
-                    if let Err(err) = state.apply_dnd_expiration(expires_at).await {
+                    let result = state.apply_dnd_expiration(expires_at).await;
+                    drop(state);
+                    if let Err(err) = result {
                         warn!(
                             ?err,
                             expires_at, "failed to expire timed do-not-disturb state"

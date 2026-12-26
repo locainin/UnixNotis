@@ -20,7 +20,7 @@ fn notify_header_message() -> Message {
 #[tokio::test]
 async fn get_capabilities_returns_freedesktop_capability_contract() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state, scheduler);
 
     let capabilities = server.get_capabilities().await;
@@ -35,7 +35,7 @@ async fn get_capabilities_returns_freedesktop_capability_contract() {
 #[tokio::test]
 async fn get_server_information_returns_stable_identity_and_spec_version() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state, scheduler);
 
     let info = server.get_server_information().await;
@@ -54,7 +54,7 @@ async fn get_server_information_returns_stable_identity_and_spec_version() {
 #[tokio::test]
 async fn notify_wrapper_stores_notification_and_returns_assigned_id() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -87,7 +87,7 @@ async fn notify_wrapper_stores_notification_and_returns_assigned_id() {
 #[tokio::test]
 async fn close_notification_wrapper_removes_owned_active_notification() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();

@@ -192,7 +192,7 @@ async fn scheduler_closes_notification_at_scheduled_deadline() {
     let mut config = unixnotis_core::Config::default();
     config.history.max_entries = 10;
     let state = crate::test_support::daemon_state_for_test_with_config(config, false, None).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     state.set_scheduler(scheduler.clone());
     let deadline = Instant::now() + Duration::from_millis(20);
 
@@ -231,7 +231,7 @@ async fn scheduler_closes_notification_at_scheduled_deadline() {
 #[tokio::test]
 async fn old_timer_never_closes_or_signals_for_same_id_replacement() {
     let state = crate::test_support::daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     state.set_scheduler(scheduler.clone());
     let mut closed_signals = control_closed_stream(&state).await;
     let old_deadline = Instant::now() + Duration::from_millis(30);
@@ -348,4 +348,15 @@ fn make_notification(summary: &str) -> Notification {
         sender_start_time: Some(555),
         sender_executable: Some("/usr/bin/test-app".to_string()),
     }
+}
+
+#[tokio::test]
+async fn scheduler_releases_daemon_state() {
+    let state = crate::test_support::daemon_state_for_test(false).await;
+    let weak = Arc::downgrade(&state);
+    state.set_scheduler(ExpirationScheduler::start(&state));
+
+    drop(state);
+
+    assert!(weak.upgrade().is_none());
 }

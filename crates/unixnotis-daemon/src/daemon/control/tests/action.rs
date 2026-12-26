@@ -203,7 +203,7 @@ async fn replacement_commit_waits_until_action_signal_is_emitted() {
         .active_notification()
         .key();
     let id = notification.id;
-    let scheduler = crate::expire::ExpirationScheduler::start(state.clone());
+    let scheduler = crate::expire::ExpirationScheduler::start(&state);
     let replacement_state = state.clone();
     let replacement_sender = sender.clone();
     let (replacement_done_tx, replacement_done_rx) = tokio::sync::oneshot::channel();

@@ -491,7 +491,7 @@ async fn bounded_notify_body_reaches_the_typed_interface() {
 
 async fn notification_ingress() -> (std::sync::Arc<crate::daemon::DaemonState>, Connection) {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     state
         .connection()
         .object_server()

@@ -184,7 +184,7 @@ async fn replacement_commit_waits_until_reply_signal_is_emitted() {
     };
     let replacement_state = state.clone();
     let replacement_sender = sender.clone();
-    let scheduler = crate::expire::ExpirationScheduler::start(state.clone());
+    let scheduler = crate::expire::ExpirationScheduler::start(&state);
     let (replacement_done_tx, replacement_done_rx) = tokio::sync::oneshot::channel();
     let replacement_committed = Arc::new(AtomicBool::new(false));
     let observed_replacement_commit = Arc::clone(&replacement_committed);
