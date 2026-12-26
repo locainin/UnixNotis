@@ -4,6 +4,9 @@ mod builder;
 mod cache;
 mod command;
 mod files;
+#[cfg(test)]
+#[path = "tests/fixtures.rs"]
+mod fixtures;
 mod geometry;
 mod lint;
 mod parse;

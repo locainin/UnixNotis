@@ -26,7 +26,7 @@ fn edited_files_always_revalidate() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-two"));
+    assert!(second[0].message.contains("broken-two"));
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn deleting_and_recreating_a_file_misses_the_cache() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-two"));
+    assert!(second[0].message.contains("broken-two"));
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn replacing_a_path_with_a_new_inode_misses_the_cache() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-bb"));
+    assert!(second[0].message.contains("broken-bb"));
 }
 
 #[cfg(unix)]
@@ -111,7 +111,7 @@ fn symlink_target_changes_miss_the_cache() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-two"));
+    assert!(second[0].message.contains("broken-two"));
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn renaming_the_real_path_creates_a_new_cache_key() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-one"));
+    assert!(second[0].message.contains("broken-one"));
 }
 
 #[test]
@@ -168,13 +168,11 @@ fn mixed_runs_only_reparse_the_changed_file() {
     .expect("second parse");
 
     assert_eq!(invocations.get(), 3);
-    assert_eq!(second.error_count, 2);
+    assert_eq!(second.len(), 2);
     assert!(second
-        .diagnostics
         .iter()
         .any(|diagnostic| diagnostic.message.contains("broken-one")));
     assert!(second
-        .diagnostics
         .iter()
         .any(|diagnostic| diagnostic.message.contains("broken-three")));
 }
@@ -216,7 +214,7 @@ fn same_size_same_inode_same_mtime_still_misses_when_contents_change() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("bbbbb"));
+    assert!(second[0].message.contains("bbbbb"));
 }
 
 #[test]
@@ -249,9 +247,9 @@ fn file_change_during_parse_retries_and_caches_only_the_stable_snapshot() {
     .expect("reuse stable snapshot");
 
     assert_eq!(invocations.get(), 2);
-    assert_eq!(first.error_count, 1);
-    assert!(first.diagnostics[0].message.contains("snapshot-b"));
-    assert_eq!(first.diagnostics, second.diagnostics);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].message.contains("snapshot-b"));
+    assert_eq!(first, second);
 }
 
 #[test]
@@ -276,9 +274,8 @@ fn repeated_file_changes_skip_cache_and_report_a_warning() {
     .expect("report unstable stylesheet");
 
     assert_eq!(invocations.get(), 2);
-    assert_eq!(report.error_count, 0);
-    assert_eq!(report.diagnostics.len(), 1);
-    assert!(report.diagnostics[0]
+    assert_eq!(report.len(), 1);
+    assert!(report[0]
         .message
         .contains("changed repeatedly during validation"));
     assert!(!cache_path.exists());

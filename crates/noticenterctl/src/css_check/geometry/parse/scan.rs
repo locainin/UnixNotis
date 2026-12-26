@@ -21,7 +21,7 @@ use super::selectors::{
     complex_target_class, is_nonexpanding_boundary_reset, simple_class_selector,
 };
 
-pub(in crate::css_check::geometry) fn collect_geometry_from_contents_with_properties(
+pub(in crate::css_check) fn collect_geometry_from_contents_with_properties(
     contents: &str,
     custom_properties: &CssCustomPropertyScopes,
     model: &mut GeometryModel,
@@ -47,7 +47,7 @@ pub(in crate::css_check) fn collect_custom_property_scopes(
     contents: &str,
 ) -> CssCustomPropertyScopes {
     // Lint and geometry both need the same custom-property view of the file
-    collect_custom_properties(&strip_css_comments(contents))
+    collect_custom_properties(contents)
 }
 
 pub(in crate::css_check) fn can_model_horizontal_size_value(
@@ -173,8 +173,7 @@ fn collect_geometry_selector(
                 // Shipped pseudo and descendant rules already have a reviewed geometry baseline
                 return;
             }
-            if has_horizontal_size_rules
-                && class_name.starts_with(".unixnotis-")
+            if class_name.starts_with(".unixnotis-")
                 && is_known_unixnotis_class(class_name)
                 && should_warn_for_unmodeled_known_class(class_name, &properties)
                 && warned_classes.insert(format!("unmodeled:{class_name}"))

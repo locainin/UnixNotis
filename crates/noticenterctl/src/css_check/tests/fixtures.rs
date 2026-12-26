@@ -22,12 +22,13 @@ impl TempDirGuard {
         Self { path }
     }
 
-    pub(super) fn write(&self, relative_path: &str, contents: &str) {
+    pub(super) fn write(&self, relative_path: &str, contents: &str) -> PathBuf {
         let path = self.path.join(relative_path);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).expect("create parent dirs");
         }
-        fs::write(path, contents.as_bytes()).expect("write file");
+        fs::write(&path, contents).expect("write file");
+        path
     }
 
     pub(super) fn path(&self) -> &Path {

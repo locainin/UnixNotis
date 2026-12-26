@@ -36,23 +36,8 @@ pub(in super::super) fn theme_targets(theme_paths: ThemePaths) -> [ThemeTarget; 
     ]
 }
 
-pub(in super::super) fn has_css_extension(path: &Path) -> bool {
-    // Case-insensitive matching keeps css-check aligned with common filesystem behavior
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
-}
-
 pub(in super::super) fn normalize_target_key(path: &Path) -> PathBuf {
     // Duplicate-slot warnings should follow the real file when possible
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-pub(in super::super) fn dedupe_key_for_theme_file(path: &Path) -> PathBuf {
-    // Real-file dedupe should follow symlinks when that works
-    //
-    // Falling back to the configured path keeps css-check usable even when
-    // canonicalize cannot read every directory in the path yet
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 

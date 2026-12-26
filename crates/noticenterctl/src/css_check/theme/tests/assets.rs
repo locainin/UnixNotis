@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use super::helpers::TempDirGuard;
+use crate::css_check::fixtures::TempDirGuard;
 
 #[test]
 fn warns_when_css_asset_ref_leaves_config_root() {
@@ -22,13 +22,15 @@ fn warns_when_css_asset_ref_leaves_config_root() {
 
     let config_path = config_dir.join("config.toml");
     let config = Config::load_from_path(&config_path).expect("load config");
-    let inputs = collect_css_check_inputs_from(
+    let mut inputs = collect_css_check_inputs_from(
         &config_dir,
         "$XDG_CONFIG_HOME/unixnotis",
         &config_path,
         &config,
     )
     .expect("inputs");
+    super::super::check_assets(&mut inputs, &config_dir, "$XDG_CONFIG_HOME/unixnotis")
+        .expect("assets");
 
     assert!(inputs
         .notes
@@ -57,13 +59,15 @@ fn warns_when_css_asset_ref_uses_remote_url() {
 
     let config_path = config_dir.join("config.toml");
     let config = Config::load_from_path(&config_path).expect("load config");
-    let inputs = collect_css_check_inputs_from(
+    let mut inputs = collect_css_check_inputs_from(
         &config_dir,
         "$XDG_CONFIG_HOME/unixnotis",
         &config_path,
         &config,
     )
     .expect("inputs");
+    super::super::check_assets(&mut inputs, &config_dir, "$XDG_CONFIG_HOME/unixnotis")
+        .expect("assets");
 
     assert!(inputs
         .notes

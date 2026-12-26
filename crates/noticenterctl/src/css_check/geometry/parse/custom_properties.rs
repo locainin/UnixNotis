@@ -1,8 +1,9 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::super::super::parse::{
     next_css_block, normalize_selector, parse_css_declarations, should_recurse_at_rule,
-    split_selectors,
+    split_selectors, strip_css_comments,
 };
 use super::selectors::simple_class_selector;
 use super::CssCustomProperties;
@@ -15,24 +16,31 @@ pub(in crate::css_check) struct CssCustomPropertyScopes {
 }
 
 impl CssCustomPropertyScopes {
-    pub(in crate::css_check) fn for_selector(&self, selector: &str) -> CssCustomProperties {
+    pub(in crate::css_check) fn for_selector(
+        &self,
+        selector: &str,
+    ) -> Cow<'_, CssCustomProperties> {
+        let Some(scope) = self.selectors.get(selector) else {
+            // Most widgets inherit the entire root palette without local overrides
+            return Cow::Borrowed(&self.root);
+        };
         let mut resolved = self.root.clone();
-        if let Some(selector_scope) = self.selectors.get(selector) {
-            // Selector-local tokens override root tokens for that widget class
-            resolved.extend(selector_scope.clone());
-        }
-        resolved
+        resolved.extend(scope.clone());
+        Cow::Owned(resolved)
+    }
+
+    pub(in crate::css_check) fn extend(&mut self, contents: &str) {
+        // Keep parsing boundaries between files even if one ends inside a comment or rule
+        collect_custom_properties_block(&strip_css_comments(contents), self);
     }
 }
 
-// Geometry only needs the latest custom property values that can reach tracked widgets
 pub(super) fn collect_custom_properties(contents: &str) -> CssCustomPropertyScopes {
     let mut scopes = CssCustomPropertyScopes {
         root: CssCustomProperties::new(),
         selectors: HashMap::new(),
     };
-    // One prepass is enough because computed custom properties are last-write-wins
-    collect_custom_properties_block(contents, &mut scopes);
+    scopes.extend(contents);
     scopes
 }
 

@@ -1,52 +1,14 @@
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::super::model::{
-    CachedDiagnosticSource, CachedParseDiagnostic, CssParseReport, CssParseWorkItem,
-};
-use super::super::session::{build_parse_work_items, run_cached_parse_session};
+use super::super::model::{CachedDiagnosticSource, CachedParseDiagnostic, CssParseWorkItem};
+use super::super::session::run_cached_parse_session;
+use crate::css_check::files::Stylesheet;
+use crate::css_check::report::CssCheckDiagnostic;
 
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-pub(super) struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    pub(super) fn new(name: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("unixnotis-css-cache-{name}-{stamp}-{serial}"));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    pub(super) fn write(&self, relative_path: &str, contents: &str) -> PathBuf {
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(&path, contents).expect("write file");
-        path
-    }
-
-    pub(super) fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+pub(super) use crate::css_check::fixtures::TempDirGuard;
 
 pub(super) fn pause_for_metadata_tick() {
     // Fast file swaps can land in the same timestamp slot on some filesystems
@@ -100,10 +62,13 @@ pub(super) fn validate_with_parser(
     config_dir: &Path,
     cache_path: &Path,
     parser: impl FnMut(&CssParseWorkItem) -> anyhow::Result<Vec<CachedParseDiagnostic>>,
-) -> anyhow::Result<CssParseReport> {
-    let work_items = build_parse_work_items(css_files)?;
+) -> anyhow::Result<Vec<CssCheckDiagnostic>> {
+    let mut sheets = css_files
+        .iter()
+        .map(|path| Stylesheet::read(path))
+        .collect::<anyhow::Result<Vec<_>>>()?;
     run_cached_parse_session(
-        &work_items,
+        &mut sheets,
         config_dir,
         "$TMP/unixnotis",
         Some(cache_path),
@@ -116,7 +81,7 @@ pub(super) fn validate_with_counter(
     css_files: &[PathBuf],
     config_dir: &Path,
     cache_path: &Path,
-) -> anyhow::Result<CssParseReport> {
+) -> anyhow::Result<Vec<CssCheckDiagnostic>> {
     validate_with_parser(css_files, config_dir, cache_path, |work_item| {
         parse_with_counter(invocations, work_item)
     })

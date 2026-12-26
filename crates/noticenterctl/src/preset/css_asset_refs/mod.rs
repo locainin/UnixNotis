@@ -7,7 +7,7 @@ mod parse;
 mod paths;
 mod rewrite;
 
-pub use collect::collect_external_css_asset_refs_from_paths;
+pub use collect::collect_external_css_asset_refs;
 pub(super) use collect::{
     collect_external_css_asset_refs_from_bundle, collect_external_css_asset_refs_from_collected,
     collect_local_css_asset_paths_from_captures,

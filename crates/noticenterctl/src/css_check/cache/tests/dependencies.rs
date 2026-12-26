@@ -4,7 +4,18 @@ use std::time::{Duration, Instant};
 
 use rustix::fs::{mkfifoat, Mode, CWD};
 
-use super::super::dependencies::{collect_import_dependency_states, imported_css_paths};
+use super::super::dependencies::imported_css_paths;
+use super::super::model::CssDependencyState;
+use crate::css_check::files::Stylesheet;
+
+fn collect_import_dependency_states(
+    path: &std::path::Path,
+) -> anyhow::Result<Vec<CssDependencyState>> {
+    super::super::dependencies::collect_import_dependency_states(
+        &Stylesheet::read(path)?,
+        &path.canonicalize()?,
+    )
+}
 use super::helpers::TempDirGuard;
 
 #[test]

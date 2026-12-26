@@ -30,26 +30,6 @@ impl CssCheckCategory {
             Self::Geometry => "geometry",
         }
     }
-
-    pub(in super::super) const fn summary_label(self) -> &'static str {
-        match self {
-            Self::Parse => "parse",
-            Self::Theme => "theme",
-            Self::Runtime => "runtime",
-            Self::Lint => "lint",
-            Self::Geometry => "geometry",
-        }
-    }
-
-    pub(in super::super) const fn sort_rank(self) -> u8 {
-        match self {
-            Self::Parse => 0,
-            Self::Theme => 1,
-            Self::Runtime => 2,
-            Self::Lint => 3,
-            Self::Geometry => 4,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

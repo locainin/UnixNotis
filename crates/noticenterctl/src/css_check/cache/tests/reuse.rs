@@ -20,9 +20,9 @@ fn unchanged_files_reuse_cached_parse_diagnostics() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 1);
-    assert_eq!(first.error_count, 1);
-    assert_eq!(second.error_count, 1);
-    assert_eq!(first.diagnostics, second.diagnostics);
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_eq!(first, second);
 }
 
 #[test]
@@ -43,8 +43,7 @@ fn unchanged_clean_files_do_not_reparse() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 1);
-    assert_eq!(second.error_count, 0);
-    assert!(second.diagnostics.is_empty());
+    assert!(second.is_empty());
 }
 
 #[cfg(unix)]
@@ -63,7 +62,7 @@ fn cache_symlink_is_ignored_without_touching_outside_file_or_failing_validation(
     let report = validate_with_counter(&invocations, &[css_path], root.path(), &cache_path)
         .expect("cache persistence must not block validation");
 
-    assert_eq!(report.error_count, 0);
+    assert_eq!(report.len(), 0);
     assert_eq!(invocations.get(), 1);
     assert_eq!(
         fs::read_to_string(outside).expect("read outside file"),

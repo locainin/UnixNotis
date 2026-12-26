@@ -4,15 +4,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
-use super::super::report::CssCheckDiagnostic;
-
-pub(in super::super) struct CssParseReport {
-    // Fresh and cached parser findings end up in one flat report
-    pub(in super::super) diagnostics: Vec<CssCheckDiagnostic>,
-    // Keeping a count avoids walking the vector again at the call site
-    pub(in super::super) error_count: usize,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in super::super) struct CssParseWorkItem {
     // The configured path stays as the visible path in fresh and cached reports

@@ -5,7 +5,7 @@ use super::super::report::{CssCheckActiveFile, CssCheckDiagnostic};
 
 pub(in super::super) struct CssCheckInputs {
     // These are the real files that move into parse and lint later
-    pub(in super::super) files: Vec<PathBuf>,
+    pub(in super::super) files: Vec<super::super::files::Stylesheet>,
     // Active files are shown even when some files collapse onto one parse target
     pub(in super::super) active_files: Vec<CssCheckActiveFile>,
     pub(in super::super) notes: Vec<String>,

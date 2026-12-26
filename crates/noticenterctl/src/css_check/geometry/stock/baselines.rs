@@ -16,6 +16,14 @@ use super::super::parse::{
 };
 use super::normalized_horizontal_size_rules;
 
+const STOCK_SHEETS: [&str; 5] = [
+    DEFAULT_BASE_CSS,
+    DEFAULT_PANEL_CSS,
+    DEFAULT_POPUP_CSS,
+    DEFAULT_WIDGETS_CSS,
+    DEFAULT_MEDIA_CSS,
+];
+
 pub(in crate::css_check) fn stock_matches_complex_selector_rules(
     selector: &str,
     properties: &[(String, String)],
@@ -49,27 +57,13 @@ pub(in crate::css_check) fn stock_geometry_model() -> &'static GeometryModel {
     MODEL.get_or_init(|| {
         let mut model = GeometryModel::default();
         let generated_tokens = build_theme_css(&stock_config().theme);
-        let shared_custom_properties = collect_custom_property_scopes(
-            &std::iter::once(generated_tokens.as_str())
-                .chain([
-                    DEFAULT_BASE_CSS,
-                    DEFAULT_PANEL_CSS,
-                    DEFAULT_POPUP_CSS,
-                    DEFAULT_WIDGETS_CSS,
-                    DEFAULT_MEDIA_CSS,
-                ])
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
+        let mut shared_custom_properties = collect_custom_property_scopes(&generated_tokens);
+        for css in STOCK_SHEETS {
+            shared_custom_properties.extend(css);
+        }
 
         // Merge every shipped CSS file into one baseline geometry model
-        for css in [
-            DEFAULT_BASE_CSS,
-            DEFAULT_PANEL_CSS,
-            DEFAULT_POPUP_CSS,
-            DEFAULT_WIDGETS_CSS,
-            DEFAULT_MEDIA_CSS,
-        ] {
+        for css in STOCK_SHEETS {
             // The shipped theme is the baseline used to keep false positives low
             let _ = collect_geometry_from_contents_with_properties(
                 css,
@@ -85,13 +79,7 @@ pub(super) fn stock_horizontal_size_rules() -> &'static HashMap<String, HashMap<
     static RULES: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
     RULES.get_or_init(|| {
         let mut rules = HashMap::new();
-        for css in [
-            DEFAULT_BASE_CSS,
-            DEFAULT_PANEL_CSS,
-            DEFAULT_POPUP_CSS,
-            DEFAULT_WIDGETS_CSS,
-            DEFAULT_MEDIA_CSS,
-        ] {
+        for css in STOCK_SHEETS {
             collect_stock_horizontal_size_rules(css, &mut rules);
         }
         rules
@@ -102,13 +90,7 @@ fn stock_selector_horizontal_size_rules() -> &'static HashMap<String, HashMap<St
     static RULES: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
     RULES.get_or_init(|| {
         let mut rules = HashMap::new();
-        for css in [
-            DEFAULT_BASE_CSS,
-            DEFAULT_PANEL_CSS,
-            DEFAULT_POPUP_CSS,
-            DEFAULT_WIDGETS_CSS,
-            DEFAULT_MEDIA_CSS,
-        ] {
+        for css in STOCK_SHEETS {
             collect_stock_selector_horizontal_rules(css, &mut rules);
         }
         rules
