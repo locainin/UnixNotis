@@ -103,3 +103,26 @@ fn top_level_files_still_reuse_cache_when_imports_do_not_change() {
     assert_eq!(invocations.get(), 1);
     assert_eq!(second.len(), 1);
 }
+
+#[test]
+fn unreadable_import_preserves_other_layers_diagnostics() {
+    let root = TempDirGuard::new("bad-import");
+    let base = root.write("base.css", r#"@import "nested.css";"#);
+    fs::create_dir(root.path().join("nested.css")).expect("create invalid import");
+    let panel = root.write("panel.css", "panel error");
+    let invocations = Cell::new(0);
+
+    let diagnostics = validate_with_counter(
+        &invocations,
+        &[base, panel],
+        root.path(),
+        &root.path().join("cache.json"),
+    )
+    .expect("report the invalid import alongside independent layers");
+
+    assert_eq!(invocations.get(), 1);
+    assert_eq!(diagnostics.len(), 2);
+    assert!(diagnostics[0].display_path.ends_with("base.css"));
+    assert!(diagnostics[0].message.contains("nested.css"));
+    assert!(diagnostics[1].message.contains("panel error"));
+}
