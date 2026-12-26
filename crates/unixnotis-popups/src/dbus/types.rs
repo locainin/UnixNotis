@@ -12,8 +12,13 @@ pub enum UiEvent {
     Seed {
         state: ControlState,
         candidates: Vec<NotificationView>,
-        // Only same-owner invalidations can retain exact cards absent from the candidate list
-        active_order: Option<Vec<NotificationKey>>,
+        commands: tokio::sync::mpsc::Sender<UiCommand>,
+    },
+    // Only same-owner invalidations can retain exact cards absent from the candidate list
+    Refresh {
+        state: ControlState,
+        candidates: Vec<NotificationView>,
+        active_order: Vec<NotificationKey>,
     },
     // Add and update reuse the shared lightweight NotificationView payload
     NotificationAdded(NotificationView, bool),

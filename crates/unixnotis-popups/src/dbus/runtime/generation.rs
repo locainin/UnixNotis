@@ -12,7 +12,7 @@ use zbus::proxy::OwnerChangedStream;
 use super::delivery::push_active_notification_event;
 use super::readiness::{wait_for_gtk_runtime, PopupReadinessLease};
 use crate::dbus::backoff::{Backoff, RetryLog};
-use crate::dbus::commands::handle_command;
+use crate::dbus::commands::{drain_offline_commands, handle_command};
 use crate::dbus::seed::{seed_state, SeedKind};
 use crate::dbus::{UiCommand, UiEvent};
 
@@ -26,7 +26,6 @@ pub(super) enum GenerationExit {
 pub(super) struct PopupGenerationContext<'context, 'stream> {
     owner_changes: &'context mut OwnerChangedStream<'stream>,
     sender: &'context async_channel::Sender<UiEvent>,
-    command_rx: &'context mut mpsc::Receiver<UiCommand>,
     subscribe_backoff: &'context mut Backoff,
     subscribe_log: &'context mut RetryLog,
     gtk_ready_rx: &'context mut watch::Receiver<bool>,
@@ -37,7 +36,6 @@ impl<'context, 'stream> PopupGenerationContext<'context, 'stream> {
     pub(super) const fn new(
         owner_changes: &'context mut OwnerChangedStream<'stream>,
         sender: &'context async_channel::Sender<UiEvent>,
-        command_rx: &'context mut mpsc::Receiver<UiCommand>,
         subscribe_backoff: &'context mut Backoff,
         subscribe_log: &'context mut RetryLog,
         gtk_ready_rx: &'context mut watch::Receiver<bool>,
@@ -46,7 +44,6 @@ impl<'context, 'stream> PopupGenerationContext<'context, 'stream> {
         Self {
             owner_changes,
             sender,
-            command_rx,
             subscribe_backoff,
             subscribe_log,
             gtk_ready_rx,
@@ -129,10 +126,41 @@ pub(super) async fn run_owner_generation(
     owner: &str,
     context: PopupGenerationContext<'_, '_>,
 ) -> GenerationExit {
+    // GTK callbacks keep their original sender even if the next daemon reuses the same key
+    let sender = context.sender;
+    let (commands, mut command_rx) = mpsc::channel(super::UI_COMMAND_QUEUE_CAPACITY);
+    let mut readiness = PopupReadinessLease::new(proxy);
+    let exit = serve_generation(
+        proxy,
+        owner,
+        context,
+        commands,
+        &mut command_rx,
+        &mut readiness,
+    )
+    .await;
+    // Close before draining so a late callback cannot race the disconnect
+    command_rx.close();
+    drain_offline_commands(&mut command_rx);
+    if !matches!(exit, GenerationExit::Shutdown) {
+        let _ = sender.send(UiEvent::Disconnected).await;
+    }
+    // A slow cleanup RPC must not leave old cards interactive
+    readiness.clear().await;
+    exit
+}
+
+async fn serve_generation(
+    proxy: &ControlProxy<'_>,
+    owner: &str,
+    context: PopupGenerationContext<'_, '_>,
+    commands: mpsc::Sender<UiCommand>,
+    command_rx: &mut mpsc::Receiver<UiCommand>,
+    readiness: &mut PopupReadinessLease<'_, '_>,
+) -> GenerationExit {
     let PopupGenerationContext {
         owner_changes,
         sender,
-        command_rx,
         subscribe_backoff,
         subscribe_log,
         gtk_ready_rx,
@@ -151,7 +179,7 @@ pub(super) async fn run_owner_generation(
     };
 
     // Seed after subscriptions so buffered signals can repair any boundary race
-    if let Err(error) = seed_state(proxy, sender, SeedKind::Initial).await {
+    if let Err(error) = seed_state(proxy, sender, SeedKind::Initial(commands)).await {
         subscribe_log.warn_or_debug(&error, "popup readiness handshake or seed failed");
         return GenerationExit::Retry;
     }
@@ -160,8 +188,6 @@ pub(super) async fn run_owner_generation(
         warn!("popup GTK runtime did not become ready");
         return GenerationExit::Retry;
     }
-    // The lease is cleared on every exit path after successful publication
-    let mut readiness = PopupReadinessLease::new(proxy);
     if let Err(error) = readiness.publish().await {
         subscribe_log.warn_or_debug(&error, "failed to mark popup renderer ready");
         return GenerationExit::Retry;
@@ -170,7 +196,7 @@ pub(super) async fn run_owner_generation(
     subscribe_log.reset();
     info!(owner, "UnixNotis control service ready");
 
-    let exit = loop {
+    loop {
         tokio::select! {
             changed = shutdown_rx.changed() => {
                 if changed.is_ok() && *shutdown_rx.borrow() {
@@ -258,24 +284,18 @@ pub(super) async fn run_owner_generation(
                 match owner_update {
                     Some(Some(new_owner)) => {
                         warn!(owner = new_owner.as_str(), "UnixNotis control owner changed");
-                        let _ = sender.send(UiEvent::Disconnected).await;
                         break GenerationExit::OwnerChanged;
                     }
                     Some(None) => {
                         info!("UnixNotis control service disconnected");
-                        let _ = sender.send(UiEvent::Disconnected).await;
                         break GenerationExit::OwnerChanged;
                     }
                     None => {
                         warn!("control owner stream ended");
-                        let _ = sender.send(UiEvent::Disconnected).await;
                         break GenerationExit::ConnectionLost;
                     }
                 }
             }
         }
-    };
-
-    readiness.clear().await;
-    exit
+    }
 }

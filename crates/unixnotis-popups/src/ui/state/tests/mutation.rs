@@ -993,12 +993,26 @@ fn disconnect_invalidates_pending_hide_for_reused_key() {
     let hidden = wait_for_ui_event(&events, std::time::Duration::from_millis(500))
         .expect("first timer should finish");
 
+    let old_sender = state.command_tx.clone();
     state.handle_event(UiEvent::Disconnected);
+    let (commands, mut new_rx) = tokio::sync::mpsc::channel(4);
     state.handle_event(UiEvent::Seed {
         state: Default::default(),
         candidates: vec![notification(1, 1, "new daemon")],
-        active_order: None,
+        commands,
     });
+    assert!(!state.command_tx.same_channel(&old_sender));
+    assert!(
+        matches!(new_rx.try_recv(), Ok(crate::dbus::UiCommand::Materialized(key)) if key == state.popups[&1].notification.key())
+    );
+    // Same-owner invalidation preserves the callbacks installed with this seed
+    let new_sender = state.command_tx.clone();
+    state.handle_event(UiEvent::Refresh {
+        state: Default::default(),
+        candidates: Vec::new(),
+        active_order: vec![state.popups[&1].notification.key()],
+    });
+    assert!(state.command_tx.same_channel(&new_sender));
     state.handle_event(hidden);
     assert_eq!(state.popups[&1].notification.summary, "new daemon");
 }

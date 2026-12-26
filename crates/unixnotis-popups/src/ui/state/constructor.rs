@@ -4,12 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-use tokio::sync::mpsc::Sender;
 use unixnotis_core::{Config, ControlState};
 use unixnotis_ui::css::CssManager;
 use unixnotis_ui::icons::DesktopIconIndex;
-
-use crate::dbus::UiCommand;
 
 use super::super::icons::{TextureCache, ThemeIconCache};
 use super::super::window::build_popup_window;
@@ -20,7 +17,6 @@ impl UiState {
         app: &gtk::Application,
         config: Config,
         config_path: std::path::PathBuf,
-        command_tx: Sender<UiCommand>,
         css: CssManager,
     ) -> Self {
         // Window construction returns the input-region state used by later reloads
@@ -41,7 +37,8 @@ impl UiState {
             config,
             config_path,
             css,
-            command_tx,
+            // The initial seed supplies the first live owner queue
+            command_tx: tokio::sync::mpsc::channel(1).0,
             popup_event_tx: None,
             popup_window,
             popup_stack,

@@ -10,9 +10,8 @@ use unixnotis_core::{
 
 use super::types::UiEvent;
 
-#[derive(Clone, Copy)]
 pub(super) enum SeedKind {
-    Initial,
+    Initial(tokio::sync::mpsc::Sender<super::UiCommand>),
     Refresh,
 }
 
@@ -43,9 +42,13 @@ pub(super) async fn seed_state(
 ) -> Result<()> {
     let state = source.state().await.context("GetState")?;
     let candidates = source.candidates().await.context("ListPopupCandidates")?;
-    let (candidates, active_order) = match kind {
+    let event = match kind {
         // Reconnects never replay cards that another renderer already showed
-        SeedKind::Initial => (candidates, None),
+        SeedKind::Initial(commands) => UiEvent::Seed {
+            state,
+            candidates,
+            commands,
+        },
         SeedKind::Refresh => {
             // Release candidate image buffers before reading the latest active snapshot
             let remaining = candidates
@@ -53,16 +56,16 @@ pub(super) async fn seed_state(
                 .map(|row| (row.key(), row.popup_hide_after_ms))
                 .collect();
             let active = source.active().await.context("ListActive")?;
-            let (rows, order) = refresh_rows(remaining, active);
-            (rows, Some(order))
+            let (candidates, active_order) = refresh_rows(remaining, active);
+            UiEvent::Refresh {
+                state,
+                candidates,
+                active_order,
+            }
         }
     };
     sender
-        .send(UiEvent::Seed {
-            state,
-            candidates,
-            active_order,
-        })
+        .send(event)
         .await
         .context("UI delivery failed because the popup queue closed")
 }

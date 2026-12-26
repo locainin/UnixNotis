@@ -42,7 +42,6 @@ pub fn run(args: Args) -> Result<glib::ExitCode> {
         // Bound the queue so a stalled UI cannot grow memory forever
         let (event_tx, event_rx) = async_channel::bounded(UI_EVENT_QUEUE_CAPACITY);
         let dbus_runtime = dbus::start_dbus_runtime(event_tx.clone());
-        let command_tx = dbus_runtime.command_sender();
         let shutdown = dbus_runtime.clone();
         app.connect_shutdown(move |_| {
             shutdown.request_shutdown();
@@ -59,13 +58,7 @@ pub fn run(args: Args) -> Result<glib::ExitCode> {
         let report = css_manager.reload(css::DEFAULT_CSS);
         ui::css_reload::log_reload_failures(&report, "startup");
 
-        let mut ui = ui::UiState::new(
-            app,
-            config.clone(),
-            config_path.clone(),
-            command_tx,
-            css_manager,
-        );
+        let mut ui = ui::UiState::new(app, config.clone(), config_path.clone(), css_manager);
         ui.set_popup_event_sender(event_tx);
         // Composite readiness requires GTK state and a successful D-Bus seed
         dbus_runtime.mark_gtk_ready();

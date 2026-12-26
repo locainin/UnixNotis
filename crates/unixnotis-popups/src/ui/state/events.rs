@@ -21,11 +21,21 @@ impl UiState {
             UiEvent::Seed {
                 state,
                 candidates,
+                commands,
+            } => {
+                // Install the owner queue before materialization creates callbacks or acknowledgements
+                self.command_tx = commands;
+                self.control_state = state;
+                self.reconcile_seed(candidates, None);
+            }
+            UiEvent::Refresh {
+                state,
+                candidates,
                 active_order,
             } => {
                 // Seed is daemon truth, so filtering uses the newest gate state
                 self.control_state = state;
-                self.reconcile_seed(candidates, active_order);
+                self.reconcile_seed(candidates, Some(active_order));
             }
             UiEvent::NotificationAdded(notification, show_popup) => {
                 if show_popup {

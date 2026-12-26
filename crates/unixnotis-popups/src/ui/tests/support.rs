@@ -30,10 +30,9 @@ pub(super) fn popup_state(
     let root = std::env::temp_dir().join(application_id);
     let (command_tx, command_rx) = tokio::sync::mpsc::channel(4);
     let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-    (
-        UiState::new(&app, config, root.join("config.toml"), command_tx, css),
-        command_rx,
-    )
+    let mut state = UiState::new(&app, config, root.join("config.toml"), css);
+    state.command_tx = command_tx;
+    (state, command_rx)
 }
 
 pub(super) fn popup_root(state: &UiState, id: u32) -> gtk::Box {
