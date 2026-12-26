@@ -1,6 +1,6 @@
 use unixnotis_core::{
-    AttributionReason, InlineReply, InlineReplyPolicy, NotificationAttribution, NotificationImage,
-    NotificationView,
+    Action, AttributionReason, ImageData, InlineReply, InlineReplyPolicy, NotificationAttribution,
+    NotificationImage, NotificationView,
 };
 
 pub(super) fn notification() -> NotificationView {
@@ -29,5 +29,24 @@ pub(super) fn notification() -> NotificationView {
         image: NotificationImage::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
+    }
+}
+
+pub(super) fn action(key: &str, label: &str) -> Action {
+    Action {
+        key: key.into(),
+        label: label.into(),
+    }
+}
+
+pub(super) fn pixel() -> ImageData {
+    ImageData {
+        width: 1,
+        height: 1,
+        rowstride: 4,
+        channels: 4,
+        bits_per_sample: 8,
+        data: vec![1, 2, 3, 255],
+        ..ImageData::default()
     }
 }

@@ -1,12 +1,12 @@
 use unixnotis_core::{
-    AttributionReason, IdentityAssurance, ImageData, InteractionPolicies, NotificationAttribution,
+    AttributionReason, IdentityAssurance, InteractionPolicies, NotificationAttribution,
     NotificationVisualRole,
 };
 
 use super::super::{
     NotificationKind, NotificationPresentation, SenderVisualPresentation, TrustLevel,
 };
-use super::support::notification;
+use super::support::{notification, pixel};
 
 #[test]
 fn shared_notification_visual_contract_covers_client_surface_matrix() {
@@ -15,6 +15,16 @@ fn shared_notification_visual_contract_covers_client_surface_matrix() {
             "utility",
             NotificationKind::Utility,
             NotificationVisualRole::None,
+        ),
+        (
+            "utility-avatar",
+            NotificationKind::Utility,
+            NotificationVisualRole::ConversationAvatar,
+        ),
+        (
+            "utility-content",
+            NotificationKind::Utility,
+            NotificationVisualRole::ContentImage,
         ),
         (
             "communication-avatar",
@@ -41,38 +51,12 @@ fn shared_notification_visual_contract_covers_client_surface_matrix() {
             NotificationKind::Media => "media.player".to_string(),
         };
         view.image.sender_visual_role = role;
-        if role == NotificationVisualRole::ConversationAvatar {
-            view.image.sender_visual = ImageData {
-                width: 1,
-                height: 1,
-                rowstride: 4,
-                bits_per_sample: 8,
-                channels: 4,
-                data: vec![1, 2, 3, 255],
-                ..ImageData::default()
-            };
-        }
-        if role == NotificationVisualRole::ApplicationProvidedIcon {
-            view.image.sender_visual = ImageData {
-                width: 1,
-                height: 1,
-                rowstride: 4,
-                bits_per_sample: 8,
-                channels: 4,
-                data: vec![9, 8, 7, 255],
-                ..ImageData::default()
-            };
+        if role != NotificationVisualRole::None {
+            // Even stray sender pixels cannot promote content art to an avatar
+            view.image.sender_visual = pixel();
         }
         if role == NotificationVisualRole::ContentImage {
-            view.image.content_image = ImageData {
-                width: 1,
-                height: 1,
-                rowstride: 4,
-                bits_per_sample: 8,
-                channels: 4,
-                data: vec![4, 5, 6, 255],
-                ..ImageData::default()
-            };
+            view.image.content_image = pixel();
         }
 
         let presentation = NotificationPresentation::from_view_at(&view, 1_000);
@@ -101,20 +85,31 @@ fn shared_notification_visual_contract_covers_client_surface_matrix() {
 }
 
 #[test]
+fn empty_sender_pixels_cannot_select_a_sender_visual_role() {
+    for role in [
+        NotificationVisualRole::ConversationAvatar,
+        NotificationVisualRole::ApplicationProvidedIcon,
+    ] {
+        let mut view = notification();
+        view.image.sender_visual_role = role;
+
+        let presentation = NotificationPresentation::from_view_at(&view, 1_000);
+
+        assert_eq!(
+            presentation.visuals.sender,
+            SenderVisualPresentation::None,
+            "role={role:?}"
+        );
+    }
+}
+
+#[test]
 fn conversation_pixels_keep_avatar_role_across_trust_states() {
     for (name, attribution) in conversation_attribution_cases() {
         let mut view = notification();
         view.attribution = attribution;
         view.image.sender_visual_role = NotificationVisualRole::ConversationAvatar;
-        view.image.sender_visual = ImageData {
-            width: 1,
-            height: 1,
-            rowstride: 4,
-            bits_per_sample: 8,
-            channels: 4,
-            data: vec![1, 2, 3, 255],
-            ..ImageData::default()
-        };
+        view.image.sender_visual = pixel();
 
         let presentation = NotificationPresentation::from_view_at(&view, 1_000);
         // Trust is carried by the separate trust presentation, never by the image role
