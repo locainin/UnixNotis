@@ -6,7 +6,7 @@ pub mod features;
 pub mod hooks;
 // Reference parsing is shared by preset review and GTK-side rebasing
 pub mod references;
-// Token builders keep legacy colors and newer custom properties in sync
+// The runtime and CSS checker use the same generated stylesheet
 pub mod tokens;
 // URI byte checks are shared by import policy and runtime rebasing
 mod uri;
@@ -23,8 +23,5 @@ pub use self::references::{
     collect_css_import_value_spans, collect_css_import_values, collect_css_url_spans,
     collect_css_url_values, CssImportReference, CssReference, CssReferenceError, CssUrlSpan,
 };
-pub use self::tokens::{
-    build_legacy_theme_color_overrides, build_modern_theme_custom_properties,
-    theme_card_style_values, ThemeCardStyleValues,
-};
+pub use self::tokens::{build_theme_css, theme_card_style_values, ThemeCardStyleValues};
 pub use self::uri::has_valid_percent_encoding;

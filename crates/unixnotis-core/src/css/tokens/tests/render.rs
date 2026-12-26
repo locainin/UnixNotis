@@ -1,9 +1,9 @@
-use super::super::build_modern_theme_custom_properties;
+use super::super::build_theme_css;
 use crate::ThemeConfig;
 
 #[test]
-fn modern_theme_custom_properties_stay_additive() {
-    let overrides = build_modern_theme_custom_properties(&ThemeConfig {
+fn theme_custom_properties_stay_additive() {
+    let overrides = build_theme_css(&ThemeConfig {
         border_width: 2,
         card_radius: 12,
         surface_alpha: 0.88,
@@ -28,14 +28,14 @@ fn modern_theme_custom_properties_stay_additive() {
     ] {
         assert!(
             overrides.contains(expected),
-            "modern token output should contain {expected}"
+            "token output should contain {expected}"
         );
     }
 }
 
 #[test]
-fn modern_theme_tokens_trim_float_values_without_losing_fraction() {
-    let overrides = build_modern_theme_custom_properties(&ThemeConfig {
+fn theme_tokens_trim_float_values_without_losing_fraction() {
+    let overrides = build_theme_css(&ThemeConfig {
         border_width: 3,
         card_radius: 10,
         surface_alpha: 0.5,
@@ -52,7 +52,20 @@ fn modern_theme_tokens_trim_float_values_without_losing_fraction() {
     ] {
         assert!(
             overrides.contains(expected),
-            "trimmed modern output should contain {expected}"
+            "trimmed output should contain {expected}"
         );
     }
+}
+
+#[test]
+fn theme_color_overrides_include_card_alpha() {
+    let overrides = build_theme_css(&ThemeConfig {
+        card_alpha: 0.42,
+        ..ThemeConfig::default()
+    });
+
+    assert!(
+        overrides.contains("@define-color unixnotis-card alpha(@unixnotis-card-base, 0.42);"),
+        "output should preserve the configured card alpha"
+    );
 }

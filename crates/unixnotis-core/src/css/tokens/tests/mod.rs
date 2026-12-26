@@ -1,5 +1,4 @@
 //! Theme token contract tests by renderer
 
-mod legacy;
 mod model;
-mod modern;
+mod render;

@@ -1,14 +1,12 @@
-//! Shared theme token contract for legacy and modern GTK CSS paths
+//! Theme style values and GTK CSS generation
 
 mod layout;
-mod legacy;
 mod model;
-mod modern;
 mod palette;
+mod render;
 
-pub use legacy::build_legacy_theme_color_overrides;
 pub use model::{theme_card_style_values, ThemeCardStyleValues};
-pub use modern::build_modern_theme_custom_properties;
+pub use render::build_theme_css;
 
 #[cfg(test)]
 mod tests;

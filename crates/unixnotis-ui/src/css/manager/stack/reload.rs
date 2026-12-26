@@ -1,15 +1,15 @@
 //! CSS layer loading and explicit reload reporting
 
 use unixnotis_core::{
-    ThemeConfig, ThemePaths, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS,
-    DEFAULT_WIDGETS_CSS, INTERNAL_STRUCTURE_CSS, MOTION_POLICY_CSS,
+    build_theme_css, ThemeConfig, ThemePaths, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS,
+    DEFAULT_POPUP_CSS, DEFAULT_WIDGETS_CSS, INTERNAL_STRUCTURE_CSS, MOTION_POLICY_CSS,
 };
 
 use super::super::super::loader::{
     load_provider_with_overrides, CssFileLoadResult, CssFileLoadSource,
 };
 use super::super::super::overrides::{
-    build_base_overrides, build_panel_overrides, build_popup_overrides, build_widgets_overrides,
+    build_panel_overrides, build_popup_overrides, build_widgets_overrides,
 };
 use super::super::layers::CssProviderLayer;
 use super::super::provider::CssProviderBackend;
@@ -41,7 +41,7 @@ where
             .load_css_data(INTERNAL_STRUCTURE_CSS);
 
         // Base variables load before every surface-specific provider
-        let base_overrides = build_base_overrides(&self.theme_config);
+        let base_overrides = build_theme_css(&self.theme_config);
         let result = load_provider_with_overrides(
             |data| self.base.load_css_data(data),
             &self.theme_paths.base_css,

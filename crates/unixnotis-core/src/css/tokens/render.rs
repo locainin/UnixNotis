@@ -1,4 +1,4 @@
-//! Modern GTK custom-property rendering
+//! GTK named colors and custom properties shared by rendering and validation
 
 use crate::config::ThemeConfig;
 
@@ -7,16 +7,25 @@ use super::model::{clamp_alpha, theme_card_style_values};
 use super::palette::color_alias_tokens;
 
 #[must_use]
-pub fn build_modern_theme_custom_properties(theme: &ThemeConfig) -> String {
+pub fn build_theme_css(theme: &ThemeConfig) -> String {
     let surface_alpha = clamp_alpha(theme.surface_alpha);
     let surface_strong_alpha = clamp_alpha(theme.surface_strong_alpha);
-    let card_alpha = clamp_alpha(theme.card_alpha);
+    let card_style = theme_card_style_values(theme);
+    let card_alpha = card_style.card_alpha;
     let shadow_soft = clamp_alpha(theme.shadow_soft_alpha);
     let shadow_strong = clamp_alpha(theme.shadow_strong_alpha);
-    let card_style = theme_card_style_values(theme);
 
-    // Keep the selector plain in generated CSS while avoiding source-lint confusion
-    let mut block = String::from(":\u{72}oot {\n");
+    // GTK named colors supply the palette referenced by the custom properties below
+    let mut block = format!(
+        r"
+@define-color unixnotis-surface alpha(@unixnotis-surface-base, {surface_alpha});
+@define-color unixnotis-surface-strong alpha(@unixnotis-surface-strong-base, {surface_strong_alpha});
+@define-color unixnotis-card alpha(@unixnotis-card-base, {card_alpha});
+@define-color unixnotis-shadow-soft alpha(#000000, {shadow_soft});
+@define-color unixnotis-shadow-strong alpha(#000000, {shadow_strong});
+"
+    );
+    block.push_str(":root {\n");
     push_px_token(
         &mut block,
         "--unixnotis-border-width",

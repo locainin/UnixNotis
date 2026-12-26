@@ -243,7 +243,7 @@ fn hook_names_stay_unique() {
 
 #[test]
 fn stock_panel_css_targets_real_group_card_hooks() {
-    let css = crate::theme::DEFAULT_PANEL_CSS;
+    let css = crate::DEFAULT_PANEL_CSS;
 
     // Group headers and notification cards are sibling ListView rows, not nested widgets
     // Grouped cards stay separate while collapsed previews own their internal depth layers
@@ -267,7 +267,7 @@ fn stock_panel_css_targets_real_group_card_hooks() {
 
 #[test]
 fn stock_group_count_stays_neutral_during_header_hover() {
-    let css = crate::theme::DEFAULT_PANEL_CSS;
+    let css = crate::DEFAULT_PANEL_CSS;
 
     assert!(css.contains(
         ".unixnotis-group-header:hover .unixnotis-group-count {\n  background: alpha(#ffffff, 0.09);"
@@ -279,7 +279,7 @@ fn stock_group_count_stays_neutral_during_header_hover() {
 
 #[test]
 fn stock_panel_css_uses_separated_rows_and_bounded_depth_layers() {
-    let css = crate::theme::DEFAULT_PANEL_CSS;
+    let css = crate::DEFAULT_PANEL_CSS;
 
     // The discarded legacy names stay absent while the new layers remain explicit
     assert!(!css.contains("unixnotis-stack-ghost"));
@@ -300,7 +300,7 @@ fn stock_panel_css_uses_separated_rows_and_bounded_depth_layers() {
 
 #[test]
 fn stock_panel_close_control_remains_available_without_hover() {
-    let css = crate::theme::DEFAULT_PANEL_CSS;
+    let css = crate::DEFAULT_PANEL_CSS;
 
     assert!(css.contains(".unixnotis-panel-close {\n"));
     assert!(!css.contains(".unixnotis-panel-card-overlay:hover .unixnotis-panel-close"));
