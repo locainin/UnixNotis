@@ -35,7 +35,8 @@ pub(in super::super) fn collect_css_check_inputs_from(
     let mut outside_root = 0usize;
     let mut non_css_targets = 0usize;
 
-    for target in targets {
+    // Visit higher priorities first so each shared file keeps its strongest provider slot
+    for target in targets.into_iter().rev() {
         let display_path = format_display_path(config_dir, display_root, &target.path);
         // Slot activity is reported even when the file later gets skipped or deduped
         active_files.push(CssCheckActiveFile {
@@ -87,6 +88,11 @@ pub(in super::super) fn collect_css_check_inputs_from(
             }
         }
     }
+
+    // Restore provider order for reports and last-write-wins geometry and variables
+    active_files.reverse();
+    files.reverse();
+    diagnostics.reverse();
 
     // Command diagnostics stay separate from css file diagnostics so the report is easier to read
     let outside_commands = collect_outside_command_paths(config_dir, config);
@@ -172,8 +178,6 @@ pub(in super::super) fn collect_css_check_inputs_from(
         ));
     }
 
-    // Sorting here keeps downstream lint and parse output deterministic
-    files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(CssCheckInputs {
         files,
         active_files,

@@ -115,3 +115,37 @@ fn malformed_layer_cannot_hide_variables_in_other_files() {
         report.diagnostics
     );
 }
+
+#[test]
+fn geometry_follows_provider_priority_even_for_shared_files() {
+    for (base, expected_files) in [("z.css", 5), ("a.css", 4)] {
+        let root = TempDirGuard::new("theme-priority");
+        let mut config = Config::default();
+        config.theme.base_css = base.into();
+        config.theme.widgets_css = "a.css".into();
+        // Widgets override the panel even when the same file also runs as the base provider
+        if base != config.theme.widgets_css {
+            root.write(base, "");
+        }
+        root.write("panel.css", ".unixnotis-toggle { min-width: 8px; }");
+        root.write("a.css", ".unixnotis-toggle { min-width: 900px; }");
+        root.write("popup.css", "");
+        root.write("media.css", "");
+
+        let report =
+            build_report_with_parser(&root.path().join("config.toml"), &config, |_, _, _| {
+                Ok(Vec::new())
+            })
+            .expect("report");
+
+        assert_eq!(report.error_count(), 0);
+        assert_eq!(report.checked_files, expected_files);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("toggle grid")),
+            "base = {base}"
+        );
+    }
+}
