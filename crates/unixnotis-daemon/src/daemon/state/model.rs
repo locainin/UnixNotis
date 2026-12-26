@@ -16,9 +16,9 @@ use crate::sound::SoundSettings;
 use crate::store::NotificationStore;
 
 use crate::daemon::events::DaemonEventPublisher;
-use crate::daemon::notifications::identity::{DesktopIdentityIndex, DesktopIndexRefreshHandle};
+use crate::daemon::identity::SenderMetadataCache;
+use crate::daemon::identity::{DesktopIdentityIndex, DesktopIndexRefreshHandle};
 use crate::daemon::notifications::NotificationBurstState;
-use crate::daemon::notifications::SenderMetadataCache;
 use crate::daemon::state::InteractionGates;
 
 #[derive(Clone, Default)]

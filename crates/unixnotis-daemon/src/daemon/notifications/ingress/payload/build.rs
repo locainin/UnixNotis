@@ -8,13 +8,13 @@ use unixnotis_core::{
 };
 use zbus::zvariant::OwnedValue;
 
-use super::super::super::identity::SenderMetadata;
 use super::super::limits::{
     MAX_APP_ICON_BYTES, MAX_APP_NAME_BYTES, MAX_BODY_BYTES, MAX_CATEGORY_BYTES, MAX_SUMMARY_BYTES,
 };
 use super::sanitize::parse_actions;
 use super::visuals::{may_materialize_application_icon, normalize_avatar_visual, SenderVisualRole};
 use super::{owned_to_string, sanitize_hints_for_storage};
+use crate::daemon::identity::SenderMetadata;
 
 pub(in crate::daemon::notifications) struct NotificationInput {
     pub(in crate::daemon::notifications) app_name: String,

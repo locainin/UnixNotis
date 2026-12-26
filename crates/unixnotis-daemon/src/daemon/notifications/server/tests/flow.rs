@@ -15,7 +15,7 @@ use zbus::message::{Header, Type};
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
-use crate::daemon::notifications::identity::{SenderMetadata, SenderMetadataStatus};
+use crate::daemon::identity::{SenderMetadata, SenderMetadataStatus};
 use crate::daemon::notifications::ingress::payload::{
     build_notification, NotificationInput, SenderVisualRole, WireImageRole,
 };

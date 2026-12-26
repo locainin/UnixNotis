@@ -13,8 +13,8 @@ mod wire_hints;
 pub use ingress::NotificationIngress;
 pub use interface::NotificationServer;
 
-use super::identity::SenderMetadata;
 use super::ingress::quota::QuotaPrincipal;
+use crate::daemon::identity::SenderMetadata;
 
 fn quota_principal(sender: &SenderMetadata) -> Option<QuotaPrincipal> {
     Some(QuotaPrincipal::new(

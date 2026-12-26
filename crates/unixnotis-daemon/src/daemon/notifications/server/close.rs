@@ -4,7 +4,7 @@ use unixnotis_core::CloseReason;
 use zbus::message::Header;
 
 use super::NotificationServer;
-use crate::daemon::notifications::identity::resolve_sender_metadata;
+use crate::daemon::identity::resolve_sender_metadata;
 use crate::daemon::notifications::ingress::metrics::RejectedRequest;
 
 impl NotificationServer {

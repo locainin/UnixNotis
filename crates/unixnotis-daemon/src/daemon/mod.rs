@@ -5,6 +5,7 @@ mod bus;
 mod control;
 mod errors;
 mod events;
+mod identity;
 mod notifications;
 mod state;
 
@@ -14,11 +15,11 @@ pub use bus::{
 };
 pub use control::ControlServer;
 pub use errors::to_fdo_error;
-pub use notifications::DesktopIndexSnapshot;
+pub use identity::DesktopIndexSnapshot;
+pub use identity::{spawn_desktop_index_refresh, DesktopIdentityIndex};
 pub use notifications::NotificationIngress;
 pub use notifications::NotificationServer;
 pub(in crate::daemon) use notifications::NotificationSignalMode;
-pub use notifications::{spawn_desktop_index_refresh, DesktopIdentityIndex};
 pub use state::DaemonState;
 
 pub const NOTIFICATIONS_OBJECT_PATH: &str = "/org/freedesktop/Notifications";
