@@ -4,30 +4,21 @@ use crate::detect::Detection;
 use crate::model::ActionMode;
 
 use super::super::binaries::remove_resolved_binaries;
-use super::super::binaries::{log_installed_generation, resolve_install_inputs};
 use super::super::remove_binaries;
 use super::support::{test_context, test_paths, test_root, write_fake_workspace};
 
-fn install_binaries_with_guards<F, R, G>(
-    ctx: &mut crate::actions::ActionContext,
-    mut precommit: F,
-    mut reserve_activation: R,
-) -> anyhow::Result<()>
-where
-    F: FnMut(&crate::paths::InstallPaths) -> anyhow::Result<()>,
-    R: FnMut(&crate::paths::InstallPaths) -> anyhow::Result<G>,
-{
-    let (binaries, release_dir) = resolve_install_inputs(ctx)?;
-    let generation = crate::actions::releases::install_release_generation_transaction(
-        ctx.paths,
-        &release_dir,
-        &binaries,
-        || precommit(ctx.paths),
-        || reserve_activation(ctx.paths),
-        || Ok(()),
-    )?;
-    log_installed_generation(ctx, &binaries, &generation);
-    Ok(())
+fn install_fixture(ctx: &mut crate::actions::ActionContext) -> anyhow::Result<()> {
+    let fake_bin = ctx.paths.repo_root.join("fake-tools");
+    fs::create_dir_all(&fake_bin)?;
+    crate::test_support::fs::write_executable(
+        &fake_bin.join("systemctl"),
+        "#!/bin/sh\necho probe >> \"${0%/*}/systemctl.calls\"\nprintf 'LoadState=not-found\\nActiveState=inactive\\n'\n",
+    );
+    let _manager_tools =
+        crate::service_manager::contract::command_routing::use_fake_command_bin(&fake_bin);
+    let reservation =
+        crate::actions::DaemonActivationReservation::test_guard(std::sync::Arc::default());
+    super::super::install_binaries(ctx, &reservation)
 }
 
 #[cfg(unix)]
@@ -70,8 +61,7 @@ fn install_binaries_copies_all_managed_binaries_and_runtime_helpers() {
     };
     let mut ctx = test_context(&detection, &paths, ActionMode::Install);
 
-    install_binaries_with_guards(&mut ctx, |_paths| Ok(()), |_paths| Ok(()))
-        .expect("install should copy binaries");
+    install_fixture(&mut ctx).expect("install should copy binaries");
 
     for binary in [
         "unixnotis-daemon",
@@ -111,8 +101,7 @@ fn install_binaries_copies_from_release_archive_bin_dir() {
     };
     let mut ctx = test_context(&detection, &paths, ActionMode::Install);
 
-    install_binaries_with_guards(&mut ctx, |_paths| Ok(()), |_paths| Ok(()))
-        .expect("release archive install should copy binaries");
+    install_fixture(&mut ctx).expect("release archive install should copy binaries");
 
     for binary in [
         "unixnotis-daemon",
@@ -133,7 +122,7 @@ fn install_binaries_copies_from_release_archive_bin_dir() {
 }
 
 #[test]
-fn binary_install_runs_the_live_precommit_gate_and_activates_the_release() {
+fn binary_install_checks_service_at_each_mutation_boundary() {
     let _lock = crate::test_support::env::test_env_lock();
     let root = test_root("install-binaries-public-boundary");
     write_fake_workspace(&root, &["unixnotis-daemon"]);
@@ -148,37 +137,19 @@ fn binary_install_runs_the_live_precommit_gate_and_activates_the_release() {
     fs::write(&source, "public boundary binary").expect("write release source");
     fs::set_permissions(&source, fs::Permissions::from_mode(0o755))
         .expect("set release source mode");
-    let fake_bin = root.join("fake-tools");
-    fs::create_dir_all(&fake_bin).expect("create fake tools directory");
-    crate::test_support::fs::write_executable(
-        &fake_bin.join("busctl"),
-        "#!/bin/sh\nprintf 'b false\\n'\n",
-    );
-    crate::test_support::fs::write_executable(
-        &fake_bin.join("systemctl"),
-        "#!/bin/sh\nprintf 'LoadState=not-found\\nActiveState=inactive\\n'\n",
-    );
-    let _system_tools = crate::system_tools::routing::use_fake_tool_bin(&fake_bin);
-    let _manager_tools =
-        crate::service_manager::contract::command_routing::use_fake_command_bin(&fake_bin);
     let detection = Detection {
         owner: None,
         daemons: Vec::new(),
     };
     let mut ctx = test_context(&detection, &paths, ActionMode::Install);
 
-    install_binaries_with_guards(
-        &mut ctx,
-        |paths| {
-            crate::actions::daemon::wait_until_no_conflicting_live_daemon(
-                paths,
-                crate::actions::daemon::STOP_QUIESCENCE_TIMEOUT,
-            )
-        },
-        |_paths| Ok(()),
-    )
-    .expect("binary install should activate one generation after the live gate");
+    install_fixture(&mut ctx)
+        .expect("binary install should activate one generation under reservation");
 
+    assert_eq!(
+        fs::read_to_string(root.join("fake-tools/systemctl.calls")).expect("service probes"),
+        "probe\nprobe\nprobe\n"
+    );
     assert_eq!(
         fs::read_to_string(paths.bin_dir.join("unixnotis-daemon")).expect("read installed binary"),
         "public boundary binary"
@@ -226,8 +197,7 @@ fn install_binaries_rejects_destination_symlink_without_touching_its_target() {
     };
     let mut ctx = test_context(&detection, &paths, ActionMode::Install);
 
-    let error = install_binaries_with_guards(&mut ctx, |_paths| Ok(()), |_paths| Ok(()))
-        .expect_err("destination symlink should fail");
+    let error = install_fixture(&mut ctx).expect_err("destination symlink should fail");
 
     assert!(
         error.to_string().contains("unmanaged target"),
@@ -314,8 +284,7 @@ fn remove_binaries_accepts_only_the_managed_generation_entrypoints() {
         daemons: Vec::new(),
     };
     let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
-    install_binaries_with_guards(&mut ctx, |_paths| Ok(()), |_paths| Ok(()))
-        .expect("install managed generation");
+    install_fixture(&mut ctx).expect("install managed generation");
 
     remove_binaries(&mut ctx).expect("remove managed generation");
 

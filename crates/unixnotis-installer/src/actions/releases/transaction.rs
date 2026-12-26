@@ -12,6 +12,7 @@ use unixnotis_core::filesystem::{
     RenameDirectoryOutcome,
 };
 
+use crate::actions::DaemonActivationReservation;
 use crate::managed_binaries::is_managed_binary_name;
 use crate::paths::InstallPaths;
 
@@ -19,8 +20,9 @@ use super::entrypoints::{
     apply_entrypoint_changes, plan_entrypoint_changes, rollback_entrypoint_changes,
 };
 use super::manifest::{
-    build_manifest, manifest_bytes, read_manifest, verify_release_directory,
-    InstalledReleaseManifest, INSTALLED_MANIFEST_FILE,
+    build_manifest, is_managed_current_target, manifest_bytes, read_manifest,
+    verify_release_binaries, verify_release_directory, InstalledReleaseManifest,
+    INSTALLED_MANIFEST_FILE,
 };
 
 pub(in crate::actions::releases) const MAX_PENDING_MANIFEST_BYTES: u64 = 256 * 1024;
@@ -36,40 +38,15 @@ pub(in crate::actions::releases) struct PendingRelease {
     pub(in crate::actions::releases) created_entrypoints: Vec<String>,
 }
 
-pub fn install_release_generation_transaction<F, R, G, C>(
+pub fn install_release_generation_transaction<C>(
     paths: &InstallPaths,
     release_source: &Path,
     binaries: &[String],
-    precommit: F,
-    reserve_activation: R,
-    reserved_check: C,
-) -> Result<String>
-where
-    F: FnMut() -> Result<()>,
-    R: FnMut() -> Result<G>,
-    C: FnMut() -> Result<()>,
-{
-    install_release_generation_with_checks(
-        paths,
-        release_source,
-        binaries,
-        precommit,
-        reserve_activation,
-        reserved_check,
-    )
-}
-
-fn install_release_generation_with_checks<F, R, G, C>(
-    paths: &InstallPaths,
-    release_source: &Path,
-    binaries: &[String],
-    mut precommit: F,
-    mut reserve_activation: R,
+    // The worker holds this guard from daemon shutdown through service preparation
+    _reservation: &DaemonActivationReservation,
     mut reserved_check: C,
 ) -> Result<String>
 where
-    F: FnMut() -> Result<()>,
-    R: FnMut() -> Result<G>,
     C: FnMut() -> Result<()>,
 {
     let sources = binaries
@@ -77,38 +54,14 @@ where
         .map(|name| (name.clone(), release_source.join(name)))
         .collect::<Vec<_>>();
     let manifest = build_manifest(&sources)?;
-    let generation = format!("{}-{}", manifest.package_version, manifest.build_id);
+    let generation = manifest.generation();
     let release_dir = stage_release(paths, &generation, &sources, &manifest)?;
     verify_release_directory(&release_dir, &manifest)?;
 
-    // The first check runs before reserving the broker name, so it proves that no
-    // existing notification daemon owns the runtime boundary
-    precommit().context("verify daemon state before binary layout mutation")?;
-
-    // Hold activation exclusion before recovery, journaling, or entrypoint mutation
-    // Later checks omit the broker owner because this reservation is expected
-    let _activation_reservation =
-        reserve_activation().context("reserve daemon activation before binary layout mutation")?;
-    reserved_check().context("verify selected service before binary layout mutation")?;
-
-    commit_staged_release(paths, binaries, &generation, &mut reserved_check)
-}
-
-fn commit_staged_release<C>(
-    paths: &InstallPaths,
-    binaries: &[String],
-    generation: &str,
-    reserved_check: &mut C,
-) -> Result<String>
-where
-    C: FnMut() -> Result<()>,
-{
-    // Recovery can change current and entrypoints, so prove the selected service is still stopped
-    if let Err(error) = reserved_check() {
-        return Err(error.context("verify selected service before pending-release recovery"));
-    }
+    // Recovery may mutate current and entrypoints, so check the service after staging
+    reserved_check().context("verify selected service before pending-release recovery")?;
     rollback_pending_release(paths).context("recover incomplete prior binary installation")?;
-    let pending = plan_entrypoint_changes(paths, binaries, generation)?;
+    let pending = plan_entrypoint_changes(paths, binaries, &generation)?;
     let pending_path = paths.installed_pending_manifest()?;
     // Atomic publication synchronizes both the journal file and its parent directory
     // No live entrypoint may change before this durable recovery authority exists
@@ -139,7 +92,7 @@ where
     }
 
     // The journal covers every entrypoint mutation and the exact selected generation
-    Ok(generation.to_string())
+    Ok(generation)
 }
 
 fn stage_release(
@@ -170,8 +123,8 @@ where
     let releases = paths.installed_releases_dir()?;
     create_directory_all(&releases, 0o755).context("create installed releases directory")?;
     let final_dir = releases.join(generation);
+    // The caller verifies the final path once for every publication outcome
     if final_dir.exists() {
-        verify_release_directory(&final_dir, manifest)?;
         return Ok(final_dir);
     }
 
@@ -197,7 +150,7 @@ where
             RenameDirectoryOutcome::Renamed => Ok(()),
             RenameDirectoryOutcome::DestinationExists => {
                 remove_directory_tree(&staging)?;
-                verify_release_directory(&final_dir, manifest)
+                Ok(())
             }
             RenameDirectoryOutcome::SourceMissing => Err(anyhow!(
                 "release staging directory disappeared before publication"
@@ -244,11 +197,7 @@ fn rollback_release_state(paths: &InstallPaths, pending: &PendingRelease) -> Res
             }
         }
     } else {
-        let already_restored = pending.previous_current.as_ref().map_or_else(
-            || visible_current.is_none(),
-            |previous| visible_current.as_ref() == Some(previous),
-        );
-        if !already_restored {
+        if visible_current != pending.previous_current {
             let actual = visible_current.map_or_else(
                 || "missing".to_string(),
                 |target| target.display().to_string(),
@@ -293,7 +242,7 @@ pub fn commit_pending_release(paths: &InstallPaths) -> Result<bool> {
 pub(in crate::actions::releases) fn verify_release_target(
     paths: &InstallPaths,
     target: &Path,
-) -> Result<InstalledReleaseManifest> {
+) -> Result<()> {
     if !is_managed_current_target(target) {
         return Err(anyhow!(
             "current release link points outside the managed releases directory"
@@ -301,14 +250,13 @@ pub(in crate::actions::releases) fn verify_release_target(
     }
     let release_dir = paths.installed_release_root()?.join(target);
     let manifest = read_manifest(&release_dir.join(INSTALLED_MANIFEST_FILE))?;
-    let expected_generation = format!("{}-{}", manifest.package_version, manifest.build_id);
+    let expected_generation = manifest.generation();
     if target.file_name().and_then(|name| name.to_str()) != Some(expected_generation.as_str()) {
         return Err(anyhow!(
             "current release directory does not match its manifest generation"
         ));
     }
-    verify_release_directory(&release_dir, &manifest)?;
-    Ok(manifest)
+    verify_release_binaries(&release_dir, &manifest)
 }
 
 fn prune_release_generations(paths: &InstallPaths, pending: &PendingRelease) -> Result<()> {
@@ -319,14 +267,11 @@ fn prune_release_generations(paths: &InstallPaths, pending: &PendingRelease) -> 
             .previous_current
             .as_ref()
             .and_then(|target| target.file_name()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<std::collections::HashSet<_>>();
+    ];
     for entry in fs::read_dir(&releases).context("read installed release generations")? {
         let entry = entry.context("read installed release generation entry")?;
         let file_name = entry.file_name();
-        if retained.contains(file_name.as_os_str()) {
+        if retained.contains(&Some(file_name.as_os_str())) {
             continue;
         }
         let file_type = entry
@@ -343,13 +288,13 @@ fn prune_release_generations(paths: &InstallPaths, pending: &PendingRelease) -> 
             continue;
         }
         let manifest = read_manifest(&entry.path().join(INSTALLED_MANIFEST_FILE))?;
-        let expected_name = format!("{}-{}", manifest.package_version, manifest.build_id);
+        let expected_name = manifest.generation();
         if file_name != std::ffi::OsStr::new(&expected_name) {
             return Err(anyhow!(
                 "installed release directory name does not match its manifest"
             ));
         }
-        verify_release_directory(&entry.path(), &manifest)?;
+        verify_release_binaries(&entry.path(), &manifest)?;
         remove_directory_tree(&entry.path()).context("remove superseded release generation")?;
     }
     Ok(())
@@ -424,18 +369,6 @@ fn validate_pending_journal(pending: &PendingRelease) -> Result<()> {
         ));
     }
     validate_pending_targets(pending)
-}
-
-pub(in crate::actions::releases) fn is_managed_current_target(target: &Path) -> bool {
-    let mut components = target.components();
-    matches!(
-        (components.next(), components.next(), components.next()),
-        (
-            Some(std::path::Component::Normal(root)),
-            Some(std::path::Component::Normal(_generation)),
-            None
-        ) if root == "releases"
-    )
 }
 
 fn rollback_with_context(paths: &InstallPaths, error: anyhow::Error) -> anyhow::Error {

@@ -27,6 +27,12 @@ pub(super) struct InstalledReleaseManifest {
     pub(super) binaries: BTreeMap<String, BinaryManifest>,
 }
 
+impl InstalledReleaseManifest {
+    pub(super) fn generation(&self) -> String {
+        format!("{}-{}", self.package_version, self.build_id)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(super) struct BinaryManifest {
     pub(super) size: u64,
@@ -105,7 +111,14 @@ pub(super) fn verify_release_directory(
             "installed release manifest does not match staged generation"
         ));
     }
-    for (name, binary) in &stored.binaries {
+    verify_release_binaries(release_dir, &stored)
+}
+
+pub(super) fn verify_release_binaries(
+    release_dir: &Path,
+    manifest: &InstalledReleaseManifest,
+) -> Result<()> {
+    for (name, binary) in &manifest.binaries {
         let path = release_dir.join("bin").join(name);
         let mut file = open_regular_file(&path)
             .with_context(|| format!("open installed release binary {name}"))?;
@@ -164,7 +177,7 @@ pub(in crate::actions) fn inspect_installed_generation(
                 .collect()
         }
     };
-    if !is_release_target(&current_target) {
+    if !is_managed_current_target(&current_target) {
         return binaries
             .iter()
             .cloned()
@@ -191,7 +204,7 @@ pub(in crate::actions) fn inspect_installed_generation(
                 .collect()
         }
     };
-    let expected_generation = format!("{}-{}", manifest.package_version, manifest.build_id);
+    let expected_generation = manifest.generation();
     // The current link names the same generation proven by the content manifest digest
     if current_target.file_name().and_then(|name| name.to_str())
         != Some(expected_generation.as_str())
@@ -202,7 +215,6 @@ pub(in crate::actions) fn inspect_installed_generation(
             .map(|name| (name, BinaryHealth::WrongGeneration))
             .collect();
     }
-    let generation = manifest.build_id.clone();
     let entry_target = entrypoint_target();
 
     binaries
@@ -215,14 +227,13 @@ pub(in crate::actions) fn inspect_installed_generation(
                 &release_dir,
                 &manifest,
                 name,
-                &generation,
             );
             (name.clone(), health)
         })
         .collect()
 }
 
-fn is_release_target(target: &Path) -> bool {
+pub(super) fn is_managed_current_target(target: &Path) -> bool {
     let mut components = target.components();
     matches!(
         (components.next(), components.next(), components.next()),
@@ -249,7 +260,6 @@ fn inspect_binary_entry(
     release_dir: &Path,
     manifest: &InstalledReleaseManifest,
     name: &str,
-    generation: &str,
 ) -> BinaryHealth {
     let metadata = match std::fs::symlink_metadata(entry) {
         Ok(metadata) => metadata,
@@ -288,7 +298,7 @@ fn inspect_binary_entry(
     }
     match sha256_open_file(&mut file, &binary) {
         Ok(digest) if digest == expected.sha256 => BinaryHealth::Healthy {
-            generation: generation.to_string(),
+            generation: manifest.build_id.clone(),
             package_version: manifest.package_version.clone(),
             digest,
         },

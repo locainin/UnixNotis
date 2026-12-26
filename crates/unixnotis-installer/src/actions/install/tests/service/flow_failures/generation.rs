@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::actions::install::service::flow::rollback_failed_activation_with_quiescence;
+use crate::actions::releases::tests::install_release_generation;
 use crate::actions::releases::{commit_pending_release, pending_release_exists};
 use crate::detect::Detection;
 use crate::model::ActionMode;
@@ -10,8 +11,8 @@ use crate::service_manager::ServiceManager;
 
 use super::super::super::support::test_context;
 use super::super::flow_support::{
-    enable_service_with_readiness_and_quiescence, flow_env, flow_paths, install_release_generation,
-    lock_env, service_flow_root, write_fake_tools, FakeToolMode,
+    enable_service_with_readiness_and_quiescence, flow_env, flow_paths, lock_env,
+    service_flow_root, write_fake_tools, FakeToolMode,
 };
 
 #[test]
@@ -35,24 +36,12 @@ fn failed_new_generation_readiness_restores_and_rechecks_the_previous_runtime() 
     fs::create_dir_all(&source).expect("create release source");
     let binary = "unixnotis-daemon".to_string();
     write_binary(&source.join(&binary), "old generation");
-    let old_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install prior generation");
+    let old_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install prior generation");
     commit_pending_release(&paths).expect("commit prior generation");
     write_binary(&source.join(&binary), "new generation");
-    install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("activate pending generation");
+    install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("activate pending generation");
     let detection = Detection {
         owner: None,
         daemons: Vec::new(),
@@ -110,24 +99,12 @@ fn failure_after_binary_activation_restores_and_restarts_the_previous_runtime() 
     fs::create_dir_all(&source).expect("create release source");
     let binary = "unixnotis-daemon".to_string();
     write_binary(&source.join(&binary), "old generation");
-    let old_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install prior generation");
+    let old_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install prior generation");
     commit_pending_release(&paths).expect("commit prior generation");
     write_binary(&source.join(&binary), "new generation");
-    install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("activate pending generation");
+    install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("activate pending generation");
     let detection = Detection {
         owner: None,
         daemons: Vec::new(),
@@ -183,24 +160,12 @@ fn successful_stop_result_cannot_roll_back_while_runtime_remains_live() {
     fs::create_dir_all(&source).expect("create release source");
     let binary = "unixnotis-daemon".to_string();
     write_binary(&source.join(&binary), "old generation");
-    install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install prior generation");
+    install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install prior generation");
     commit_pending_release(&paths).expect("commit prior generation");
     write_binary(&source.join(&binary), "new generation");
-    let new_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("activate pending generation");
+    let new_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("activate pending generation");
     let detection = Detection {
         owner: None,
         daemons: Vec::new(),

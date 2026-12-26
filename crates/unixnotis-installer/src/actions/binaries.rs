@@ -10,102 +10,72 @@ use crate::managed_binaries::{is_managed_binary_name, validate_managed_binary_na
 use crate::paths::InstallPaths;
 use crate::toolchain::{cargo_command, resolve_cargo};
 
-pub(super) fn resolve_install_binaries(paths: &InstallPaths) -> Result<Vec<String>> {
-    let cargo = if paths.is_release_archive() {
-        None
-    } else {
-        Some(resolve_cargo()?)
-    };
-    resolve_install_binaries_with_cargo(paths, cargo.as_deref())
-}
-
-pub(super) fn resolve_install_binaries_with_cargo(
-    paths: &InstallPaths,
-    cargo: Option<&Path>,
-) -> Result<Vec<String>> {
-    // Prefer the installer metadata list when it is present.
-    let metadata_list = load_install_binaries_from_metadata(paths)?;
-    if !metadata_list.is_empty() {
-        // Validate against cargo metadata when available to catch stale entries.
-        if let Some(cargo) = cargo {
-            // An empty Cargo inventory is an error and cannot widen the declared list
-            let available = load_install_binaries_from_cargo_metadata(paths, cargo)?;
-            let missing = metadata_list
-                .iter()
-                .filter(|name| !available.contains(*name))
-                .cloned()
-                .collect::<Vec<_>>();
-            if !missing.is_empty() {
-                return Err(anyhow!(
-                    "installer metadata lists binaries missing from workspace: {}",
-                    missing.join(", ")
-                ));
-            }
-        }
-        return Ok(metadata_list);
-    }
-
-    // Fall back to cargo metadata when no installer list is declared.
-    if let Some(cargo) = cargo {
-        return load_install_binaries_from_cargo_metadata(paths, cargo)
-            .with_context(|| "no installable binaries discovered from cargo metadata");
-    }
-
-    // Install should stop here instead of guessing a binary list
-    Err(anyhow!(
-        "no installable binaries discovered from installer metadata or cargo metadata"
-    ))
-}
-
-pub(super) fn resolve_target_directory(paths: &InstallPaths) -> Result<PathBuf> {
+pub(super) fn resolve_install_artifacts(paths: &InstallPaths) -> Result<(Vec<String>, PathBuf)> {
     if paths.is_release_archive() {
-        // Release archives already contain built binaries under their local bin directory
-        return Ok(paths.repo_root.clone());
+        // Archives carry their own inventory and need no local toolchain
+        return Ok((
+            load_install_binaries_from_release_manifest(paths)?,
+            paths.release_binary_dir(),
+        ));
     }
-    let cargo = resolve_cargo()?;
-    resolve_target_directory_with_cargo(paths, &cargo)
+    resolve_workspace_artifacts(paths, &resolve_cargo()?)
 }
 
-pub(super) fn resolve_target_directory_with_cargo(
+pub(super) fn resolve_workspace_artifacts(
     paths: &InstallPaths,
     cargo: &Path,
-) -> Result<PathBuf> {
+) -> Result<(Vec<String>, PathBuf)> {
+    let declared = load_workspace_binaries(paths)?;
+    // Keep target names and output location tied to the same Cargo invocation
     let metadata = load_cargo_metadata(paths, cargo)?;
-    Ok(metadata.target_directory)
+    let release_dir = metadata.target_directory.join("release");
+    let available = extract_bins_from_metadata(&metadata);
+    if declared.is_empty() {
+        let discovered =
+            available.context("no installable binaries discovered from cargo metadata")?;
+        return Ok((discovered, release_dir));
+    }
+
+    // An explicit inventory keeps its declared order and must match real build targets
+    let available = available?;
+    let missing = declared
+        .iter()
+        .filter(|name| !available.contains(*name))
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Err(anyhow!(
+            "installer metadata lists binaries missing from workspace: {}",
+            missing.join(", ")
+        ));
+    }
+    Ok((declared, release_dir))
 }
 
 pub(super) fn resolve_install_binaries_best_effort(
     paths: &InstallPaths,
 ) -> (Vec<String>, Option<String>) {
     // Best-effort resolution keeps uninstall working even if workspace metadata is broken.
-    match resolve_install_binaries(paths) {
-        Ok(binaries) => (binaries, None),
+    match resolve_install_artifacts(paths) {
+        Ok((binaries, _)) => (binaries, None),
         Err(err) => {
             let discovered = discover_installed_binaries(paths);
             if !discovered.is_empty() {
                 return (discovered, Some(err.to_string()));
             }
-            (legacy_binaries(), Some(err.to_string()))
+            (supported_binaries(), Some(err.to_string()))
         }
     }
 }
 
-fn legacy_binaries() -> Vec<String> {
-    vec![
-        "unixnotis-daemon".to_string(),
-        "unixnotis-popups".to_string(),
-        "unixnotis-center".to_string(),
-        "unixnotis-svg-renderer".to_string(),
-        "unixnotis-css-validate".to_string(),
-        "noticenterctl".to_string(),
-    ]
+fn supported_binaries() -> Vec<String> {
+    crate::managed_binaries::SUPPORTED_MANAGED_BINARIES
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect()
 }
 
-fn load_install_binaries_from_metadata(paths: &InstallPaths) -> Result<Vec<String>> {
-    if paths.is_release_archive() {
-        return load_install_binaries_from_release_manifest(paths);
-    }
-
+fn load_workspace_binaries(paths: &InstallPaths) -> Result<Vec<String>> {
     // Read the root Cargo.toml and extract the installer metadata list if present.
     let cargo_path = paths.repo_root.join("Cargo.toml");
     let contents =
@@ -199,14 +169,6 @@ struct InstallerMetadata {
 #[derive(serde::Deserialize)]
 struct ReleaseManifest {
     binaries: Vec<String>,
-}
-
-fn load_install_binaries_from_cargo_metadata(
-    paths: &InstallPaths,
-    cargo: &Path,
-) -> Result<Vec<String>> {
-    let metadata = load_cargo_metadata(paths, cargo)?;
-    extract_bins_from_metadata(&metadata)
 }
 
 fn load_cargo_metadata(paths: &InstallPaths, cargo: &Path) -> Result<CargoMetadata> {

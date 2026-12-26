@@ -28,14 +28,8 @@ fn install_one_binary(label: &str) -> (PathBuf, InstallPaths, String, PathBuf) {
     let name = "unixnotis-daemon".to_string();
     write_test_binary(&source.join(&name), "healthy payload");
     let paths = paths(&root);
-    let generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&name),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install health fixture");
+    let generation = install_release_generation(&paths, &source, std::slice::from_ref(&name))
+        .expect("install health fixture");
     commit_pending_release(&paths).expect("commit health fixture");
     let binary = paths
         .installed_releases_dir()

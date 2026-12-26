@@ -6,7 +6,7 @@ use std::path::{Component, Path};
 use anyhow::{anyhow, Result};
 
 // Every discovery source shares this list so source and archive installs have one policy
-const SUPPORTED_MANAGED_BINARIES: &[&str] = &[
+pub const SUPPORTED_MANAGED_BINARIES: &[&str] = &[
     "unixnotis-daemon",
     "unixnotis-popups",
     "unixnotis-center",

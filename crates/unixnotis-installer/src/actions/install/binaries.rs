@@ -12,9 +12,7 @@ use crate::managed_binaries::validate_managed_binary_names;
 use crate::paths::format_with_home;
 
 use super::super::{
-    binaries::{
-        resolve_install_binaries, resolve_install_binaries_best_effort, resolve_target_directory,
-    },
+    binaries::{resolve_install_artifacts, resolve_install_binaries_best_effort},
     log_line, ActionContext,
 };
 use crate::actions::daemon::DaemonActivationReservation;
@@ -22,28 +20,22 @@ use crate::actions::releases::install_release_generation_transaction;
 
 pub fn install_binaries(
     ctx: &mut ActionContext,
-    _reservation: &DaemonActivationReservation,
+    reservation: &DaemonActivationReservation,
 ) -> Result<()> {
     let (binaries, release_dir) = resolve_install_inputs(ctx)?;
     let generation = install_release_generation_transaction(
         ctx.paths,
         &release_dir,
         &binaries,
-        || Ok(()),
-        || Ok(()),
+        reservation,
         || crate::actions::daemon::ensure_selected_service_inactive(ctx.paths),
     )?;
     log_installed_generation(ctx, &binaries, &generation);
     Ok(())
 }
 
-pub(in crate::actions::install) fn resolve_install_inputs(
-    ctx: &mut ActionContext,
-) -> Result<(Vec<String>, PathBuf)> {
-    // Read the managed binary list from installer metadata so install and uninstall stay aligned
-    let binaries = resolve_install_binaries(ctx.paths)?;
-    // Cargo metadata is the only reliable way to find the active release target directory
-    let release_dir = resolve_release_dir(ctx)?;
+fn resolve_install_inputs(ctx: &ActionContext) -> Result<(Vec<String>, PathBuf)> {
+    let (binaries, release_dir) = resolve_install_artifacts(ctx.paths)?;
 
     // Check every source before the versioned release transaction allocates staging state
     let mut missing = Vec::new();
@@ -60,17 +52,10 @@ pub(in crate::actions::install) fn resolve_install_inputs(
         ));
     }
 
-    // Validate again at the copy boundary so future discovery changes cannot widen file access
-    let binaries = validate_managed_binary_names(binaries)
-        .with_context(|| "refusing to install an unmanaged binary path")?;
     Ok((binaries, release_dir))
 }
 
-pub(in crate::actions::install) fn log_installed_generation(
-    ctx: &mut ActionContext,
-    binaries: &[String],
-    generation: &str,
-) {
+fn log_installed_generation(ctx: &mut ActionContext, binaries: &[String], generation: &str) {
     log_line(
         ctx,
         format!("Activated complete UnixNotis release generation {generation}"),
@@ -169,21 +154,4 @@ pub(in crate::actions::install) fn remove_resolved_binaries(
     }
 
     Ok(())
-}
-
-fn resolve_release_dir(ctx: &mut ActionContext) -> Result<PathBuf> {
-    if ctx.paths.is_release_archive() {
-        // Bundled releases copy from the archive bin dir instead of Cargo target output
-        // Keeping this branch here avoids leaking archive-specific paths into copy logic
-        return Ok(ctx.paths.release_binary_dir());
-    }
-
-    // Ask cargo metadata for the target dir instead of assuming `target/release`
-    let target_dir = resolve_target_directory(ctx.paths).with_context(|| {
-        format!(
-            "failed to resolve cargo target directory for {}",
-            format_with_home(&ctx.paths.repo_root)
-        )
-    })?;
-    Ok(target_dir.join("release"))
 }

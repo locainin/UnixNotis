@@ -5,7 +5,8 @@ use anyhow::{anyhow, Result};
 use crate::toolchain::{cargo_command, resolve_cargo};
 
 use super::super::{
-    binaries::resolve_install_binaries_with_cargo, log_line, run_command, ActionContext,
+    binaries::{resolve_install_artifacts, resolve_workspace_artifacts},
+    log_line, run_command, ActionContext,
 };
 
 pub fn run_build(ctx: &mut ActionContext) -> Result<()> {
@@ -21,10 +22,7 @@ pub fn run_build(ctx: &mut ActionContext) -> Result<()> {
     let cargo = resolve_cargo()?;
 
     // Resolve the managed binary list from installer metadata instead of guessing package names
-    let binaries = resolve_install_binaries_with_cargo(ctx.paths, Some(&cargo))?;
-    if binaries.is_empty() {
-        return Err(anyhow!("no installable binaries discovered for build"));
-    }
+    let (binaries, _) = resolve_workspace_artifacts(ctx.paths, &cargo)?;
 
     // Installer metadata stores executable names because the same list drives copy and removal
     // Cargo needs those values as binary targets since a binary can differ from its package name
@@ -52,17 +50,11 @@ fn verify_release_binaries(ctx: &mut ActionContext) -> Result<()> {
     log_line(ctx, "Using bundled release binaries");
 
     // The same resolver feeds build, install, and uninstall so the managed set cannot drift
-    let binaries = super::super::binaries::resolve_install_binaries(ctx.paths)?;
-    if binaries.is_empty() {
-        return Err(anyhow!(
-            "release manifest did not list installable binaries"
-        ));
-    }
-
+    let (binaries, release_dir) = resolve_install_artifacts(ctx.paths)?;
     let missing = binaries
         .iter()
         // Release artifacts are copied from the archive bin folder during the install step
-        .map(|binary| ctx.paths.release_binary_dir().join(binary))
+        .map(|binary| release_dir.join(binary))
         // Every listed file must exist before install starts changing user-owned state
         .filter(|path| !path.is_file())
         .map(|path| crate::paths::format_with_home(&path))
