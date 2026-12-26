@@ -86,9 +86,7 @@ pub(in crate::preset) fn export_preset_from_with_confirm(
     // One snapshot pins every validation and archive read to the same config directory
     let mut source = ExportSourceSnapshot::capture(config_dir)?;
     let mut config = source.config().clone();
-    let theme_paths = config
-        .resolve_theme_paths_from(config_dir)
-        .context("resolve active theme paths for preset export")?;
+    let theme_paths = config.resolve_theme_paths_from(config_dir);
     // Active theme targets must stay inside the config root so the bundle is truly portable
     validate_theme_paths_stay_in_root(
         config_dir,

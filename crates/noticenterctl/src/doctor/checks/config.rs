@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use unixnotis_core::{Config, ConfigDiagnostic, ConfigLoadReport, CURRENT_CONFIG_VERSION};
+use unixnotis_core::{Config, ConfigDiagnostic, ConfigLoadReport};
 
 use super::super::report::{redact_home, safe_doctor_text};
 use super::super::report::{DoctorCheck, DoctorSeverity};
@@ -113,23 +113,12 @@ pub(in crate::doctor) fn inspect_config(requested_path: Option<PathBuf>) -> Doct
         }
     };
 
-    if let Some(report) = &report {
-        // Acceptance and schema checks stay separate for stable machine-readable IDs
-        checks.push(
-            DoctorCheck::new(
-                "config.acceptance",
-                "Configuration",
-                DoctorSeverity::Pass,
-                "Configuration was accepted",
-            )
-            .details(format!("Schema version {}", report.config.config_version))
-            .data("schema_version", report.config.config_version),
-        );
+    if report.is_some() {
         checks.push(DoctorCheck::new(
-            "config.schema",
-            "Configuration schema",
+            "config.acceptance",
+            "Configuration",
             DoctorSeverity::Pass,
-            format!("Current schema version {CURRENT_CONFIG_VERSION} is active"),
+            "Configuration was accepted",
         ));
     }
 

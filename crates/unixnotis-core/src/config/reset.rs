@@ -47,43 +47,6 @@ struct ResetTarget {
     mode: u32,
 }
 
-/// Render the annotated stock configuration used by both installer frontends
-///
-/// # Errors
-///
-/// Returns an error when serialization fails or the expected annotated fields
-/// are missing from the serialized configuration
-pub fn render_default_config_toml(config: &Config) -> Result<String> {
-    let mut config_toml = toml::to_string_pretty(config).context("serialize default config")?;
-    let panel_height_line = format!("height = {}\n", config.panel.height);
-    let panel_height_block = format!(
-        "# Vertical size as a percent of usable monitor height after margins\n\
-# and reserved work area\n\
-height = {}\n\
-\n\
-# Exact pixel height override for advanced users\n\
-# height_override = 1487\n",
-        config.panel.height
-    );
-    let reduced_motion_line = format!("reduced_motion = {}\n", config.panel.reduced_motion);
-    let reduced_motion_block = format!(
-        "# Disable panel animation and moving text without requiring GTK 4.20\n\
-reduced_motion = {}\n",
-        config.panel.reduced_motion
-    );
-    if !config_toml.contains(&panel_height_line) {
-        return Err(anyhow!("default config template missing panel height line"));
-    }
-    if !config_toml.contains(&reduced_motion_line) {
-        return Err(anyhow!(
-            "default config template missing reduced motion line"
-        ));
-    }
-    config_toml = config_toml.replacen(&panel_height_line, &panel_height_block, 1);
-    config_toml = config_toml.replacen(&reduced_motion_line, &reduced_motion_block, 1);
-    Ok(config_toml)
-}
-
 /// Reset config and bundled scripts while retaining a recoverable snapshot
 ///
 /// # Errors
@@ -98,31 +61,52 @@ fn reset_config_to_defaults_with_writer(
     options: &ResetConfigOptions,
     write: &ResetWriter,
 ) -> Result<ResetConfigReport> {
-    // Build the default once so every generated file uses one consistent schema
+    // Derive the stylesheet targets from the same defaults used by the template
     let config = Config::default();
     // Create the parent before validating child destinations
     create_directory_all(&options.config_dir, 0o700)
         .context("create UnixNotis configuration directory")?;
-    let theme_paths = config
-        .resolve_theme_paths_from(&options.config_dir)
-        .map_err(|error| anyhow!(error.to_string()))?;
+    let theme_paths = config.resolve_theme_paths_from(&options.config_dir);
     let config_path = options.config_dir.join("config.toml");
-    let mut paths = vec![config_path.clone()];
-    paths.extend([
-        theme_paths.base_css.clone(),
-        theme_paths.panel_css.clone(),
-        theme_paths.popup_css.clone(),
-        theme_paths.widgets_css.clone(),
-        theme_paths.media_css.clone(),
-    ]);
+    let mut targets = Vec::new();
+    // Reset every active stylesheet so file-backed loading is immediately usable
+    for (path, contents) in [
+        (theme_paths.base_css, DEFAULT_BASE_CSS),
+        (theme_paths.panel_css, DEFAULT_PANEL_CSS),
+        (theme_paths.popup_css, DEFAULT_POPUP_CSS),
+        (theme_paths.widgets_css, DEFAULT_WIDGETS_CSS),
+        (theme_paths.media_css, DEFAULT_MEDIA_CSS),
+    ] {
+        targets.push(ResetTarget {
+            path,
+            contents: contents.as_bytes().to_vec(),
+            mode: 0o644,
+        });
+    }
     for script in DEFAULT_SCRIPTS {
-        paths.push(options.config_dir.join(script.relative_path));
+        let path = options.config_dir.join(script.relative_path);
+        if let Some(parent) = path.parent() {
+            create_directory_all(parent, 0o700)
+                .with_context(|| format!("create script directory {}", parent.display()))?;
+        }
+        targets.push(ResetTarget {
+            path,
+            contents: script.contents.as_bytes().to_vec(),
+            mode: 0o755,
+        });
     }
 
+    // Publish the settings last so reload sees the matching styles and scripts
+    targets.push(ResetTarget {
+        path: config_path,
+        contents: super::render_starter_config_toml()?.into_bytes(),
+        mode: 0o600,
+    });
+
     // Validate every destination before touching the first file
-    let originals = paths
+    let originals = targets
         .iter()
-        .filter_map(|path| snapshot_existing_file(path).transpose())
+        .filter_map(|target| snapshot_existing_file(&target.path).transpose())
         .collect::<Result<Vec<_>>>()?;
     // The backup is created before any destination is replaced
     let backup_dir = create_backup_dir(&options.config_dir, options.backup_retention)?;
@@ -151,53 +135,17 @@ fn reset_config_to_defaults_with_writer(
     )
     .context("prune configuration backups")?;
 
-    // Render all replacement content before starting publication
-    let config_toml = render_default_config_toml(&config)?;
-    let mut targets = vec![ResetTarget {
-        path: config_path,
-        contents: config_toml.into_bytes(),
-        mode: 0o644,
-    }];
-    // Reset every active stylesheet so file-backed loading is immediately usable
-    for (path, contents) in [
-        (theme_paths.base_css, DEFAULT_BASE_CSS),
-        (theme_paths.panel_css, DEFAULT_PANEL_CSS),
-        (theme_paths.popup_css, DEFAULT_POPUP_CSS),
-        (theme_paths.widgets_css, DEFAULT_WIDGETS_CSS),
-        (theme_paths.media_css, DEFAULT_MEDIA_CSS),
-    ] {
-        targets.push(ResetTarget {
-            path,
-            contents: contents.as_bytes().to_vec(),
-            mode: 0o644,
-        });
-    }
-    for script in DEFAULT_SCRIPTS {
-        let path = options.config_dir.join(script.relative_path);
-        if let Some(parent) = path.parent() {
-            create_directory_all(parent, 0o700)
-                .with_context(|| format!("create script directory {}", parent.display()))?;
-        }
-        targets.push(ResetTarget {
-            path,
-            contents: script.contents.as_bytes().to_vec(),
-            mode: 0o755,
-        });
-    }
-
     // Keep the successful targets so a later write can be rolled back
-    let mut written = Vec::new();
-    for target in &targets {
+    for target in targets {
         if let Err(error) = write(&target.path, &target.contents, target.mode) {
-            let rollback_error = rollback_reset(&written, &originals, write);
+            let rollback_error = rollback_reset(&report.written_files, &originals, write);
             let message = format!("write {}: {error}", target.path.display());
             return match rollback_error {
                 Ok(()) => Err(anyhow!(message)),
                 Err(rollback) => Err(anyhow!("{message}; rollback failed: {rollback}")),
             };
         }
-        written.push(target.path.clone());
-        report.written_files.push(target.path.clone());
+        report.written_files.push(target.path);
     }
     Ok(report)
 }

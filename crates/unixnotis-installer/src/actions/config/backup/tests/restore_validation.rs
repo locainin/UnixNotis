@@ -76,11 +76,7 @@ fn restore_plan_publishes_supporting_payloads_before_config() {
     let config_dir = root.join("unixnotis");
     let backup_dir = config_dir.join("Backup-config-last");
     fs::create_dir_all(&backup_dir).expect("create restore plan fixture");
-    fs::write(
-        backup_dir.join("config.toml"),
-        crate::test_support::current_config_text(""),
-    )
-    .expect("write backup config");
+    fs::write(backup_dir.join("config.toml"), "").expect("write backup config");
     fs::write(backup_dir.join("base.css"), "restored base\n")
         .expect("write supporting theme payload");
 

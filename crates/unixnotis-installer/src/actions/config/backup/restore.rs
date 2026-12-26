@@ -88,14 +88,14 @@ fn build_restore_plan(backup_dir: &Path, config_dir: &Path) -> Result<RestorePla
         let text = std::str::from_utf8(&contents)
             .map_err(|_error| anyhow!("backup config.toml is not valid UTF-8"))?;
         // Parser details may contain private configuration values, so the public error stays stable
-        let config = Config::parse(text)
-            .map_err(|_error| anyhow!("backup config.toml is not valid schema v5"))?;
+        let config =
+            Config::parse(text).map_err(|_error| anyhow!("backup config.toml is invalid"))?;
         (
             config,
             Some(RestoreFile {
                 label: "config.toml".to_string(),
                 target: config_path.clone(),
-                mode: 0o644,
+                mode: 0o600,
                 contents,
             }),
         )
@@ -103,7 +103,7 @@ fn build_restore_plan(backup_dir: &Path, config_dir: &Path) -> Result<RestorePla
         warnings.push("backup missing config.toml; leaving current file unchanged".to_string());
         (
             Config::load_from_path(&config_path)
-                .map_err(|_error| anyhow!("live config.toml is not valid schema v5"))?,
+                .map_err(|_error| anyhow!("live config.toml is invalid"))?,
             None,
         )
     } else {
@@ -111,9 +111,7 @@ fn build_restore_plan(backup_dir: &Path, config_dir: &Path) -> Result<RestorePla
         (Config::default(), None)
     };
 
-    let theme_paths = config
-        .resolve_theme_paths_from(config_dir)
-        .map_err(|error| anyhow!(error.to_string()))?;
+    let theme_paths = config.resolve_theme_paths_from(config_dir);
     let theme_targets = [
         ("base.css", theme_paths.base_css),
         ("panel.css", theme_paths.panel_css),

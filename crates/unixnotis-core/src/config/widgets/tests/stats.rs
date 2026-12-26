@@ -60,7 +60,6 @@ fn custom_stat_plugin_config_parses_with_command_fallback() {
         min_height = 96
 
         [plugin]
-        api_version = 1
         command = { mode = "direct", program = "scripts/gpu-plugin" }
         timeout_ms = 1500
         max_output_bytes = 2048
@@ -81,7 +80,6 @@ fn custom_stat_plugin_config_parses_with_command_fallback() {
     assert_eq!(
         stat.plugin,
         Some(WidgetPluginConfig {
-            api_version: 1,
             command: CommandSpec::direct("scripts/gpu-plugin", [] as [&str; 0]),
             timeout_ms: 1500,
             max_output_bytes: 2048,

@@ -61,7 +61,6 @@ fn custom_card_layout_and_carousel_options_parse() {
         carousel_arrows = true
 
         [plugin]
-        api_version = 1
         command = { mode = "direct", program = "scripts/card-plugin" }
         timeout_ms = 3000
         max_output_bytes = 4096
@@ -87,7 +86,6 @@ fn custom_card_layout_and_carousel_options_parse() {
     assert_eq!(
         card.plugin,
         Some(WidgetPluginConfig {
-            api_version: 1,
             command: CommandSpec::direct("scripts/card-plugin", [] as [&str; 0]),
             timeout_ms: 3000,
             max_output_bytes: 4096,

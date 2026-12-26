@@ -1,13 +1,13 @@
 use super::super::tokens::{
     first_command_token, split_env_assignment, validate_env_command_layout,
 };
-use super::support::{parsed_command, temp_root, validate_command_paths_in_config_bytes};
-use unixnotis_core::parse_legacy_command as parse_command;
+use super::support::{temp_root, validate_command_paths_in_config_bytes};
+use crate::test_support::direct_command;
 
 #[test]
 fn validation_does_not_mistake_env_option_values_for_the_child_program() {
     let config_dir = temp_root("env-option-program");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"env -u HOME /tmp/outside-probe\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-u\", \"HOME\", \"/tmp/outside-probe\"] }\n";
 
     let error =
         validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
@@ -21,7 +21,7 @@ fn validation_does_not_mistake_env_option_values_for_the_child_program() {
 #[test]
 fn validation_checks_env_assignments_that_follow_options() {
     let config_dir = temp_root("env-option-assignment");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"env -i LD_PRELOAD=/tmp/evil.so scripts/probe\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-i\", \"LD_PRELOAD=/tmp/evil.so\", \"scripts/probe\"] }\n";
 
     let error =
         validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
@@ -42,7 +42,9 @@ fn validation_rejects_nonportable_env_reinterpretation_options() {
         "env --split-string='MODE=safe /tmp/outside-probe'",
     ] {
         let config = format!(
-            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {command:?}\n"
+            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {}\n",
+            toml::Value::try_from(crate::test_support::direct_command(command))
+                .expect("typed command")
         );
         let error = validate_command_paths_in_config_bytes(
             &config_dir,
@@ -58,7 +60,7 @@ fn validation_rejects_nonportable_env_reinterpretation_options() {
 #[test]
 fn validation_accepts_supported_env_options_before_a_portable_program() {
     let config_dir = temp_root("env-supported-options");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"env -iv -u HOME MODE=safe scripts/probe\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"env\", args = [\"-iv\", \"-u\", \"HOME\", \"MODE=safe\", \"scripts/probe\"] }\n";
 
     validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
         .expect("supported env options should preserve child discovery");
@@ -93,7 +95,7 @@ fn every_supported_env_option_preserves_the_real_child_program() {
         "env -iv0 scripts/probe",
     ] {
         assert_eq!(
-            first_command_token(&parsed_command(command)).as_deref(),
+            first_command_token(&direct_command(command)).as_deref(),
             Some("scripts/probe"),
             "wrong env child for {command}"
         );
@@ -109,14 +111,14 @@ fn env_layout_counts_assignments_after_every_option() {
         "env --block-signal=PIPE MODE=safe LEVEL=2 scripts/probe",
     ] {
         assert_eq!(
-            first_command_token(&parsed_command(command)).as_deref(),
+            first_command_token(&direct_command(command)).as_deref(),
             Some("scripts/probe"),
             "assignment range consumed the wrong child for {command}"
         );
     }
 
     assert_eq!(
-        first_command_token(&parsed_command("env MODE=safe LEVEL=2")),
+        first_command_token(&direct_command("env MODE=safe LEVEL=2")),
         None
     );
 }
@@ -132,7 +134,7 @@ fn unsupported_and_incomplete_env_options_never_become_child_programs() {
         "env -ix scripts/probe",
     ] {
         assert_eq!(
-            first_command_token(&parsed_command(command)),
+            first_command_token(&direct_command(command)),
             None,
             "unsafe env layout was accepted for {command}"
         );
@@ -152,7 +154,7 @@ fn every_nonportable_env_option_form_is_rejected() {
         "env --split-string=MODE=safe scripts/probe",
     ] {
         assert_eq!(
-            first_command_token(&parsed_command(command)),
+            first_command_token(&direct_command(command)),
             None,
             "nonportable env layout was accepted for {command}"
         );
@@ -167,7 +169,7 @@ fn nonportable_env_options_keep_specific_actionable_reasons() {
         "env --chdir scripts scripts/probe",
         "env --chdir=scripts scripts/probe",
     ] {
-        let parsed = parse_command(command).expect("parse env command");
+        let parsed = direct_command(command);
         assert_eq!(
             validate_env_command_layout(&parsed),
             Err("env working-directory options are not portable in preset commands"),
@@ -181,7 +183,7 @@ fn nonportable_env_options_keep_specific_actionable_reasons() {
         "env --split-string scripts/probe",
         "env --split-string=MODE=safe scripts/probe",
     ] {
-        let parsed = parse_command(command).expect("parse env command");
+        let parsed = direct_command(command);
         assert_eq!(
             validate_env_command_layout(&parsed),
             Err("env split-string options are ambiguous in preset commands"),

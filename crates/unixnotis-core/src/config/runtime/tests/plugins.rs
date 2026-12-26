@@ -3,8 +3,8 @@
     reason = "sanitization assigns exact finite constants and test inputs"
 )]
 
-use super::super::super::super::widgets::WidgetPluginConfig;
 use super::super::*;
+use crate::WidgetPluginConfig;
 use crate::{CommandSpec, Config};
 
 #[test]
@@ -14,7 +14,6 @@ fn sanitize_widget_plugin_clamps_bounds_and_preserves_literal_arguments() {
         command: CommandSpec::direct("script", ["  literal arg  "]),
         timeout_ms: super::super::plugins::MAX_PLUGIN_TIMEOUT_MS + 1,
         max_output_bytes: super::super::plugins::MAX_PLUGIN_OUTPUT_BYTES + 10,
-        ..WidgetPluginConfig::default()
     });
     sanitize_config(&mut config);
 

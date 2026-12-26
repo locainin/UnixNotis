@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use unixnotis_core::Config;
 
 use crate::preset::command_rules::{
@@ -26,9 +26,7 @@ pub(in super::super) fn collect_css_check_inputs_from(
     let config_display = format_display_path(config_dir, display_root, config_path);
 
     // css-check should follow the same theme path resolution as the UI
-    let theme_paths = config
-        .resolve_theme_paths_from(config_dir)
-        .context("resolve theme paths for css-check")?;
+    let theme_paths = config.resolve_theme_paths_from(config_dir);
 
     // Extra root css files are tracked so the report can explain what was skipped
     let root_css_files = collect_css_files(config_dir)?;

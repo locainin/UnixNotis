@@ -2,7 +2,6 @@ use super::super::restore::{is_restore_target_allowed, restore_config};
 use crate::app::events::UiMessage;
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
-use crate::test_support::current_config_text;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -31,11 +30,7 @@ popup_css = "themes/custom/popup.css"
 widgets_css = "themes/custom/widgets.css"
 media_css = "themes/custom/media.css"
 "#;
-    fs::write(
-        backup_dir.join("config.toml"),
-        current_config_text(config_toml),
-    )
-    .expect("write config");
+    fs::write(backup_dir.join("config.toml"), config_toml).expect("write config");
     fs::write(backup_dir.join("base.css"), "base").expect("write base");
     fs::write(backup_dir.join("panel.css"), "panel").expect("write panel");
     fs::write(backup_dir.join("popup.css"), "popup").expect("write popup");
@@ -58,7 +53,14 @@ media_css = "themes/custom/media.css"
 
     // Restored config drives target resolution for every theme file
     let config_path = config_dir.join("config.toml");
-    assert!(config_path.exists());
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &fs::metadata(&config_path)
+                .expect("restored config")
+                .permissions()
+        ) & 0o777,
+        0o600
+    );
     let custom_base = config_dir.join("themes").join("custom").join("base.css");
     let custom_panel = config_dir.join("themes").join("custom").join("panel.css");
     let custom_popup = config_dir.join("themes").join("custom").join("popup.css");
@@ -105,11 +107,7 @@ fn restore_config_skips_absolute_theme_targets() {
         "[theme]\nbase_css = \"{}\"\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n",
         escaped_target.display()
     );
-    fs::write(
-        backup_dir.join("config.toml"),
-        current_config_text(&config_toml),
-    )
-    .expect("write config");
+    fs::write(backup_dir.join("config.toml"), &config_toml).expect("write config");
     fs::write(backup_dir.join("base.css"), "base").expect("write base");
     fs::write(backup_dir.join("panel.css"), "panel").expect("write panel");
     fs::write(backup_dir.join("popup.css"), "popup").expect("write popup");
@@ -152,7 +150,7 @@ fn restore_config_restores_all_bundled_scripts_and_executable_modes() {
     ));
     let config_dir = root.join("unixnotis");
     fs::create_dir_all(config_dir.join("scripts")).expect("create script directory");
-    fs::write(config_dir.join("config.toml"), current_config_text("")).expect("write config");
+    fs::write(config_dir.join("config.toml"), "").expect("write config");
 
     // Seed every bundled script with distinct user content and non-default permissions
     for (index, script) in DEFAULT_SCRIPTS.iter().enumerate() {
@@ -217,12 +215,11 @@ fn malformed_backup_config_fails_before_any_live_file_changes() {
     fs::create_dir_all(&backup_dir).expect("create backup directory");
     fs::write(
         config_dir.join("config.toml"),
-        current_config_text("[theme]\nbase_css = \"live.css\"\n"),
+        "[theme]\nbase_css = \"live.css\"\n",
     )
     .expect("write live config");
     fs::write(config_dir.join("live.css"), "live theme\n").expect("write live theme");
-    fs::write(backup_dir.join("config.toml"), "config_version = 5\n[")
-        .expect("write malformed backup config");
+    fs::write(backup_dir.join("config.toml"), "[").expect("write malformed backup config");
     fs::write(backup_dir.join("base.css"), "backup theme\n").expect("write backup theme");
     let before = snapshot_tree(&config_dir);
 
@@ -239,7 +236,7 @@ fn malformed_backup_config_fails_before_any_live_file_changes() {
 
     let error = restore_config(&mut ctx).expect_err("malformed backup must fail closed");
 
-    assert!(error.to_string().contains("not valid schema v5"));
+    assert!(error.to_string().contains("invalid"));
     assert_eq!(
         snapshot_tree(&config_dir),
         before,
@@ -255,13 +252,13 @@ fn restore_target_snapshot_failure_happens_before_any_file_is_published() {
     let config_dir = root.join("unixnotis");
     let backup_dir = config_dir.join("Backup-snapshot-rollback");
     fs::create_dir_all(&backup_dir).expect("create backup directory");
-    let original_config = current_config_text("[theme]\npanel_css = \"live-panel.css\"\n");
-    fs::write(config_dir.join("config.toml"), &original_config).expect("write live config");
+    let original_config = "[theme]\npanel_css = \"live-panel.css\"\n";
+    fs::write(config_dir.join("config.toml"), original_config).expect("write live config");
     fs::write(config_dir.join("live-panel.css"), "live panel\n").expect("write live panel");
     fs::create_dir(config_dir.join("blocked-panel.css")).expect("create invalid target directory");
     fs::write(
         backup_dir.join("config.toml"),
-        current_config_text("[theme]\npanel_css = \"blocked-panel.css\"\n"),
+        "[theme]\npanel_css = \"blocked-panel.css\"\n",
     )
     .expect("write backup config");
     fs::write(backup_dir.join("panel.css"), "restored panel\n").expect("write backup panel");

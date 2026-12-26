@@ -82,7 +82,7 @@ fn custom_toggles_round_trip_arbitrary_user_commands() {
         r#"
         [[toggles]]
         enabled = true
-        id = "build"
+        kind = "build"
         label = "Build"
         icon = "applications-development-symbolic"
         icon_asset = "assets/build.svg"

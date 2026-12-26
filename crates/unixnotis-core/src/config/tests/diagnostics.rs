@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::CommandSpec;
-use crate::{Config, ConfigDiagnosticKind, CURRENT_CONFIG_VERSION};
+use crate::{Config, ConfigDiagnosticKind};
 
 struct CapturedWriter(Arc<Mutex<Vec<u8>>>);
 
@@ -22,10 +22,8 @@ impl Write for CapturedWriter {
 
 #[test]
 fn current_empty_exact_media_policy_emits_a_warning() {
-    let input = format!(
-        "config_version = {CURRENT_CONFIG_VERSION}\n[media]\nlocal_art_policy = \"exact_executable_only\"\n"
-    );
-    let report = Config::parse_with_report(&input).expect("current config should parse");
+    let input = "[media]\nlocal_art_policy = \"exact_executable_only\"\n";
+    let report = Config::parse_with_report(input).expect("current config should parse");
     assert!(report.diagnostics.iter().any(|diagnostic| {
         diagnostic.code == "config.media.empty-exact-allowlist"
             && diagnostic.kind == ConfigDiagnosticKind::Warning
@@ -103,10 +101,7 @@ fn adjustment_codes_cover_each_runtime_correction_family() {
             "config.widgets.volume-backend-selected"
         );
     }
-    assert_eq!(
-        adjustment_code("widgets.brightness.watch_cmd"),
-        "config.widgets.brightness-backend-corrected"
-    );
+
     for path in [
         "widgets.refresh_interval_ms",
         "widgets.refresh_interval_slow_ms",
@@ -147,6 +142,10 @@ fn adjustment_codes_cover_each_runtime_correction_family() {
 #[test]
 fn adjustment_messages_are_specific_and_never_empty() {
     for (path, expected) in [
+        (
+            "widgets.volume.watch_cmd",
+            "Volume watcher selected from available audio tools",
+        ),
         (
             "widgets.stats[0].plugin",
             "Invalid widget plugin configuration was disabled",

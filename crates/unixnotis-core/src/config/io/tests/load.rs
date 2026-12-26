@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::Cursor;
 
-use crate::{CommandSpec, Config, ConfigError, CURRENT_CONFIG_VERSION, MAX_CONFIG_BYTES};
+use crate::{CommandSpec, Config, ConfigError, MAX_CONFIG_BYTES};
 
 use super::super::load::read_config_contents;
 use super::support::{env_lock, test_root, EnvGuard};
@@ -20,17 +20,14 @@ fn load_from_path_reads_toml_and_applies_runtime_defaults() {
     // Deliberately use too-small refresh intervals to prove load sanitization still runs
     fs::write(
         &path,
-        format!(
-            r#"
-        config_version = {CURRENT_CONFIG_VERSION}
+        r#"
         [panel]
         title = "Loaded Title"
 
         [widgets]
         refresh_interval_ms = 1
         refresh_interval_slow_ms = 50
-        "#
-        ),
+        "#,
     )
     .expect("config file");
 
@@ -61,13 +58,12 @@ fn load_from_path_returns_parse_error_for_invalid_toml() {
 
 #[test]
 fn parse_returns_the_config_produced_by_the_report_pipeline() {
-    let config = Config::parse(&format!(
+    let config = Config::parse(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [panel]
         title = "Parsed Title"
-        "#
-    ))
+        "#,
+    )
     .expect("valid config text should parse");
 
     assert_eq!(config.panel.title, "Parsed Title");
@@ -84,26 +80,23 @@ fn default_history_keeps_active_budget_without_archived_retention() {
 
 #[test]
 fn explicit_history_limit_remains_opt_in() {
-    let config = Config::parse(&format!(
-        "config_version = {CURRENT_CONFIG_VERSION}\n[history]\nmax_entries = 7\n"
-    ))
-    .expect("explicit history limit should parse");
+    let config =
+        Config::parse("[history]\nmax_entries = 7\n").expect("explicit history limit should parse");
 
     assert_eq!(config.history.max_entries, 7);
 }
 
 #[test]
 fn partial_brightness_uses_brightness_defaults_for_omitted_fields() {
-    let config = Config::parse(&format!(
+    let config = Config::parse(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [widgets.brightness]
         enabled = false
         label = "Panel Brightness"
         min = 10.0
         max = 85.0
-        "#
-    ))
+        "#,
+    )
     .expect("partial brightness config should parse");
 
     assert!(!config.widgets.brightness.enabled);
@@ -128,15 +121,14 @@ fn partial_brightness_uses_brightness_defaults_for_omitted_fields() {
 
 #[test]
 fn partial_brightness_preserves_explicit_custom_commands() {
-    let config = Config::parse(&format!(
+    let config = Config::parse(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [widgets.brightness]
-        get_cmd = {{ mode = "direct", program = "custom-brightness", args = ["get"] }}
-        set_cmd = {{ mode = "direct", program = "custom-brightness", args = ["set", "{{value}}"] }}
-        toggle_cmd = {{ mode = "direct", program = "custom-brightness", args = ["toggle"] }}
-        "#
-    ))
+        get_cmd = { mode = "direct", program = "custom-brightness", args = ["get"] }
+        set_cmd = { mode = "direct", program = "custom-brightness", args = ["set", "{value}"] }
+        toggle_cmd = { mode = "direct", program = "custom-brightness", args = ["toggle"] }
+        "#,
+    )
     .expect("custom brightness commands should parse");
 
     assert_eq!(
@@ -160,10 +152,8 @@ fn partial_brightness_preserves_explicit_custom_commands() {
 
 #[test]
 fn omitted_brightness_section_uses_the_brightness_profile() {
-    let config = Config::parse(&format!(
-        "config_version = {CURRENT_CONFIG_VERSION}\n[widgets]\ntoggle_columns = 3\n"
-    ))
-    .expect("widgets config without brightness should parse");
+    let config = Config::parse("[widgets]\ntoggle_columns = 3\n")
+        .expect("widgets config without brightness should parse");
 
     assert_eq!(
         config.widgets.brightness,
@@ -173,14 +163,13 @@ fn omitted_brightness_section_uses_the_brightness_profile() {
 
 #[test]
 fn partial_brightness_keeps_unknown_key_diagnostics() {
-    let report = Config::parse_with_report(&format!(
+    let report = Config::parse_with_report(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [widgets.brightness]
         label = "Panel Brightness"
         unknown_brightness_key = true
-        "#
-    ))
+        "#,
+    )
     .expect("unknown brightness keys should not reject the config");
 
     assert!(report.diagnostics.iter().any(|diagnostic| {
@@ -191,32 +180,30 @@ fn partial_brightness_keeps_unknown_key_diagnostics() {
 
 #[test]
 fn partial_brightness_rejects_invalid_known_field_types() {
-    let error = Config::parse(&format!(
+    let error = Config::parse(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [widgets.brightness]
         min = "not-a-number"
-        "#
-    ))
+        "#,
+    )
     .expect_err("invalid brightness field types should reject the config");
 
     assert!(matches!(error, ConfigError::ParseFailed(_)));
 }
 
 #[test]
-fn obsolete_theme_mode_is_ignored_and_default_rendering_omits_it() {
-    let report = Config::parse_with_report(&format!(
+fn obsolete_theme_mode_is_reported_and_default_rendering_omits_it() {
+    let report = Config::parse_with_report(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [theme]
         mode = "stock"
         popup_css = "popup.css"
-        "#
-    ))
+        "#,
+    )
     .expect("obsolete theme mode should be ignored");
 
     assert_eq!(report.config.theme.popup_css, "popup.css");
-    assert!(!report.diagnostics.iter().any(|diagnostic| {
+    assert!(report.diagnostics.iter().any(|diagnostic| {
         diagnostic.code == "config.unknown-key" && diagnostic.path.as_deref() == Some("theme.mode")
     }));
     let rendered = toml::to_string_pretty(&Config::default()).expect("default config renders");
@@ -226,16 +213,14 @@ fn obsolete_theme_mode_is_ignored_and_default_rendering_omits_it() {
 
 #[test]
 fn sound_file_hints_require_explicit_configuration() {
-    let defaults = Config::parse(&format!("config_version = {CURRENT_CONFIG_VERSION}\n"))
-        .expect("default current config should parse");
-    let enabled = Config::parse(&format!(
+    let defaults = Config::parse("").expect("default current config should parse");
+    let enabled = Config::parse(
         r#"
-        config_version = {CURRENT_CONFIG_VERSION}
         [sound]
         allow_file_hints = true
         allowed_file_hint_dirs = ["sounds", "/srv/notification-sounds"]
-        "#
-    ))
+        "#,
+    )
     .expect("sound hint policy should parse");
 
     assert!(!defaults.sound.allow_file_hints);
@@ -332,13 +317,10 @@ fn load_default_reads_config_when_default_file_exists() {
     fs::create_dir_all(&config_dir).expect("config dir");
     fs::write(
         config_dir.join("config.toml"),
-        format!(
-            r#"
-        config_version = {CURRENT_CONFIG_VERSION}
+        r#"
         [panel]
         title = "Default Path Title"
-        "#
-        ),
+        "#,
     )
     .expect("default config file");
 
@@ -361,11 +343,114 @@ fn load_default_returns_sanitized_stock_config_when_file_is_missing() {
 
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
     let _home = EnvGuard::set("HOME", root.as_os_str());
-    let config = Config::load_default().expect("missing config should fall back");
+    let startup = Config::load_for_startup(None).expect("missing config should fall back");
+    assert_eq!(startup.source, "builtin");
+    assert!(Config::load_for_startup(Some(startup.path)).is_err());
+    let config = startup.report.config;
 
     // Fallback config still passes through the runtime sanitizer
     assert_eq!(config.panel.title, crate::PanelConfig::default().title);
     assert_eq!(config.widgets.refresh_interval_ms, 1000);
 
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn partial_config_keeps_section_defaults() {
+    let defaults = Config::default();
+    let config = Config::parse("[panel.margin]\nleft = 30\n[popups.margin]\ntop = 40\n")
+        .expect("partial layout");
+    assert_eq!(
+        config.panel.margin,
+        crate::Margins {
+            left: 30,
+            ..defaults.panel.margin
+        }
+    );
+    assert_eq!(
+        config.popups.margin,
+        crate::Margins {
+            top: 40,
+            ..defaults.popups.margin
+        }
+    );
+}
+
+#[test]
+fn empty_config_uses_defaults_without_a_marker() {
+    let config = Config::parse("").expect("empty file");
+    assert_eq!(config.panel.width, Config::default().panel.width);
+    let rendered = crate::render_default_config_toml(&config).expect("render configuration");
+    assert!(!rendered.contains("config_version"));
+}
+
+#[test]
+fn unknown_fields_never_select_a_different_schema() {
+    let report = Config::parse_with_report(
+        "config_version = 99\n[theme]\nstyle_css = 'other.css'\n[media]\nwhitelist = ['old']\n",
+    )
+    .expect("unknown fields");
+    assert_eq!(report.config.theme.base_css, "base.css");
+    assert!(report.config.media.allowlist.is_empty());
+    for key in ["config_version", "theme.style_css", "media.whitelist"] {
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.path.as_deref() == Some(key)),
+            "missing {key}"
+        );
+    }
+}
+
+#[test]
+fn default_config_rejects_unusable_parent() {
+    let _guard = env_lock();
+    let root = test_root("default-unusable");
+    fs::create_dir_all(&root).expect("create config root");
+    fs::write(root.join("unixnotis"), "file").expect("invalid parent");
+    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
+    assert!(matches!(
+        Config::load_default(),
+        Err(ConfigError::ReadFailed(_))
+    ));
+    fs::remove_dir_all(root).expect("clean up");
+}
+
+#[test]
+fn broken_default_link_does_not_select_builtin_settings() {
+    let guard = env_lock();
+    let root = test_root("dangling-default");
+    let directory = root.join("unixnotis");
+    fs::create_dir_all(&directory).expect("config directory");
+    std::os::unix::fs::symlink("missing", directory.join("config.toml")).expect("config link");
+    let xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
+    let result = Config::load_default();
+    fs::remove_dir_all(root).expect("clean up");
+    drop(xdg);
+    drop(guard);
+    assert!(matches!(result, Err(ConfigError::ReadFailed(_))));
+}
+
+#[test]
+fn preset_text_obeys_the_runtime_file_limit() {
+    let mut text = " ".repeat(EXPECTED_MAX_CONFIG_BYTES);
+    Config::parse(&text).expect("exact limit");
+    text.push(' ');
+    assert!(matches!(
+        Config::parse(&text),
+        Err(ConfigError::TooLarge { .. })
+    ));
+}
+
+#[test]
+fn partial_panel_actions_keep_role_defaults() {
+    let config = Config::parse(
+        "[panel.search_action]\ntooltip = 'Find'\n[panel.close_action]\nicon_only = false\n",
+    )
+    .expect("partial actions");
+    assert_eq!(config.panel.search_action.tooltip, "Find");
+    assert!(config.panel.search_action.icon_only);
+    assert!(!config.panel.close_action.icon_only);
+    assert_eq!(config.panel.close_action.label, "Close");
 }

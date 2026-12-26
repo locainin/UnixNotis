@@ -25,16 +25,6 @@ pub struct ThemePaths {
 }
 
 impl Config {
-    /// Resolve configured CSS paths relative to the config directory
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the default config directory cannot be resolved
-    pub fn resolve_theme_paths(&self) -> Result<ThemePaths, ConfigError> {
-        let base = Self::default_config_dir()?;
-        self.resolve_theme_paths_from(&base)
-    }
-
     /// Resolve the config directory that should anchor relative theme paths
     ///
     /// # Errors
@@ -51,22 +41,17 @@ impl Config {
         env::current_dir().map_err(|err| ConfigError::ReadFailed(err.to_string()))
     }
 
-    /// Resolve configured CSS paths relative to an explicit config directory
-    ///
-    /// # Errors
-    ///
-    /// This operation currently has no failure path; the result type is retained for API
-    /// compatibility with other theme-resolution helpers
-    pub fn resolve_theme_paths_from(&self, base: &Path) -> Result<ThemePaths, ConfigError> {
-        // Resolve relative paths against the supplied config directory
-        Ok(ThemePaths {
+    /// Resolve relative stylesheet paths without accessing the filesystem
+    #[must_use]
+    pub fn resolve_theme_paths_from(&self, base: &Path) -> ThemePaths {
+        ThemePaths {
             base_dir: base.to_path_buf(),
             base_css: Self::resolve_path(base, &self.theme.base_css),
             popup_css: Self::resolve_path(base, &self.theme.popup_css),
             panel_css: Self::resolve_path(base, &self.theme.panel_css),
             widgets_css: Self::resolve_path(base, &self.theme.widgets_css),
             media_css: Self::resolve_path(base, &self.theme.media_css),
-        })
+        }
     }
 
     /// Return the default config directory based on XDG or $HOME
@@ -75,14 +60,10 @@ impl Config {
     ///
     /// Returns an error when neither a valid absolute `XDG_CONFIG_HOME` nor `HOME` is available
     pub fn default_config_dir() -> Result<PathBuf, ConfigError> {
-        if let Ok(xdg) = env::var("XDG_CONFIG_HOME") {
-            let trimmed = xdg.trim();
-            if !trimmed.is_empty() {
-                let path = PathBuf::from(trimmed);
-                if path.is_absolute() {
-                    // Prefer the XDG base directory when it is explicitly configured
-                    return Ok(path.join("unixnotis"));
-                }
+        if let Some(xdg) = env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+            let path = PathBuf::from(xdg);
+            if path.is_absolute() {
+                return Ok(path.join("unixnotis"));
             }
             if INVALID_XDG_WARNED
                 .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
@@ -91,9 +72,11 @@ impl Config {
                 warn!("invalid XDG_CONFIG_HOME; falling back to $HOME/.config");
             }
         }
-        let home = env::var("HOME").map_err(|_error| ConfigError::MissingHome)?;
-        // Fall back to the standard $HOME/.config path for predictable location
-        Ok(PathBuf::from(home).join(".config").join("unixnotis"))
+        let home = env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or(ConfigError::MissingHome)?;
+        Ok(home.join(".config").join("unixnotis"))
     }
 
     /// Return the default config file path

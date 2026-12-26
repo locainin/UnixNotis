@@ -131,7 +131,7 @@ base_css = "base.css"
 enabled = true
 label = "Probe"
 icon_asset = "icons/probe.svg"
-cmd = "scripts/probe"
+cmd = { mode = "direct", program = "scripts/probe" }
 "#,
     );
     root.write(
@@ -215,7 +215,7 @@ fn export_rejects_absolute_plugin_command_outside_root() {
     let root = TempDirGuard::new("outside-command");
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = \"/tmp/outside-plugin\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
 
@@ -236,7 +236,7 @@ fn export_rejects_script_path_leaks_in_noninteractive_runs() {
     let config_root_text = root.path.display().to_string();
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = \"scripts/demo-widget\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = { mode = \"direct\", program = \"scripts/demo-widget\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(
@@ -332,7 +332,7 @@ fn export_can_rewrite_host_specific_command_paths_in_bundle_config() {
     root.write(
         "config.toml",
         &format!(
-            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = {:?}\n",
+            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),
     );
@@ -377,7 +377,7 @@ fn export_can_keep_host_specific_command_paths_when_fix_is_declined() {
     root.write(
         "config.toml",
         &format!(
-            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = {:?}\n",
+            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),
     );
@@ -469,7 +469,7 @@ fn export_can_rewrite_host_specific_script_paths_in_bundle_scripts() {
     let config_root_text = root.path.display().to_string();
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = \"scripts/demo-widget\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = { mode = \"direct\", program = \"scripts/demo-widget\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(
@@ -514,7 +514,7 @@ fn export_can_keep_host_specific_script_paths_when_fix_is_declined() {
     let config_root_text = root.path.display().to_string();
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = \"scripts/demo-widget\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Demo\"\ncmd = { mode = \"direct\", program = \"scripts/demo-widget\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(

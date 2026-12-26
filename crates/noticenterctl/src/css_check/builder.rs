@@ -49,9 +49,7 @@ fn build_report_with_parser(
     let mut diagnostics = css_inputs.diagnostics;
     // Readable files are collected separately so one bad layer does not stop later checks
     let mut readable_files = Vec::new();
-    let theme_paths = config
-        .resolve_theme_paths_from(&config_dir)
-        .context("resolve theme paths for css-check")?;
+    let theme_paths = config.resolve_theme_paths_from(&config_dir);
     for path in [
         theme_paths.base_css,
         theme_paths.panel_css,

@@ -25,14 +25,8 @@ fn missing_active_css_file_remains_an_error_inside_the_completed_report() {
     std::fs::create_dir_all(&root).expect("create CSS report root");
     let config_path = root.join("config.toml");
     let config = Config::default();
-    std::fs::write(
-        &config_path,
-        format!("config_version = {}\n", config.config_version),
-    )
-    .expect("write CSS report config");
-    let paths = config
-        .resolve_theme_paths_from(&root)
-        .expect("resolve CSS report theme paths");
+    std::fs::write(&config_path, "").expect("write CSS report config");
+    let paths = config.resolve_theme_paths_from(&root);
     for path in [
         paths.base_css,
         paths.popup_css,

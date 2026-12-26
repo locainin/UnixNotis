@@ -1,27 +1,37 @@
-//! Current configuration schema deserialization
+//! Configuration deserialization and defaults for shared table types
 
 use serde::de::IntoDeserializer;
 
-use super::{Config, SliderWidgetConfig, CURRENT_CONFIG_VERSION};
+use super::{Config, SliderWidgetConfig};
 
-pub(in crate::config) fn deserialize_current_config(
-    contents: &str,
-) -> Result<(Config, Vec<String>), String> {
+pub(super) fn deserialize_config(contents: &str) -> Result<(Config, Vec<String>), String> {
     let mut document = contents
         .parse::<toml::Value>()
         .map_err(|error| error.to_string())?;
-    validate_current_version(&document)?;
+    // Serde has one default per type, but several sections share a type with different defaults
+    if let Some(panel) = document.get_mut("panel") {
+        let defaults = crate::PanelConfig::default();
+        fill_table(panel, "margin", defaults.margin)?;
+        for (key, action) in [
+            ("focus_action", defaults.focus_action),
+            ("dnd_action", defaults.dnd_action),
+            ("clear_action", defaults.clear_action),
+            ("search_action", defaults.search_action),
+            ("close_action", defaults.close_action),
+        ] {
+            fill_table(panel, key, action)?;
+        }
+    }
+    if let Some(popups) = document.get_mut("popups") {
+        fill_table(popups, "margin", crate::PopupConfig::default().margin)?;
+    }
     let missing_brightness_options = fill_brightness_defaults(&mut document)?;
 
     let mut ignored_keys = Vec::new();
     let deserializer = document.into_deserializer();
     // Unknown fields remain visible to diagnostics without weakening serde validation
     let mut config = serde_ignored::deserialize(deserializer, |path| {
-        // This runtime-only field is intentionally ignored for stock theme compatibility
-        let path = path.to_string();
-        if path != "theme.mode" {
-            ignored_keys.push(path);
-        }
+        ignored_keys.push(path.to_string());
     })
     .map_err(|error| error.to_string())?;
     restore_brightness_optional_defaults(&mut config, missing_brightness_options);
@@ -38,37 +48,22 @@ struct MissingBrightnessOptions {
 fn fill_brightness_defaults(
     document: &mut toml::Value,
 ) -> Result<Option<MissingBrightnessOptions>, String> {
-    let Some(root) = document.as_table_mut() else {
+    let Some(widgets) = document.get_mut("widgets") else {
         return Ok(None);
     };
-    let Some(widgets) = root.get_mut("widgets").and_then(toml::Value::as_table_mut) else {
+    let Some(brightness) = widgets.get("brightness").and_then(toml::Value::as_table) else {
         return Ok(None);
     };
-    let Some(brightness) = widgets
-        .get_mut("brightness")
-        .and_then(toml::Value::as_table_mut)
-    else {
-        return Ok(None);
-    };
-
     let missing_options = MissingBrightnessOptions {
         icon_muted: !brightness.contains_key("icon_muted"),
         toggle_cmd: !brightness.contains_key("toggle_cmd"),
         watch_cmd: !brightness.contains_key("watch_cmd"),
     };
-    let defaults = SliderWidgetConfig::default_brightness();
-    let default_value = toml::Value::try_from(&defaults)
-        .map_err(|error| format!("failed to serialize brightness defaults: {error}"))?;
-    let Some(defaults) = default_value.as_table() else {
-        return Err("brightness defaults must serialize as a TOML table".to_string());
-    };
-
-    // Existing keys win, while omitted scalar and command fields receive the brightness profile
-    for (key, value) in defaults {
-        brightness
-            .entry(key.clone())
-            .or_insert_with(|| value.clone());
-    }
+    fill_table(
+        widgets,
+        "brightness",
+        SliderWidgetConfig::default_brightness(),
+    )?;
     Ok(Some(missing_options))
 }
 
@@ -91,19 +86,19 @@ fn restore_brightness_optional_defaults(
     }
 }
 
-fn validate_current_version(document: &toml::Value) -> Result<(), String> {
-    let root = document
-        .as_table()
-        .ok_or_else(|| "configuration root must be a TOML table".to_string())?;
-    let version = match root.get("config_version") {
-        None => 0,
-        Some(toml::Value::Integer(version)) if *version >= 0 => u32::try_from(*version)
-            .map_err(|_error| format!("unsupported config version {version}"))?,
-        Some(_) => return Err("config_version must be a non-negative integer".to_string()),
+fn fill_table(
+    section: &mut toml::Value,
+    key: &str,
+    defaults: impl serde::Serialize,
+) -> Result<(), String> {
+    let Some(table) = section.get_mut(key).and_then(toml::Value::as_table_mut) else {
+        // Leave absent sections and type errors to the normal deserializer
+        return Ok(());
     };
-    if version != CURRENT_CONFIG_VERSION {
-        // A clean schema break prevents old fields from receiving silently changed semantics
-        return Err(format!("unsupported config version {version}"));
+    let defaults = toml::Table::try_from(defaults).map_err(|error| error.to_string())?;
+    for (field, value) in defaults {
+        // Replace command tables as a unit so a custom program never inherits stock arguments
+        table.entry(field).or_insert(value);
     }
     Ok(())
 }

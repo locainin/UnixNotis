@@ -45,13 +45,3 @@ pub use notification_daemons::*;
 pub use notifications::*;
 pub use process::*;
 pub use util::program_in_path;
-
-/// Compatibility path for script resources published before the embedded module was introduced
-pub mod assets {
-    pub use crate::embedded::scripts::*;
-}
-
-/// Compatibility path for CSS resources published before the embedded module was introduced
-pub mod theme {
-    pub use crate::embedded::css::*;
-}

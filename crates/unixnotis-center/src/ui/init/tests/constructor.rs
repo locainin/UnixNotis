@@ -35,9 +35,7 @@ fn constructor_builds_disabled_optional_sections_without_reserving_space() {
     ));
     fs::create_dir_all(&root).expect("create constructor test directory");
     let config_path = root.join("config.toml");
-    let theme_paths = config
-        .resolve_theme_paths_from(&root)
-        .expect("resolve constructor theme paths");
+    let theme_paths = config.resolve_theme_paths_from(&root);
     let css = CssManager::new_panel(theme_paths, config.theme.clone());
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel::<UiCommand>(4);
     let (event_tx, _event_rx) = async_channel::bounded::<UiEvent>(4);

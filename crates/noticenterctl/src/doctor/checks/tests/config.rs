@@ -5,7 +5,6 @@ use crate::doctor::report::DoctorSeverity;
 use crate::doctor::report::{redact_home, redact_home_text};
 use crate::test_support::{test_env_lock, EnvGuard};
 use unixnotis_core::util::CONFIG_PATH_ENV;
-use unixnotis_core::CURRENT_CONFIG_VERSION;
 
 #[test]
 fn home_paths_are_redacted_without_hiding_the_relative_location() {
@@ -92,11 +91,8 @@ fn config_override_drives_resolution_and_preserves_diagnostic_details() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("create doctor config directory");
     let config_path = root.join("config.toml");
-    std::fs::write(
-        &config_path,
-        format!("config_version = {CURRENT_CONFIG_VERSION}\n[panel]\nunknown_doctor_key = true\n"),
-    )
-    .expect("write doctor config");
+    std::fs::write(&config_path, "[panel]\nunknown_doctor_key = true\n")
+        .expect("write doctor config");
     let _config = EnvGuard::set(CONFIG_PATH_ENV, &config_path);
 
     assert_eq!(

@@ -72,12 +72,14 @@ fn subtitle_visibility_matches_whether_configured_copy_is_present() {
 
 #[gtk::test]
 fn activity_header_keeps_icon_controls_beside_title() {
-    let mut config = PanelConfig::default();
-    config.activity_strip = true;
+    let mut config = PanelConfig {
+        activity_strip: true,
+        width: 520,
+        ..PanelConfig::default()
+    };
     config.focus_action.icon_only = true;
     config.dnd_action.icon_only = true;
     config.clear_action.icon_only = true;
-    config.width = 520;
     let header = build_panel_header(&config);
     assert_eq!(
         header.action_row.parent(),
@@ -85,8 +87,5 @@ fn activity_header_keeps_icon_controls_beside_title() {
     );
     config.width = 300;
     header.place_actions(&config);
-    assert_eq!(
-        header.action_row.parent(),
-        Some(header.root.clone().upcast())
-    );
+    assert_eq!(header.action_row.parent(), Some(header.root.upcast()));
 }

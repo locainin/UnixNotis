@@ -3,9 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use unixnotis_core::Config;
+use unixnotis_core::{Config, MAX_CONFIG_BYTES};
 
-use super::super::super::archive::MAX_PRESET_FILE_BYTES;
 use super::super::review::checks::{
     validate_config_command_paths_for_import, validate_config_theme_paths_stay_in_root,
 };
@@ -44,7 +43,7 @@ pub(in crate::preset) fn commit_import_plan(
 fn load_imported_config(transaction: &super::apply::ImportTransaction) -> Result<Config> {
     // Read through the transaction root so a symlink swap cannot redirect post-apply validation
     let (config_bytes, _mode) = transaction
-        .read_file_bounded(Path::new("config.toml"), MAX_PRESET_FILE_BYTES)
+        .read_file_bounded(Path::new("config.toml"), MAX_CONFIG_BYTES)
         .context("securely read imported config.toml before css-check")?;
     let config_text = std::str::from_utf8(&config_bytes)
         .context("imported config.toml is not valid UTF-8 before css-check")?;

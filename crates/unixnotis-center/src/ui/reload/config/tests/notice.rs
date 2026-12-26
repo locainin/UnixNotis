@@ -14,9 +14,8 @@ fn accepted_reload_clears_rejected_config_notice() {
 
     let valid = state.config.clone();
     write_config(&state.config_path, &valid);
-    let theme_paths = valid
-        .resolve_theme_paths_from(state.config_path.parent().expect("config parent"))
-        .expect("theme paths");
+    let theme_paths =
+        valid.resolve_theme_paths_from(state.config_path.parent().expect("config parent"));
     for path in [
         theme_paths.base_css,
         theme_paths.panel_css,
@@ -45,7 +44,7 @@ fn dismissed_reload_notice_stays_hidden_until_failure_fingerprint_changes() {
     let _same_outcome = state.reload_config();
     assert!(!state.panel.reload_notice.revealer.reveals_child());
 
-    fs::write(&state.config_path, "config_version = 999").expect("distinct broken config");
+    fs::write(&state.config_path, "[panel]\nwidth = 'bad'").expect("distinct broken config");
     let _distinct_outcome = state.reload_config();
     assert!(state.panel.reload_notice.revealer.reveals_child());
 }
@@ -67,8 +66,7 @@ fn changed_css_failure_reopens_after_the_previous_failure_was_dismissed() {
 
     let theme_paths = state
         .config
-        .resolve_theme_paths_from(state.config_path.parent().expect("config parent"))
-        .expect("theme paths");
+        .resolve_theme_paths_from(state.config_path.parent().expect("config parent"));
     fs::write(theme_paths.base_css, "/* one layer recovered */").expect("base theme css");
 
     let changed_report = state.reload_css();
@@ -81,8 +79,7 @@ fn successful_css_only_reload_does_not_clear_config_rejection_notice() {
     let mut state = state();
     let theme_paths = state
         .config
-        .resolve_theme_paths_from(state.config_path.parent().expect("config parent"))
-        .expect("theme paths");
+        .resolve_theme_paths_from(state.config_path.parent().expect("config parent"));
     for path in [
         theme_paths.base_css,
         theme_paths.panel_css,

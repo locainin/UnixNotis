@@ -126,9 +126,20 @@ fn resolve_theme_paths_from_includes_media_layer() {
     let base = PathBuf::from("/tmp/unixnotis-theme-paths");
 
     // Theme path resolution needs to include every active CSS slot, including media
-    let paths = config
-        .resolve_theme_paths_from(&base)
-        .expect("theme paths should resolve");
+    let paths = config.resolve_theme_paths_from(&base);
 
     assert_eq!(paths.media_css, base.join("rice").join("media.css"));
+}
+
+#[test]
+fn relative_home_cannot_select_a_working_directory_config() {
+    let _guard = env_lock();
+    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", "");
+    for home in ["", "relative"] {
+        let _home = EnvGuard::set("HOME", home);
+        assert!(
+            Config::default_config_dir().is_err(),
+            "invalid HOME {home:?}"
+        );
+    }
 }

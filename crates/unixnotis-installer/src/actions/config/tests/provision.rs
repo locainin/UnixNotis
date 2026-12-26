@@ -10,7 +10,6 @@ use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
 use crate::service_manager::ServiceManager;
-use crate::test_support::current_config_text;
 use crate::test_support::env::{test_env_lock, EnvGuard};
 use unixnotis_core::{
     Config, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS,
@@ -60,7 +59,9 @@ fn ensure_config_provisions_default_css_and_preserves_the_live_config() {
     let config_dir = xdg_root.join("unixnotis");
     let config_path = config_dir.join("config.toml");
     let config_text = fs::read_to_string(&config_path).expect("read generated config");
-    toml::from_str::<Config>(&config_text).expect("generated config should parse");
+    Config::parse(&config_text).expect("generated config should parse");
+    assert!(config_text.contains("noticenterctl config check"));
+    assert!(!config_text.contains("[widgets.volume]"));
     assert!(config_dir.join("installer.toml").is_file());
     for (name, expected) in [
         ("base.css", DEFAULT_BASE_CSS),
@@ -84,12 +85,12 @@ fn ensure_config_provisions_default_css_and_preserves_the_live_config() {
         assert!(config_dir.join(script.relative_path).is_file());
     }
 
-    fs::write(&config_path, current_config_text("custom = true\n")).expect("customize live config");
+    fs::write(&config_path, "custom = true\n").expect("customize live config");
     fs::write(config_dir.join("popup.css"), "/* custom popup */\n").expect("customize popup CSS");
     ensure_config(&mut context).expect("existing config should be preserved");
     assert_eq!(
         fs::read_to_string(&config_path).expect("read retained config"),
-        current_config_text("custom = true\n")
+        "custom = true\n"
     );
     assert_eq!(
         fs::read_to_string(config_dir.join("popup.css")).expect("read retained popup CSS"),
@@ -115,9 +116,7 @@ fn ensure_config_provisions_the_existing_configured_theme_paths() {
     fs::create_dir_all(&config_dir).expect("create config directory");
     fs::write(
         config_dir.join("config.toml"),
-        current_config_text(
-            "[theme]\nbase_css = \"themes/base.css\"\npanel_css = \"themes/panel.css\"\npopup_css = \"themes/popup.css\"\nwidgets_css = \"themes/widgets.css\"\nmedia_css = \"themes/media.css\"\n",
-        ),
+        "[theme]\nbase_css = \"themes/base.css\"\npanel_css = \"themes/panel.css\"\npopup_css = \"themes/popup.css\"\nwidgets_css = \"themes/widgets.css\"\nmedia_css = \"themes/media.css\"\n",
     )
     .expect("write configured theme paths");
     fs::create_dir_all(config_dir.join("themes")).expect("create configured theme directory");
@@ -148,9 +147,9 @@ fn ensure_config_provisions_the_existing_configured_theme_paths() {
 }
 
 #[test]
-fn ensure_config_rejects_v4_with_reset_guidance_and_preserves_the_file() {
+fn ensure_config_rejects_invalid_with_check_guidance_and_preserves_the_file() {
     let _lock = test_env_lock();
-    let root = crate::test_support::fs::unique_temp_path("ensure-v4-config");
+    let root = crate::test_support::fs::unique_temp_path("ensure-invalid-config");
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
@@ -162,22 +161,22 @@ fn ensure_config_rejects_v4_with_reset_guidance_and_preserves_the_file() {
     let mut context = test_context(&detection, &paths);
     let config_dir = xdg_root.join("unixnotis");
     let config_path = config_dir.join("config.toml");
-    fs::create_dir_all(&config_dir).expect("create legacy config directory");
-    let legacy = current_config_text("").replacen("config_version = 5", "config_version = 4", 1);
-    fs::write(&config_path, &legacy).expect("write legacy config fixture");
+    fs::create_dir_all(&config_dir).expect("create invalid config directory");
+    let invalid = "[panel]\nwidth = 'bad'";
+    fs::write(&config_path, invalid).expect("write invalid config fixture");
 
-    let error = ensure_config(&mut context).expect_err("v4 config must remain a clean break");
+    let error = ensure_config(&mut context).expect_err("invalid config must fail");
 
     assert_eq!(
         error.to_string(),
-        "existing configuration cannot be loaded (Configuration TOML or schema is invalid); schema v5 is required; use Reset config to back it up and create current defaults"
+        "existing configuration cannot be loaded (Configuration TOML or schema is invalid); run noticenterctl config check for details"
     );
     assert_eq!(
-        fs::read_to_string(&config_path).expect("read preserved legacy config"),
-        legacy,
-        "failed installation must not modify the legacy config"
+        fs::read_to_string(&config_path).expect("read preserved invalid config"),
+        invalid,
+        "failed installation must not modify the invalid config"
     );
-    fs::remove_dir_all(root).expect("remove legacy config fixture");
+    fs::remove_dir_all(root).expect("remove invalid config fixture");
 }
 
 #[cfg(unix)]
@@ -213,14 +212,14 @@ fn ensure_config_preserves_external_theme_files_without_creating_missing_or_unsa
     fs::create_dir(&external_media).expect("create external special target");
     fs::write(
         config_dir.join("config.toml"),
-        current_config_text(&format!(
+        format!(
             "[theme]\nbase_css = {:?}\npopup_css = {:?}\npanel_css = {:?}\nwidgets_css = {:?}\nmedia_css = {:?}\n",
             external_base.to_string_lossy(),
             external_popup.to_string_lossy(),
             external_panel.to_string_lossy(),
             external_widgets.to_string_lossy(),
             external_media.to_string_lossy(),
-        )),
+        ),
     )
     .expect("write external theme paths");
 
@@ -355,7 +354,7 @@ fn ensure_config_rejects_configured_theme_symlinks_without_touching_the_target()
     fs::create_dir_all(config_dir.join("themes")).expect("create configured theme directory");
     fs::write(
         config_dir.join("config.toml"),
-        current_config_text("[theme]\npopup_css = \"themes/popup.css\"\n"),
+        "[theme]\npopup_css = \"themes/popup.css\"\n",
     )
     .expect("write configured popup path");
     let target = root.join("outside-popup.css");

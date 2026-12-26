@@ -6,10 +6,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Context, Result};
 use unixnotis_core::{
     filesystem::open_regular_file,
-    filesystem::{create_directory_all, write_file_atomic, write_file_if_missing, ContainedPath},
-    render_default_config_toml, reset_config_to_defaults, Config, ResetConfigOptions,
-    CURRENT_CONFIG_VERSION, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS,
-    DEFAULT_POPUP_CSS, DEFAULT_WIDGETS_CSS,
+    filesystem::{create_directory_all, write_file_if_missing, ContainedPath},
+    render_starter_config_toml, reset_config_to_defaults, Config, ResetConfigOptions,
+    DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS, DEFAULT_WIDGETS_CSS,
 };
 
 use crate::paths::format_with_home;
@@ -25,34 +24,27 @@ pub fn ensure_config(ctx: &mut ActionContext) -> Result<()> {
         format!("Config directory: {}", format_with_home(&config_dir)),
     );
 
-    let config = if config_path.exists() {
-        log_line(
-            ctx,
-            format!("Config file present: {}", format_with_home(&config_path)),
-        );
+    // Create exclusively so a concurrent edit can never be replaced during setup
+    create_directory_all(&config_dir, 0o700).context("create config directory")?;
+    let created = write_file_if_missing(
+        &config_path,
+        render_starter_config_toml()?.as_bytes(),
+        0o600,
+    )
+    .context("provision config.toml")?;
+    let status = if created { "created" } else { "present" };
+    log_line(
+        ctx,
+        format!("Config file {status}: {}", format_with_home(&config_path)),
+    );
 
-        // Existing theme paths are part of the configuration contract
-        Config::load_from_path(&config_path).map_err(|error| {
-            // Parser details may contain private config text, so only a stable summary is shown
-            anyhow!(
-                "existing configuration cannot be loaded ({}); schema v{} is required; use Reset config to back it up and create current defaults",
-                error.shareable_summary(),
-                CURRENT_CONFIG_VERSION
-            )
-        })?
-    } else {
-        let config = Config::default();
-        // Write a default config so there is always a working base to edit
-        let config_toml = render_default_config_toml(&config)?;
-        write_file_atomic(&config_path, config_toml.as_bytes(), 0o644)
-            .with_context(|| "failed to write config.toml")?;
-        log_line(
-            ctx,
-            format!("Config file created: {}", format_with_home(&config_path)),
-        );
-
-        config
-    };
+    // Load the file that won publication and avoid copying private parse errors into logs
+    let config = Config::load_from_path(&config_path).map_err(|error| {
+        anyhow!(
+            "existing configuration cannot be loaded ({}); run noticenterctl config check for details",
+            error.shareable_summary()
+        )
+    })?;
 
     ensure_installer_config(ctx, &config_dir)?;
     ensure_default_scripts(ctx, &config_dir)?;
@@ -149,9 +141,7 @@ fn ensure_default_theme_files(
     config_dir: &Path,
 ) -> Result<Vec<ThemeFileProvision>> {
     // Use the generated configuration paths so provisioning matches runtime loading
-    let paths = config
-        .resolve_theme_paths_from(config_dir)
-        .map_err(|error| anyhow!(error.to_string()))?;
+    let paths = config.resolve_theme_paths_from(config_dir);
     let files = [
         (paths.base_css, DEFAULT_BASE_CSS),
         (paths.panel_css, DEFAULT_PANEL_CSS),

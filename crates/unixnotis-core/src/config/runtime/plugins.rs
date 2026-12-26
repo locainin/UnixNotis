@@ -1,9 +1,7 @@
 use tracing::warn;
 
-use super::{
-    super::super::{Config, SliderWidgetConfig, WidgetPluginConfig},
-    MAX_CARD_HEIGHT,
-};
+use super::MAX_CARD_HEIGHT;
+use crate::{Config, SliderWidgetConfig, WidgetPluginConfig};
 
 pub(super) const MIN_PLUGIN_TIMEOUT_MS: u64 = 100;
 pub(super) const MAX_PLUGIN_TIMEOUT_MS: u64 = 30_000;
@@ -100,18 +98,6 @@ fn sanitize_widget_plugin(
     let Some(plugin_cfg) = plugin.as_mut() else {
         return;
     };
-
-    // Unknown plugin versions are disabled instead of being guessed at runtime
-    if plugin_cfg.api_version != WidgetPluginConfig::API_VERSION_V1 {
-        warn!(
-            widget_type,
-            widget_label,
-            version = plugin_cfg.api_version,
-            "unsupported widget plugin api_version; disabling plugin"
-        );
-        *plugin = None;
-        return;
-    }
 
     if plugin_cfg.command.is_empty() {
         // Empty commands only look configured but can never run

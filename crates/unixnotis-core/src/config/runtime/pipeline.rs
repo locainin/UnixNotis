@@ -1,36 +1,34 @@
-use super::super::super::{
-    Config, PanelConfig, PopupConfig, MAX_POPUP_TIMEOUT_MS, PANEL_HEIGHT_PERCENT_DEFAULT,
-};
-use super::{media, panel, plugins, refresh, shell, theme};
+use super::{media, panel, plugins, shell, theme};
+use crate::{Config, PanelConfig, PopupConfig, MAX_POPUP_TIMEOUT_MS, PANEL_HEIGHT_PERCENT_DEFAULT};
 
-pub(in super::super) const MIN_REFRESH_MS: u64 = 100;
-pub(in super::super) const MAX_REFRESH_MS: u64 = 60_000;
-pub(in super::super) const MAX_REFRESH_SLOW_MS: u64 = 120_000;
-pub(in super::super) const MAX_PANEL_WIDTH: i32 = 4096;
-pub(in super::super) const MAX_PANEL_HEIGHT_PERCENT: i32 = 100;
-pub(in super::super) const MAX_PANEL_HEIGHT: i32 = 4096;
-pub(in super::super) const MAX_POPUP_WIDTH: i32 = 2048;
-pub(in super::super) const MAX_SPACING: i32 = 256;
-pub(in super::super) const MAX_MARGIN: i32 = 512;
-pub(in super::super) const MAX_POPUP_TEXT_LINES: u8 = 12;
-pub(in super::super) const MAX_POPUP_PRIMARY_ACTIONS: usize = 8;
-pub(in super::super) const MAX_POPUP_TRANSITION_DURATION_MS: u32 = 5_000;
-pub(in super::super) const MAX_CARD_HEIGHT: i32 = 2048;
-pub(in super::super) const MAX_MEDIA_ART_SIZE: i32 = 512;
-pub(in super::super) const MIN_MEDIA_TITLE_CHAR_LIMIT: usize = 1;
-pub(in super::super) const MAX_MEDIA_TITLE_CHAR_LIMIT: usize = 256;
-pub(in super::super) const MIN_MEDIA_TEXT_WIDTH_FLOOR: i32 = 48;
-pub(in super::super) const MAX_MEDIA_TEXT_WIDTH_FLOOR: i32 = 2048;
-pub(in super::super) const MAX_HISTORY_ENTRIES: usize = 5_000;
-pub(in super::super) const MAX_HISTORY_ACTIVE: usize = 12;
-pub(in super::super) const MAX_BORDER_WIDTH: u8 = 16;
-pub(in super::super) const MAX_CARD_RADIUS: u8 = 64;
-pub(in super::super) const MAX_CORNER_CUT: u16 = 512;
-pub(in super::super) const MAX_DECORATION_HEIGHT: u16 = 128;
-pub(in super::super) const MIN_WIDGET_COLUMNS: usize = 1;
-pub(in super::super) const MAX_WIDGET_COLUMNS: usize = 8;
+pub(super) const MIN_REFRESH_MS: u64 = 100;
+pub(super) const MAX_REFRESH_MS: u64 = 60_000;
+pub(super) const MAX_REFRESH_SLOW_MS: u64 = 120_000;
+pub(super) const MAX_PANEL_WIDTH: i32 = 4096;
+pub(super) const MAX_PANEL_HEIGHT_PERCENT: i32 = 100;
+pub(super) const MAX_PANEL_HEIGHT: i32 = 4096;
+pub(super) const MAX_POPUP_WIDTH: i32 = 2048;
+pub(super) const MAX_SPACING: i32 = 256;
+pub(super) const MAX_MARGIN: i32 = 512;
+pub(super) const MAX_POPUP_TEXT_LINES: u8 = 12;
+pub(super) const MAX_POPUP_PRIMARY_ACTIONS: usize = 8;
+pub(super) const MAX_POPUP_TRANSITION_DURATION_MS: u32 = 5_000;
+pub(super) const MAX_CARD_HEIGHT: i32 = 2048;
+pub(super) const MAX_MEDIA_ART_SIZE: i32 = 512;
+pub(super) const MIN_MEDIA_TITLE_CHAR_LIMIT: usize = 1;
+pub(super) const MAX_MEDIA_TITLE_CHAR_LIMIT: usize = 256;
+pub(super) const MIN_MEDIA_TEXT_WIDTH_FLOOR: i32 = 48;
+pub(super) const MAX_MEDIA_TEXT_WIDTH_FLOOR: i32 = 2048;
+pub(super) const MAX_HISTORY_ENTRIES: usize = 5_000;
+pub(super) const MAX_HISTORY_ACTIVE: usize = 12;
+pub(super) const MAX_BORDER_WIDTH: u8 = 16;
+pub(super) const MAX_CARD_RADIUS: u8 = 64;
+pub(super) const MAX_CORNER_CUT: u16 = 512;
+pub(super) const MAX_DECORATION_HEIGHT: u16 = 128;
+pub(super) const MIN_WIDGET_COLUMNS: usize = 1;
+pub(super) const MAX_WIDGET_COLUMNS: usize = 8;
 
-pub(in super::super::super) fn sanitize_config(config: &mut Config) {
+pub(in crate::config) fn sanitize_config(config: &mut Config) {
     sanitize_refresh_intervals(config);
     sanitize_panel_geometry(config);
     sanitize_popup_geometry(config);
@@ -45,13 +43,21 @@ pub(in super::super::super) fn sanitize_config(config: &mut Config) {
     shell::warn_missing_shell(config);
 }
 
+fn clamp_refresh_interval(value: u64, min: u64, max: u64) -> u64 {
+    // Zero keeps the interval disabled instead of forcing polling back on
+    if value == 0 {
+        return 0;
+    }
+    value.clamp(min, max)
+}
+
 fn sanitize_refresh_intervals(config: &mut Config) {
-    let fast = refresh::clamp_refresh_interval(
+    let fast = clamp_refresh_interval(
         config.widgets.refresh_interval_ms,
         MIN_REFRESH_MS,
         MAX_REFRESH_MS,
     );
-    let mut slow = refresh::clamp_refresh_interval(
+    let mut slow = clamp_refresh_interval(
         config.widgets.refresh_interval_slow_ms,
         MIN_REFRESH_MS,
         MAX_REFRESH_SLOW_MS,

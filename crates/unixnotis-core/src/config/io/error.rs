@@ -10,7 +10,7 @@ pub enum ConfigError {
     ParseFailed(String),
     #[error("configuration file is too large ({size} bytes; maximum {max} bytes)")]
     TooLarge { size: u64, max: u64 },
-    #[error("missing $HOME, unable to resolve config directory")]
+    #[error("missing or relative $HOME, unable to resolve config directory")]
     MissingHome,
 }
 

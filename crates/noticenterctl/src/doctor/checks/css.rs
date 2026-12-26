@@ -21,18 +21,7 @@ pub(in crate::doctor) fn inspect_css(config_path: &Path, config: &Config) -> Vec
             .details(safe_doctor_text(&error.to_string()))];
         }
     };
-    let theme = match config.resolve_theme_paths_from(&config_dir) {
-        Ok(paths) => paths,
-        Err(error) => {
-            return vec![DoctorCheck::new(
-                "css.theme-paths",
-                "Theme paths",
-                DoctorSeverity::Error,
-                "Active theme paths could not be resolved",
-            )
-            .details(safe_doctor_text(&error.to_string()))];
-        }
-    };
+    let theme = config.resolve_theme_paths_from(&config_dir);
     // List every active layer even when a later parser check is incomplete
     let details = [
         ("base", &theme.base_css),

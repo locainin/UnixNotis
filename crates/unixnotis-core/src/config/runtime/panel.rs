@@ -21,9 +21,6 @@ pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
     if panel.title.trim().is_empty() {
         panel.title = PanelConfig::default().title;
     }
-    if panel.clear_label.trim().is_empty() {
-        panel.clear_label = PanelConfig::default().clear_label;
-    }
     if panel.search_magnifier_icon.trim().is_empty() {
         panel.search_magnifier_icon = PanelConfig::default().search_magnifier_icon;
     }

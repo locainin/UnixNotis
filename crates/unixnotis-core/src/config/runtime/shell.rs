@@ -1,6 +1,6 @@
 use tracing::warn;
 
-use super::super::super::Config;
+use crate::Config;
 use crate::{program_in_path, CommandSpec};
 
 pub(super) fn warn_missing_shell(config: &Config) -> bool {

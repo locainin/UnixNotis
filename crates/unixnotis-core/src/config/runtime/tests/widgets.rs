@@ -1,4 +1,5 @@
 use super::*;
+use crate::CommandSpec;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -75,7 +76,7 @@ fn custom_volume_without_watch_stays_config_owned() {
 }
 
 #[test]
-fn partial_stock_volume_commands_do_not_migrate_to_pactl() {
+fn partial_stock_volume_commands_keep_their_backend() {
     let _guard = env_lock();
     let root = test_root("partial-stock-volume");
     fs::create_dir_all(&root).expect("fake bin dir");
@@ -173,9 +174,9 @@ fn stock_volume_disables_when_no_supported_backend_exists() {
 }
 
 #[test]
-fn legacy_wpctl_watch_is_removed_when_pactl_is_missing() {
+fn explicit_watch_is_preserved_when_pactl_is_missing() {
     let _guard = env_lock();
-    let root = test_root("legacy-watch-no-pactl");
+    let root = test_root("explicit-watch-no-pactl");
     fs::create_dir_all(&root).expect("fake bin dir");
     write_fake_program(&root, "wpctl");
     let previous = set_path(&root);
@@ -186,35 +187,11 @@ fn legacy_wpctl_watch_is_removed_when_pactl_is_missing() {
     };
     apply_volume_backend(&mut volume);
 
-    assert_eq!(volume.watch_cmd, None);
+    assert_eq!(
+        volume.watch_cmd,
+        Some(CommandSpec::direct("wpctl", ["subscribe"]))
+    );
 
     restore_path(previous);
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn legacy_brightness_watch_is_removed() {
-    let mut brightness = SliderWidgetConfig {
-        enabled: true,
-        label: "Brightness".to_string(),
-        icon: "display-brightness-symbolic".to_string(),
-        icon_muted: None,
-        get_cmd: CommandSpec::direct("brightnessctl", ["-m"]),
-        set_cmd: CommandSpec::direct("brightnessctl", ["s", "{value}%"]),
-        toggle_cmd: None,
-        watch_cmd: Some(CommandSpec::direct("brightnessctl", ["-w"])),
-        min: 1.0,
-        max: 100.0,
-        step: 1.0,
-        show_value: true,
-        segments: 0,
-        show_sublabels: false,
-        sublabel_min: String::new(),
-        sublabel_max: String::new(),
-        parse_mode: NumericParseMode::Auto,
-    };
-
-    apply_brightness_backend(&mut brightness);
-
-    assert!(brightness.watch_cmd.is_none());
 }

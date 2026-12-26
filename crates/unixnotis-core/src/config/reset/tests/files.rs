@@ -169,3 +169,20 @@ fn snapshot_reports_errors_other_than_missing_files() {
     assert!(error.to_string().contains("inspect"), "{error}");
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn reset_publishes_private_config_after_its_assets() {
+    let root = temp_config_dir("publish-last");
+    let report = reset_config_to_defaults(&ResetConfigOptions {
+        config_dir: root.clone(),
+        backup_retention: 1,
+    })
+    .expect("reset");
+    let config = root.join("config.toml");
+    assert_eq!(report.written_files.last(), Some(&config));
+    assert_eq!(
+        fs::metadata(config).expect("config").permissions().mode() & 0o777,
+        0o600
+    );
+    fs::remove_dir_all(root).expect("clean up");
+}

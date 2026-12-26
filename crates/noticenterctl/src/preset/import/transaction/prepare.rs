@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, Context, Result};
 
-use super::super::super::archive::{read_bundle, MAX_PRESET_FILE_BYTES};
+use super::super::super::archive::read_bundle;
 use super::super::super::css_asset_refs::{
     collect_external_css_asset_refs_from_bundle, ExternalCssAssetRef,
 };
@@ -20,6 +20,7 @@ use super::super::review::checks::{
     validate_imported_icon_assets, validate_imported_theme_paths_stay_in_root, ImportedExecContent,
 };
 use super::plan::{build_import_plan, ImportPlan};
+use unixnotis_core::MAX_CONFIG_BYTES;
 
 pub(in crate::preset) struct PreparedImport {
     // The write plan is reused by dry-run, the test helper, and the CLI import path
@@ -51,39 +52,28 @@ pub(in crate::preset) fn prepare_import(
     // Read and validate the full bundle before touching the local config tree
     let mut bundle = read_bundle(input_path).context("read preset bundle for import")?;
 
-    if !bundle
+    let bundled_config = bundle
         .files
         .iter()
-        .any(|file| file.relative_path == Path::new("config.toml"))
-    {
-        // Import depends on one config source of truth, so bundles without config.toml are invalid
-        return Err(anyhow!(
-            "preset bundle is missing config.toml and cannot be imported"
-        ));
-    }
+        .find(|file| file.relative_path == Path::new("config.toml"))
+        .ok_or_else(|| anyhow!("preset bundle is missing config.toml and cannot be imported"))?;
 
-    // Import should validate the config that will actually drive post-import theme setup
+    // Only the configuration that will be active after import drives review
+    let local_bytes;
     let effective_config_bytes = if imports_config_toml {
-        let bundled_config = bundle
-            .files
-            .iter()
-            // Reuse the already validated bundle payload instead of reading from disk again
-            .find(|file| file.relative_path == Path::new("config.toml"))
-            .ok_or_else(|| {
-                anyhow!("preset bundle is missing config.toml and cannot be imported")
-            })?;
-        bundled_config.contents.clone()
+        &bundled_config.contents
     } else {
         let config_root_fd = open_secure_dir_all(config_dir)
             .with_context(|| format!("open config directory {}", config_dir.display()))?;
         // Keeping local config still requires a contained descriptor read before it drives review
-        read_relative_file_secure_bounded(
+        local_bytes = read_relative_file_secure_bounded(
             &config_root_fd,
             Path::new("config.toml"),
-            MAX_PRESET_FILE_BYTES,
+            MAX_CONFIG_BYTES,
         )
         .context("securely read existing config.toml kept by --except")?
-        .0
+        .0;
+        &local_bytes
     };
 
     let included_bundle_files = bundle
@@ -95,14 +85,14 @@ pub(in crate::preset) fn prepare_import(
         .collect::<Vec<_>>();
 
     // This closes both bundled and kept-local config chains before any file is written
-    validate_imported_theme_paths_stay_in_root(config_dir, &effective_config_bytes)?;
+    validate_imported_theme_paths_stay_in_root(config_dir, effective_config_bytes)?;
     // Explicit path commands should stay inside the shared config root too
-    validate_imported_command_paths_stay_in_root(config_dir, &effective_config_bytes)?;
+    validate_imported_command_paths_stay_in_root(config_dir, effective_config_bytes)?;
     // Widget image assets must stay config-relative even though missing optional files can fall back at runtime
-    validate_imported_icon_assets(&effective_config_bytes, &included_bundle_files)?;
+    validate_imported_icon_assets(effective_config_bytes, &included_bundle_files)?;
     // Shared presets default to data-only imports unless the caller explicitly trusts exec content
     let exec_content =
-        collect_imported_exec_content(&effective_config_bytes, &included_bundle_files)?;
+        collect_imported_exec_content(effective_config_bytes, &included_bundle_files)?;
     // The exec review prompt must run before the CSS prompt so trust comes first
     confirm_exec_content(&exec_content, trust_policy.allow_exec)?;
     // Release the first validation snapshot before image decoding allocates bounded pixel buffers

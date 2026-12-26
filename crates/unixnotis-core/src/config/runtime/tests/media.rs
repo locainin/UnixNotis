@@ -2,13 +2,12 @@ use super::super::*;
 use crate::Config;
 
 #[test]
-fn media_aliases_load_blacklist_and_whitelist() {
-    // Legacy names should still land in the current allow and deny lists
+fn media_lists_use_current_names() {
     let mut config: Config = toml::from_str(
         r#"
         [media]
-        whitelist = ["Spotify"]
-        blacklist = ["Playerctld"]
+        allowlist = ["Spotify"]
+        denylist = ["Playerctld"]
         "#,
     )
     .expect("config should parse");
@@ -36,7 +35,7 @@ fn sanitize_normalizes_media_tokens() {
     assert_eq!(config.media.browser_tokens, vec!["firefox".to_string()]);
     assert_eq!(
         config.media.remote_art_policy,
-        super::super::super::super::MediaRemoteArtPolicy::NativeOnly
+        crate::MediaRemoteArtPolicy::NativeOnly
     );
 }
 
@@ -70,10 +69,7 @@ fn media_layout_and_metadata_flags_parse_cleanly() {
     .expect("config should parse");
     sanitize_config(&mut config);
 
-    assert_eq!(
-        config.media.layout,
-        super::super::super::super::MediaLayout::Showcase
-    );
+    assert_eq!(config.media.layout, crate::MediaLayout::Showcase);
     assert!(!config.media.show_source);
     assert!(!config.media.show_position);
     assert!(!config.media.show_artist);
@@ -83,23 +79,20 @@ fn media_layout_and_metadata_flags_parse_cleanly() {
     assert!(!config.media.show_navigation);
     assert_eq!(
         config.media.title_fallback,
-        super::super::super::super::MediaTitleFallback::Empty
+        crate::MediaTitleFallback::Empty
     );
     assert_eq!(
         config.media.position_format,
-        super::super::super::super::MediaPositionFormat::Current
+        crate::MediaPositionFormat::Current
     );
-    assert_eq!(
-        config.media.art_position,
-        super::super::super::super::MediaArtPosition::Top
-    );
+    assert_eq!(config.media.art_position, crate::MediaArtPosition::Top);
     assert_eq!(
         config.media.controls_position,
-        super::super::super::super::MediaControlsPosition::Side
+        crate::MediaControlsPosition::Side
     );
     assert_eq!(
         config.media.navigation_position,
-        super::super::super::super::MediaNavigationPosition::External
+        crate::MediaNavigationPosition::External
     );
     assert_eq!(config.media.art_size_px, 88);
     assert_eq!(config.media.text_width_floor_px, 192);
@@ -144,11 +137,11 @@ fn sanitize_clamps_media_geometry_and_aliases() {
     assert_eq!(config.media.title_char_limit, 1);
     assert_eq!(
         config.media.art_size_px,
-        super::super::super::super::MediaConfig::default().art_size_px
+        crate::MediaConfig::default().art_size_px
     );
     assert_eq!(
         config.media.text_width_floor_px,
-        super::super::super::super::MediaConfig::default().text_width_floor_px
+        crate::MediaConfig::default().text_width_floor_px
     );
     assert_eq!(config.media.content_spacing_px, 0);
     assert_eq!(config.media.control_spacing_px, MAX_SPACING);
@@ -187,39 +180,5 @@ fn sanitize_keeps_first_alias_when_lowercase_keys_collide() {
             .get("spotify")
             .map(String::as_str),
         Some("Spotify Desktop")
-    );
-}
-
-#[test]
-fn media_allowlist_and_whitelist_together_fail_to_parse() {
-    let err = toml::from_str::<Config>(
-        r#"
-        [media]
-        allowlist = ["spotify"]
-        whitelist = ["firefox"]
-        "#,
-    )
-    .expect_err("duplicate logical media field should fail");
-
-    assert!(
-        err.to_string().to_lowercase().contains("duplicate"),
-        "error should mention duplicate field semantics: {err}"
-    );
-}
-
-#[test]
-fn media_denylist_and_blacklist_together_fail_to_parse() {
-    let err = toml::from_str::<Config>(
-        r#"
-        [media]
-        denylist = ["playerctld"]
-        blacklist = ["spotify"]
-        "#,
-    )
-    .expect_err("duplicate logical media field should fail");
-
-    assert!(
-        err.to_string().to_lowercase().contains("duplicate"),
-        "error should mention duplicate field semantics: {err}"
     );
 }

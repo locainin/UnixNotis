@@ -46,19 +46,11 @@ pub struct ConfigLoadReport {
     pub diagnostics: Vec<ConfigDiagnostic>,
 }
 
-pub(super) fn empty_exact_media_policy_diagnostic(contents: &str) -> Option<ConfigDiagnostic> {
-    let document = contents.parse::<Value>().ok()?;
-    let root = document.as_table()?;
-    let media = root.get("media").and_then(Value::as_table)?;
-    let exact = media
-        .get("local_art_policy")
-        .and_then(Value::as_str)
-        .is_some_and(|value| value == "exact_executable_only");
-    let empty = media
-        .get("local_art_executable_allowlist")
-        .and_then(Value::as_array)
-        .is_none_or(Vec::is_empty);
-    (exact && empty).then(|| ConfigDiagnostic {
+pub(super) fn empty_exact_media_policy_diagnostic(config: &Config) -> Option<ConfigDiagnostic> {
+    let media = &config.media;
+    (media.local_art_policy == crate::MediaLocalArtPolicy::ExactExecutableOnly
+        && media.local_art_executable_allowlist.is_empty())
+    .then(|| ConfigDiagnostic {
         code: "config.media.empty-exact-allowlist",
         kind: ConfigDiagnosticKind::Warning,
         path: Some("media.local_art_policy".to_string()),
@@ -168,10 +160,6 @@ fn adjustment_code(path: &str) -> &'static str {
             .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('.'))
     }) {
         "config.widgets.volume-backend-selected"
-    } else if path == "widgets.brightness.watch_cmd"
-        || path.starts_with("widgets.brightness.watch_cmd.")
-    {
-        "config.widgets.brightness-backend-corrected"
     } else if path == "widgets.refresh_interval_ms" || path == "widgets.refresh_interval_slow_ms" {
         "config.widgets.refresh-clamped"
     } else if path == "history.max_entries" || path == "history.max_active" {
@@ -201,6 +189,9 @@ fn adjustment_code(path: &str) -> &'static str {
 }
 
 fn adjustment_message(path: &str) -> &'static str {
+    if path == "widgets.volume.watch_cmd" {
+        return "Volume watcher selected from available audio tools";
+    }
     if path.ends_with("plugin") {
         "Invalid widget plugin configuration was disabled"
     } else if path.contains("refresh_interval") {
@@ -244,10 +235,10 @@ fn join_path(parent: &str, child: &str) -> String {
     }
 }
 
-/// Log accepted configuration diagnostics once for compatibility callers
+/// Log diagnostics after tracing is initialized
 pub fn log_config_diagnostics(diagnostics: &[ConfigDiagnostic]) {
     for diagnostic in diagnostics {
-        // Compatibility logs include identity and path but never original or effective text
+        // Keep original and effective values out of shared logs
         let path = diagnostic.path.as_deref().unwrap_or("config");
         match diagnostic.kind {
             ConfigDiagnosticKind::Warning => {

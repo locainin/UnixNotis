@@ -1,11 +1,10 @@
-use super::super::super::super::widgets::{CardWidgetConfig, StatWidgetConfig};
 use super::*;
 use crate::CommandSpec;
+use crate::{CardWidgetConfig, StatWidgetConfig};
 use crate::{
     Config, DndMenuChoice, DndMenuTrigger, PanelActionConfig, PanelActionId, PanelConfig,
-    PanelSection, PanelWidgetSection, PopupConfig, ToggleLayout, WidgetPluginConfig,
-    CURRENT_CONFIG_VERSION, MAX_CARD_WIDGETS, MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS,
-    MAX_TOTAL_WIDGETS,
+    PanelSection, PanelWidgetSection, PopupConfig, ToggleLayout, MAX_CARD_WIDGETS,
+    MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS, MAX_TOTAL_WIDGETS,
 };
 use proptest::prelude::*;
 use proptest::test_runner::RngSeed;
@@ -71,7 +70,7 @@ proptest! {
     })]
 
     #[test]
-    fn parsed_config_reports_are_deterministic_bounded_and_current(
+    fn parsed_config_reports_are_deterministic_bounded(
         fast in 0_u64..200_000,
         slow in 0_u64..250_000,
         max_active in 0_usize..10_000,
@@ -82,12 +81,11 @@ proptest! {
         // Backend detection reads PATH, so paired parses must exclude env-mutating tests
         let _environment = crate::test_support::test_env_lock();
         let input = format!(
-            "config_version = {CURRENT_CONFIG_VERSION}\n[panel]\nwidth = {width}\n[history]\nmax_active = {max_active}\nmax_entries = {max_entries}\n[widgets]\nrefresh_interval_ms = {fast}\nrefresh_interval_slow_ms = {slow}\nquick_actions_label = {label:?}\n"
+            "[panel]\nwidth = {width}\n[history]\nmax_active = {max_active}\nmax_entries = {max_entries}\n[widgets]\nrefresh_interval_ms = {fast}\nrefresh_interval_slow_ms = {slow}\nquick_actions_label = {label:?}\n"
         );
         let first = Config::parse_with_report(&input).expect("generated config should parse");
         let second = Config::parse_with_report(&input).expect("same generated config should parse");
 
-        prop_assert_eq!(first.config.config_version, CURRENT_CONFIG_VERSION);
         prop_assert!(first.config.widgets.refresh_interval_ms <= MAX_REFRESH_MS);
         prop_assert!(first.config.widgets.refresh_interval_slow_ms <= MAX_REFRESH_SLOW_MS);
         prop_assert!(first.config.history.max_active <= MAX_HISTORY_ACTIVE);
@@ -109,7 +107,6 @@ proptest! {
 
         prop_assert!(outcome.is_ok());
         if let Ok(report) = outcome.expect("panic outcome checked above") {
-            prop_assert_eq!(report.config.config_version, CURRENT_CONFIG_VERSION);
             prop_assert!(report.config.widgets.toggles.len() <= MAX_TOGGLE_WIDGETS);
             prop_assert!(report.config.widgets.stats.len() <= MAX_STAT_WIDGETS);
             prop_assert!(report.config.widgets.cards.len() <= MAX_CARD_WIDGETS);
@@ -126,26 +123,6 @@ proptest! {
                 .iter()
                 .all(|diagnostic| diagnostic.message.chars().count() <= 256));
         }
-    }
-
-    #[test]
-    fn unsupported_plugin_versions_never_survive_sanitization(
-        api_version in any::<u32>().prop_filter(
-            "generated version must be unsupported",
-            |version| *version != WidgetPluginConfig::API_VERSION_V1,
-        ),
-        command in "[a-zA-Z0-9_ ./-]{1,256}",
-    ) {
-        let mut config = Config::default();
-        config.widgets.stats[0].plugin = Some(WidgetPluginConfig {
-            api_version,
-            command: CommandSpec::direct(command, [] as [&str; 0]),
-            ..WidgetPluginConfig::default()
-        });
-
-        sanitize_config(&mut config);
-
-        prop_assert!(config.widgets.stats[0].plugin.is_none());
     }
 
     #[test]
@@ -274,7 +251,7 @@ fn sanitize_preserves_optional_panel_labels_and_repairs_widget_order() {
     config.panel.quick_actions_label.clear();
     config.panel.system_status_label.clear();
     config.panel.recent_notifications_label.clear();
-    config.panel.clear_label.clear();
+    config.panel.clear_action.label.clear();
     config.panel.action_row_visible = false;
     config.panel.section_order = vec![PanelSection::Notifications, PanelSection::Notifications];
     config.panel.widget_order = vec![PanelWidgetSection::Stats, PanelWidgetSection::Stats];
@@ -291,7 +268,10 @@ fn sanitize_preserves_optional_panel_labels_and_repairs_widget_order() {
     assert!(config.panel.quick_actions_label.is_empty());
     assert!(config.panel.system_status_label.is_empty());
     assert!(config.panel.recent_notifications_label.is_empty());
-    assert_eq!(config.panel.clear_label, PanelConfig::default().clear_label);
+    assert_eq!(
+        config.panel.clear_action.label,
+        PanelConfig::default().clear_action.label
+    );
     assert!(!config.panel.action_row_visible);
     assert_eq!(config.panel.section_order[0], PanelSection::Notifications);
     assert_eq!(config.panel.section_order.len(), 2);
