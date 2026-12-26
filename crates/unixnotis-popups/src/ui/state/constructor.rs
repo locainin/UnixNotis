@@ -48,7 +48,7 @@ impl UiState {
             popup_input_region,
             popups: HashMap::new(),
             popup_order: VecDeque::new(),
-            hidden_popups: std::collections::HashSet::new(),
+            hidden_popups: HashMap::new(),
             visible_popups: Vec::new(),
             // Startup remains permissive until the daemon seed arrives
             control_state: ControlState::default(),

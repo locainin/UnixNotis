@@ -9,8 +9,9 @@ fn reply_retries_after_failure_and_prevents_duplicate_submission() {
     let notification = reply_notification();
     let view = NotificationPresentation::from_view_at(&notification, 1_000);
     let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(1);
-    let widget =
-        build_inline_reply(&notification, &view, &command_tx, 0).expect("verified reply editor");
+    let widget = build_inline_reply(&notification, &view, &command_tx, 0)
+        .expect("verified reply editor")
+        .root;
     let reveal = widget
         .first_child()
         .and_downcast::<gtk::Button>()
@@ -123,4 +124,76 @@ fn reply_notification() -> NotificationView {
         label: "Reply".into(),
     });
     view
+}
+
+#[gtk::test]
+fn draft_survives_layout_and_style_changes_but_never_a_replacement() {
+    use crate::dbus::UiEvent;
+    use crate::ui::UiState;
+    use unixnotis_core::Config;
+
+    let (mut state, _rx) =
+        crate::ui::support::popup_state("org.unixnotis.PopupDraftReload", Config::default());
+    let folder = tempfile::tempdir().expect("temporary config directory");
+    state.config_path = folder.path().join("config.toml");
+    let notification = reply_notification();
+    let id = notification.id;
+    state.add_popup(notification.clone());
+    let editor = |state: &UiState| {
+        let root = &state.popups[&id]
+            .widgets
+            .as_ref()
+            .expect("visible card")
+            .root;
+        find_entry(root.upcast_ref()).expect("inline reply editor")
+    };
+    let input = editor(&state);
+    input.set_text("Draft in progress");
+
+    std::fs::write(&state.config_path, "[popups]\nspacing = 19").expect("write config");
+    state.handle_event(UiEvent::ConfigReload(
+        unixnotis_ui::css::PendingReload::default(),
+    ));
+    assert_eq!(state.popup_stack.spacing(), 19);
+    assert_eq!(editor(&state), input);
+
+    // Changing card contents rebuilds the header and updates the existing reply transition
+    std::fs::write(
+        &state.config_path,
+        "[popups]\ntimestamp_visible = false\ntransition_duration_ms = 316",
+    )
+    .expect("change card layout");
+    state.handle_event(UiEvent::ConfigReload(
+        unixnotis_ui::css::PendingReload::default(),
+    ));
+    assert_eq!(editor(&state), input);
+    assert_eq!(input.text(), "Draft in progress");
+    let revealer = input
+        .ancestor(gtk::Revealer::static_type())
+        .and_downcast::<gtk::Revealer>()
+        .expect("reply revealer");
+    assert_eq!(revealer.transition_duration(), 316);
+
+    state.invalidate_icon_sources();
+    state.update_popup(notification.clone(), true);
+    assert_eq!(editor(&state), input);
+
+    let mut replacement = notification;
+    replacement.generation += 1;
+    state.update_popup(replacement, true);
+    assert!(editor(&state).text().is_empty());
+}
+
+fn find_entry(widget: &gtk::Widget) -> Option<gtk::Entry> {
+    if let Some(entry) = widget.downcast_ref::<gtk::Entry>() {
+        return Some(entry.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(entry) = find_entry(&current) {
+            return Some(entry);
+        }
+        child = current.next_sibling();
+    }
+    None
 }

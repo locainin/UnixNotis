@@ -65,7 +65,7 @@ fn zero_display_timeout_disables_local_hiding() {
 #[test]
 fn hover_pause_records_only_the_unconsumed_lifetime() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_secs(5), started_at);
 
     assert!(entry.pause_hide_timer(started_at + Duration::from_secs(2)));
@@ -76,7 +76,7 @@ fn hover_pause_records_only_the_unconsumed_lifetime() {
 #[test]
 fn hover_resume_uses_remaining_time_instead_of_original_timeout() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_secs(5), started_at);
     assert!(entry.pause_hide_timer(started_at + Duration::from_millis(4_800)));
 
@@ -92,7 +92,7 @@ fn hover_resume_uses_remaining_time_instead_of_original_timeout() {
 #[test]
 fn repeated_enter_does_not_consume_or_replace_saved_remaining_time() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_secs(5), started_at);
     assert!(entry.pause_hide_timer(started_at + Duration::from_secs(1)));
 
@@ -103,7 +103,7 @@ fn repeated_enter_does_not_consume_or_replace_saved_remaining_time() {
 #[test]
 fn repeated_pause_resume_cycles_only_decrease_lifetime() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_secs(5), started_at);
     assert!(entry.pause_hide_timer(started_at + Duration::from_secs(1)));
     let first_remaining = entry.resume_hide_timer().expect("first resume duration");
@@ -121,7 +121,7 @@ fn repeated_pause_resume_cycles_only_decrease_lifetime() {
 #[test]
 fn pause_at_or_after_deadline_saturates_to_zero_without_panicking() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(1, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(1, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_millis(1), started_at);
 
     assert!(entry.pause_hide_timer(started_at + Duration::from_millis(2)));
@@ -130,7 +130,7 @@ fn pause_at_or_after_deadline_saturates_to_zero_without_panicking() {
 
 #[test]
 fn queued_and_zero_timeout_entries_have_no_timer_state() {
-    let mut entry = PopupEntry::queued(notification(0, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(0, Urgency::Normal));
 
     assert!(!entry.pause_hide_timer(Instant::now()));
     assert_eq!(entry.resume_hide_timer(), None);
@@ -139,7 +139,7 @@ fn queued_and_zero_timeout_entries_have_no_timer_state() {
 #[test]
 fn clearing_a_paused_entry_removes_all_timer_state() {
     let started_at = Instant::now();
-    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal), 0);
+    let mut entry = PopupEntry::queued(notification(5_000, Urgency::Normal));
     entry.prepare_hide_timer(Duration::from_secs(5), started_at);
     assert!(entry.pause_hide_timer(started_at + Duration::from_secs(1)));
 

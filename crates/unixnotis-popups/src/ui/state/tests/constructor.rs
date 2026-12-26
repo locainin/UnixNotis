@@ -1,4 +1,3 @@
-use crate::ui::entry::PopupEntry;
 use gtk::prelude::*;
 use unixnotis_core::{hooks, Config, CutCorners, NotificationImage, NotificationView, Urgency};
 use unixnotis_ui::{css::CssManager, CutCorner};
@@ -50,13 +49,13 @@ fn popup_entry_uses_the_configured_cut_corner_primitive() {
         popup_hide_after_ms: 0,
     };
 
-    let entry = state.build_popup_entry(PopupEntry::queued(notification, 0));
+    let entry = state.build_popup_widgets(&notification);
     let plate = entry
         .revealer
-        .and_then(|revealer| revealer.child())
+        .child()
         .and_downcast::<CutCorner>()
         .expect("popup revealer should contain the cut-corner primitive");
-    let root = entry.root.expect("popup entry should keep its styled root");
+    let root = entry.root;
 
     assert_eq!(plate.corners(), corners);
     assert_eq!(plate.child().as_ref(), Some(root.upcast_ref()));
@@ -100,11 +99,11 @@ fn default_popup_entry_uses_the_native_rounded_card_without_a_clipper() {
         popup_hide_after_ms: 0,
     };
 
-    let entry = state.build_popup_entry(PopupEntry::queued(notification, 0));
-    let root = entry.root.expect("popup entry should keep its styled root");
+    let entry = state.build_popup_widgets(&notification);
+    let root = entry.root;
     let child = entry
         .revealer
-        .and_then(|revealer| revealer.child())
+        .child()
         .expect("popup revealer should contain its card");
 
     assert_eq!(child, root.upcast::<gtk::Widget>());
@@ -182,7 +181,7 @@ fn critical_popup_probe_builds_the_root_class_and_badge() {
         popup_hide_after_ms: 0,
     };
 
-    let root = state.build_popup_root(&notification);
+    let root = state.build_popup_widgets(&notification).root;
 
     assert!(root.has_css_class(hooks::shared_state::CRITICAL));
     assert!(root.has_css_class(hooks::popup_card::HAS_SUMMARY));
@@ -244,7 +243,7 @@ fn unknown_attribution_uses_a_short_chip_without_showing_raw_provenance() {
         popup_hide_after_ms: 0,
     };
 
-    let root = state.build_popup_root(&notification);
+    let root = state.build_popup_widgets(&notification).root;
 
     assert!(root.has_css_class("unresolved"));
     assert!(root.has_css_class("utility"));
@@ -303,7 +302,7 @@ fn conflicting_attribution_keeps_message_layout_and_uses_suspicious_chip() {
         popup_hide_after_ms: 0,
     };
 
-    let root = state.build_popup_root(&notification);
+    let root = state.build_popup_widgets(&notification).root;
 
     assert!(root.has_css_class("communication"));
     assert!(root.has_css_class("conflict"));
@@ -361,7 +360,7 @@ fn notify_send_claim_uses_one_command_line_avatar_without_app_branding() {
     };
     notification.image.badge_icon = "example-chat".to_string();
 
-    let root = state.build_popup_root(&notification);
+    let root = state.build_popup_widgets(&notification).root;
 
     assert!(root.has_css_class("relay"));
     assert!(root.has_css_class("communication"));

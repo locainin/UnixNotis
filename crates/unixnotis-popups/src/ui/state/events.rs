@@ -101,7 +101,7 @@ impl UiState {
         let theme_paths = config.resolve_theme_paths_from(&theme_base);
 
         // Config, generated CSS, and geometry move forward as one accepted snapshot
-        self.config = config;
+        let previous = std::mem::replace(&mut self.config, config);
         // Config can disable pointer handling while a card is still paused
         self.resume_ineligible_hover_pauses();
         debug!("popup config reloaded");
@@ -109,14 +109,15 @@ impl UiState {
             .update_theme(theme_paths, self.config.theme.clone());
         let report = self.css.reload(css::DEFAULT_CSS);
         super::super::css_reload::log_reload_failures(&report, "config reload");
-        self.invalidate_icon_sources();
+        // Desktop entries and icon themes already have dedicated change monitors
+        self.refresh_icon_sources_if_needed();
         apply_popup_config(
             &self.popup_window,
             &self.popup_stack,
             &self.config,
             &self.popup_input_region,
         );
-        self.refresh_after_config_reload();
+        self.refresh_after_config_reload(&previous);
     }
 }
 

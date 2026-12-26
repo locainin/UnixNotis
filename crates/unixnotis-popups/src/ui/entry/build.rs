@@ -15,7 +15,7 @@ use super::actions::build_action_row;
 use super::activation::connect_default_action;
 use super::commands::try_send_command;
 use super::layout::build_popup_content;
-use super::reply::build_inline_reply;
+use super::reply::{build_inline_reply, ReplyEditor};
 use super::widgets::build_close_button;
 use super::PopupVisibilityBinding;
 use crate::dbus::UiCommand;
@@ -24,51 +24,63 @@ use unixnotis_ui::presentation::NotificationPresentation;
 pub(in crate::ui) struct PopupEntry {
     // Keep the last payload so seed reconcile can detect real content changes
     pub(in crate::ui) notification: NotificationView,
-    // Rows built before an icon-source change must be rebuilt on the next update
-    pub(in crate::ui) icon_source_generation: u64,
-    // Hidden backlog rows stay lightweight until they enter the visible slice
-    pub(in crate::ui) revealer: Option<gtk::Revealer>,
-    pub(in crate::ui) root: Option<gtk::Box>,
-    pub(in crate::ui) visibility: Option<PopupVisibilityBinding>,
+    // Backlog entries carry no GTK state until they enter the visible stack
+    pub(in crate::ui) widgets: Option<Box<PopupWidgets>>,
     // Timer internals stay centralized in the popup timeout module
     pub(in crate::ui) hide_timer: PopupHideTimer,
 }
 
+pub(in crate::ui) struct PopupWidgets {
+    pub(in crate::ui) root: gtk::Box,
+    pub(in crate::ui) revealer: gtk::Revealer,
+    pub(in crate::ui) visibility: PopupVisibilityBinding,
+    pub(in crate::ui) reply: Option<ReplyEditor>,
+    pub(in crate::ui) icon_source_generation: u64,
+}
+
 impl PopupEntry {
-    pub(in crate::ui) const fn queued(
-        notification: NotificationView,
-        icon_source_generation: u64,
-    ) -> Self {
-        // Backlog rows start as plain data and only grow GTK nodes when they become visible
+    pub(in crate::ui) const fn queued(notification: NotificationView) -> Self {
         Self {
             notification,
-            icon_source_generation,
-            revealer: None,
-            root: None,
-            visibility: None,
+            widgets: None,
             hide_timer: PopupHideTimer::new(),
         }
     }
 
     pub(in crate::ui) const fn is_materialized(&self) -> bool {
-        // Both widgets must exist before stack operations can touch this row safely
-        self.revealer.is_some() && self.root.is_some()
+        self.widgets.is_some()
+    }
+
+    pub(in crate::ui) fn icons_changed(&self, generation: u64) -> bool {
+        // A queued notification always uses current icons on first display
+        self.widgets
+            .as_ref()
+            .is_some_and(|widgets| widgets.icon_source_generation != generation)
     }
 }
 
 impl UiState {
-    pub(in crate::ui) fn build_popup_entry(&mut self, mut entry: PopupEntry) -> PopupEntry {
-        // Keep the queued payload and timer intact while attaching the GTK tree
-        let root = self.build_popup_root(&entry.notification);
-        let (revealer, visibility) = self.build_popup_revealer(&root, entry.notification.key());
-        entry.icon_source_generation = self.icon_source_generation;
-        entry.revealer = Some(revealer);
-        entry.root = Some(root);
-        entry.visibility = Some(visibility);
-        entry
+    pub(in crate::ui) fn build_popup_widgets(
+        &mut self,
+        notification: &NotificationView,
+    ) -> PopupWidgets {
+        let mut reply = None;
+        let root = self.build_popup_root(notification, &mut reply);
+        let (revealer, visibility) = self.build_popup_revealer(&root, notification.key());
+        PopupWidgets {
+            root,
+            revealer,
+            visibility,
+            reply,
+            icon_source_generation: self.icon_source_generation,
+        }
     }
 
-    pub(in crate::ui) fn build_popup_root(&mut self, notification: &NotificationView) -> gtk::Box {
+    pub(in crate::ui) fn build_popup_root(
+        &mut self,
+        notification: &NotificationView,
+        reply: &mut Option<ReplyEditor>,
+    ) -> gtk::Box {
         let view = NotificationPresentation::from_view(notification);
         let root = build_card_root(&view);
         let close = build_close_button();
@@ -81,17 +93,22 @@ impl UiState {
         set_class_state(&root, hooks::popup_card::HAS_IMAGE, rendered.has_image);
         content.append(&rendered.widget);
 
-        if let Some(reply) = build_inline_reply(
-            notification,
-            &view,
-            &self.command_tx,
-            popup_duration(
-                self.config.panel.reduced_motion,
-                self.config.popups.transition,
-                self.config.popups.transition_duration_ms,
-            ),
-        ) {
-            content.append(&reply);
+        let duration = popup_duration(
+            self.config.panel.reduced_motion,
+            self.config.popups.transition,
+            self.config.popups.transition_duration_ms,
+        );
+        if let Some(editor) = reply {
+            // Payload changes discard the editor before construction. Only presentation changed here
+            if let Some(parent) = editor.root.parent().and_downcast::<gtk::Box>() {
+                parent.remove(&editor.root);
+            }
+            editor.revealer.set_transition_duration(duration);
+        } else {
+            *reply = build_inline_reply(notification, &view, &self.command_tx, duration);
+        }
+        if let Some(editor) = reply {
+            content.append(&editor.root);
         }
         if let Some(actions) = build_action_row(
             &self.command_tx,

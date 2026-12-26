@@ -1,3 +1,4 @@
+use crate::ui::support::popup_root;
 use std::collections::{HashMap, VecDeque};
 
 use super::{build_reconcile_plan, desired_seed_popups};
@@ -73,18 +74,15 @@ fn desired_seed_keeps_only_critical_popups_during_dnd() {
 #[test]
 fn reconcile_plan_removes_missing_rows_and_updates_changed_payloads() {
     let mut local = HashMap::new();
-    local.insert(
-        5,
-        PopupEntry::queued(make_view(5, Urgency::Normal, "old"), 0),
-    );
+    local.insert(5, PopupEntry::queued(make_view(5, Urgency::Normal, "old")));
     local.insert(
         7,
-        PopupEntry::queued(make_view(7, Urgency::Normal, "stale"), 0),
+        PopupEntry::queued(make_view(7, Urgency::Normal, "stale")),
     );
     let local_order = VecDeque::from([7, 5]);
     let desired = vec![make_view(5, Urgency::Normal, "new")];
 
-    let plan = build_reconcile_plan(&mut local, &local_order, desired, 0);
+    let plan = build_reconcile_plan(&local, &local_order, desired, 0);
 
     assert_eq!(plan.stale_ids, vec![7]);
     assert_eq!(plan.updates.len(), 1);
@@ -95,34 +93,16 @@ fn reconcile_plan_removes_missing_rows_and_updates_changed_payloads() {
 #[test]
 fn reconcile_plan_preserves_unchanged_rows_without_rebuild() {
     let mut local = HashMap::new();
-    local.insert(
-        1,
-        PopupEntry::queued(make_view(1, Urgency::Normal, "keep"), 0),
-    );
+    local.insert(1, PopupEntry::queued(make_view(1, Urgency::Normal, "keep")));
     let local_order = VecDeque::from([1]);
     let desired = vec![make_view(1, Urgency::Normal, "keep")];
 
-    let plan = build_reconcile_plan(&mut local, &local_order, desired, 0);
+    // A change to icon sources has no cost for a queued row
+    let plan = build_reconcile_plan(&local, &local_order, desired, 1);
 
     assert!(plan.stale_ids.is_empty());
     assert!(plan.updates.is_empty());
     assert_eq!(plan.desired_order, VecDeque::from([1]));
-}
-
-#[test]
-fn reconcile_plan_advances_queued_icons_without_payload_updates() {
-    let mut local = HashMap::new();
-    local.insert(
-        1,
-        PopupEntry::queued(make_view(1, Urgency::Normal, "keep"), 0),
-    );
-    let local_order = VecDeque::from([1]);
-    let desired = vec![make_view(1, Urgency::Normal, "keep")];
-
-    let plan = build_reconcile_plan(&mut local, &local_order, desired, 1);
-
-    assert!(plan.updates.is_empty());
-    assert_eq!(local[&1].icon_source_generation, 1);
 }
 
 #[gtk::test]
@@ -131,48 +111,17 @@ fn reconcile_seed_rebuilds_an_unchanged_row_after_icon_source_invalidation() {
     let notification = make_view(30, Urgency::Normal, "unchanged");
 
     state.add_popup(notification.clone());
-    let old_root = state
-        .popups
-        .get(&notification.id)
-        .and_then(|entry| entry.root.clone())
-        .expect("seed fixture should materialize a visible row");
+    let old_root = popup_root(&state, notification.id);
 
     state.icon_source_generation = 1;
     state.reconcile_seed(vec![notification]);
 
-    let new_root = state
-        .popups
-        .get(&30)
-        .and_then(|entry| entry.root.clone())
-        .expect("reconciled row should remain materialized");
+    let new_root = popup_root(&state, 30);
     assert_ne!(old_root, new_root);
 }
 
 #[gtk::test]
-fn reconcile_seed_refreshes_unchanged_rows_when_sources_are_dirty() {
-    let mut state = popup_state("org.unixnotis.PopupReconcileDirtySources");
-    let notification = make_view(31, Urgency::Normal, "unchanged");
-
-    state.add_popup(notification.clone());
-    let old_root = state
-        .popups
-        .get(&notification.id)
-        .and_then(|entry| entry.root.clone())
-        .expect("seed fixture should materialize a visible row");
-
-    state.icon_sources_dirty.set(true);
-    state.reconcile_seed(vec![notification]);
-
-    let new_root = state
-        .popups
-        .get(&31)
-        .and_then(|entry| entry.root.clone())
-        .expect("reconciled row should remain materialized");
-    assert_ne!(old_root, new_root);
-}
-
-#[gtk::test]
-fn reconcile_seed_refreshes_visible_rows_once_and_advances_queued_rows() {
+fn dirty_icons_refresh_visible_rows_once_without_building_queued_rows() {
     let mut state = popup_state("org.unixnotis.PopupReconcileQueuedIconSources");
     let visible = make_view(40, Urgency::Normal, "visible");
     let queued = make_view(41, Urgency::Normal, "queued");
@@ -190,11 +139,7 @@ fn reconcile_seed_refreshes_visible_rows_once_and_advances_queued_rows() {
         .iter()
         .find_map(|(id, entry)| (!entry.is_materialized()).then_some(*id))
         .expect("one row should remain queued");
-    let old_root = state
-        .popups
-        .get(&visible_id)
-        .and_then(|entry| entry.root.clone())
-        .expect("visible row should have a root");
+    let old_root = popup_root(&state, visible_id);
     let seed = state
         .popup_order
         .iter()
@@ -211,28 +156,13 @@ fn reconcile_seed_refreshes_visible_rows_once_and_advances_queued_rows() {
     state.icon_sources_dirty.set(true);
     state.reconcile_seed(seed.clone());
 
-    let refreshed_root = state
-        .popups
-        .get(&visible_id)
-        .and_then(|entry| entry.root.clone())
-        .expect("refreshed row should have a root");
+    let refreshed_root = popup_root(&state, visible_id);
     assert_ne!(old_root, refreshed_root);
-    assert_eq!(
-        state
-            .popups
-            .get(&queued_id)
-            .expect("queued row should remain")
-            .icon_source_generation,
-        state.icon_source_generation
-    );
+    assert!(state.popups[&queued_id].widgets.is_none());
 
     state.reconcile_seed(seed);
 
-    let second_root = state
-        .popups
-        .get(&visible_id)
-        .and_then(|entry| entry.root.clone())
-        .expect("visible row should remain materialized");
+    let second_root = popup_root(&state, visible_id);
     assert_eq!(refreshed_root, second_root);
 }
 
