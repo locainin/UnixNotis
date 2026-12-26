@@ -76,6 +76,7 @@ fn init_preserves_existing_files_and_check_explains_mistakes() {
         .status
         .success());
     assert!(run(&["check", "--config", "scratch.toml"]).status.success());
+    assert!(!root.join("base.css").exists() && !root.join("scripts").exists());
     fs::write(&config, "[panel]\nwidth = 'wide'").expect("wrong type");
     let check = run(&["check"]);
     assert!(!check.status.success());
@@ -110,4 +111,49 @@ fn css_check_reports_ignored_keys_and_all_missing_layers() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("errors: 5"), "{stdout}");
     assert!(stdout.contains("warnings: 0"), "{stdout}");
+}
+
+#[test]
+fn initialized_profile_exports_a_complete_theme_without_overwriting_edits() {
+    let root = std::env::temp_dir().join(format!("unixnotis-init-profile-{}", std::process::id()));
+    fs::create_dir(&root).expect("exclusive root");
+    let dir = root.join("unixnotis");
+    fs::create_dir(&dir).expect("create profile");
+    fs::write(dir.join("base.css"), "/* user palette */").expect("write user stylesheet");
+    let init = config_command()
+        .env("XDG_CONFIG_HOME", &root)
+        .arg("init")
+        .output()
+        .expect("initialize config");
+    let bundle = root.join("new.unixnotis");
+    let export = Command::new(env!("CARGO_BIN_EXE_noticenterctl"))
+        .env("XDG_CONFIG_HOME", &root)
+        .args(["preset", "export"])
+        .arg(&bundle)
+        .output()
+        .expect("export preset");
+    let palette = fs::read_to_string(dir.join("base.css")).expect("read retained stylesheet");
+    let inspect = Command::new(env!("CARGO_BIN_EXE_noticenterctl"))
+        .args(["preset", "inspect"])
+        .arg(bundle)
+        .output()
+        .expect("inspect preset");
+    fs::remove_dir_all(root).expect("remove profile");
+    assert!(init.status.success(), "{init:?}");
+    assert!(export.status.success(), "{export:?}");
+    assert_eq!(palette, "/* user palette */");
+    let files = String::from_utf8(inspect.stdout).expect("decode listing");
+    for path in [
+        "base.css",
+        "panel.css",
+        "widgets.css",
+        "popup.css",
+        "media.css",
+        "scripts/unixnotis-blue-light-lib",
+    ] {
+        assert!(
+            files.contains(&format!("  - {path}\n")),
+            "missing {path}: {files}"
+        );
+    }
 }

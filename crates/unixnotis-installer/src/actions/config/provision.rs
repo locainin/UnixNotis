@@ -8,7 +8,6 @@ use unixnotis_core::{
     filesystem::open_regular_file,
     filesystem::{create_directory_all, write_file_if_missing, ContainedPath},
     render_starter_config_toml, reset_config_to_defaults, Config, ResetConfigOptions,
-    DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS, DEFAULT_WIDGETS_CSS,
 };
 
 use crate::paths::format_with_home;
@@ -149,15 +148,8 @@ fn ensure_default_theme_files(
 ) -> Result<Vec<ThemeFileProvision>> {
     // Use the generated configuration paths so provisioning matches runtime loading
     let paths = config.resolve_theme_paths_from(config_dir);
-    let files = [
-        (paths.base_css, DEFAULT_BASE_CSS),
-        (paths.panel_css, DEFAULT_PANEL_CSS),
-        (paths.popup_css, DEFAULT_POPUP_CSS),
-        (paths.widgets_css, DEFAULT_WIDGETS_CSS),
-        (paths.media_css, DEFAULT_MEDIA_CSS),
-    ];
-
-    files
+    paths
+        .into_layers()
         .into_iter()
         .map(|(path, contents)| {
             // Provisioning may only create files beneath the active config directory

@@ -1,6 +1,6 @@
 //! Local config editing tools share the runtime parser and never start a session
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
@@ -8,7 +8,7 @@ use unixnotis_core::{
     filesystem::{create_directory_all, write_file_if_missing},
     render_default_config_toml, render_starter_config_toml,
     util::sanitize_log_value,
-    Config, ConfigDiagnosticKind,
+    Config, ConfigDiagnosticKind, DEFAULT_SCRIPTS,
 };
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigCommand {
-    /// Create a starter file without replacing an existing config
+    /// Create a new config.toml with missing stock stylesheets and widget helpers
     Init {
         /// Write all stock settings
         #[arg(long)]
@@ -58,6 +58,13 @@ pub fn run(command: ConfigCommand) -> Result<()> {
             let directory = Config::config_dir_for_path(&path)?;
             create_directory_all(&directory, 0o700)
                 .with_context(|| format!("create {}", directory.display()))?;
+            // A standalone TOML file can live in an unrelated directory
+            if path.file_name().is_some_and(|name| name == "config.toml")
+                && matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            {
+                provision_profile(&directory)?;
+            }
+            // Publish the config last so a watcher never sees it before the supporting files
             if !write_file_if_missing(&path, text.as_bytes(), 0o600)
                 .with_context(|| format!("create {}", path.display()))?
             {
@@ -87,6 +94,21 @@ pub fn run(command: ConfigCommand) -> Result<()> {
             ))
         }
     }
+}
+
+fn provision_profile(directory: &Path) -> Result<()> {
+    let theme = Config::default().resolve_theme_paths_from(directory);
+    for (path, css) in theme.into_layers() {
+        write_file_if_missing(&path, css.as_bytes(), 0o644)
+            .with_context(|| format!("create {}", path.display()))?;
+    }
+    // Init must preserve both the contents and permissions of existing user scripts
+    for script in DEFAULT_SCRIPTS {
+        let path = directory.join(script.relative_path);
+        write_file_if_missing(&path, script.contents.as_bytes(), 0o755)
+            .with_context(|| format!("create {}", path.display()))?;
+    }
+    Ok(())
 }
 
 // Config checks fail on ignored keys while CSS checks still report all independent layers

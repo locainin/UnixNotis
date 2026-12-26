@@ -10,10 +10,7 @@ use crate::filesystem::{
     copy_file_atomic, create_directory_all, remove_directory_tree, remove_regular_file,
     write_file_atomic, CreateDirectoryOutcome,
 };
-use crate::{
-    Config, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS,
-    DEFAULT_SCRIPTS, DEFAULT_WIDGETS_CSS,
-};
+use crate::{Config, DEFAULT_SCRIPTS};
 
 const BACKUP_PREFIX: &str = "Backup-";
 type ResetWriter = dyn Fn(&Path, &[u8], u32) -> std::io::Result<()>;
@@ -70,13 +67,7 @@ fn reset_config_to_defaults_with_writer(
     let config_path = options.config_dir.join("config.toml");
     let mut targets = Vec::new();
     // Reset every active stylesheet so file-backed loading is immediately usable
-    for (path, contents) in [
-        (theme_paths.base_css, DEFAULT_BASE_CSS),
-        (theme_paths.panel_css, DEFAULT_PANEL_CSS),
-        (theme_paths.popup_css, DEFAULT_POPUP_CSS),
-        (theme_paths.widgets_css, DEFAULT_WIDGETS_CSS),
-        (theme_paths.media_css, DEFAULT_MEDIA_CSS),
-    ] {
+    for (path, contents) in theme_paths.into_layers() {
         targets.push(ResetTarget {
             path,
             contents: contents.as_bytes().to_vec(),
