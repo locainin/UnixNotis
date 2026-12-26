@@ -24,9 +24,7 @@ pub struct NotificationStore {
     // Archived notifications with bounded retention
     pub(super) history: HistoryStore,
     // Arrival-time popup decisions outlive active state while history retains the generation
-    pub(super) popup_decisions: HashMap<NotificationKey, PopupDecisionRecord>,
-    // Monotonic popup deadlines stay daemon-local and are never serialized
-    pub(super) popup_timings: HashMap<NotificationKey, PopupTiming>,
+    pub(super) popup_states: HashMap<NotificationKey, PopupState>,
     // Exact expiration identity per active notification generation
     pub(super) expirations: HashMap<u32, ExpirationTicket>,
     // Effective DND switch after loading persisted state
@@ -101,9 +99,9 @@ impl InsertOutcome {
     }
 }
 
-/// Daemon-only popup lifetime for one committed generation
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct PopupTiming {
+/// Decision and daemon-local lifetime share the same generation and retention policy
+pub(super) struct PopupState {
+    pub(super) decision: PopupDecisionRecord,
     // None keeps the popup eligible until delivery because zero disables automatic hiding
     pub(super) deadline: Option<Instant>,
 }

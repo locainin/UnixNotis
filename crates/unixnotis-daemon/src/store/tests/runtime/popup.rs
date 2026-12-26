@@ -475,14 +475,21 @@ fn popup_deadline_is_expired_at_the_exact_admission_boundary() {
         .insert(make_notification("exact deadline"), 0)
         .active_notification();
     let deadline = Instant::now();
-    store.popup_timings.insert(
-        notification.key(),
-        crate::store::model::PopupTiming {
-            deadline: Some(deadline),
-        },
-    );
+    let state = store
+        .popup_states
+        .get_mut(&notification.key())
+        .expect("popup state");
+    state.deadline = Some(deadline);
 
-    assert!(!store.popup_deadline_is_current(notification.key(), deadline));
+    assert_eq!(
+        state.remaining_ms(
+            deadline
+                .checked_sub(Duration::from_nanos(1))
+                .expect("before deadline")
+        ),
+        Some(1)
+    );
+    assert_eq!(state.remaining_ms(deadline), None);
 }
 
 #[test]
@@ -519,14 +526,8 @@ fn popup_deadline_overflow_becomes_indefinite_instead_of_immediate() {
         Instant::now(),
     );
 
-    assert!(
-        store.popup_deadline_is_current(notification.key(), Instant::now()),
-        "timer overflow must not expire a popup at admission"
-    );
-    let timing = store
-        .popup_timings
-        .get(&notification.key())
-        .expect("popup timing");
+    let timing = &store.popup_states[&notification.key()];
+    assert!(timing.remaining_ms(Instant::now()).is_some());
     assert!(
         timing
             .deadline
@@ -536,21 +537,18 @@ fn popup_deadline_overflow_becomes_indefinite_instead_of_immediate() {
 }
 
 #[test]
-fn popup_decisions_are_pruned_after_their_active_and_history_generations_are_removed() {
+fn popup_states_are_pruned_after_their_active_and_history_generations_are_removed() {
     let mut store = make_store_with_limits(10, 10);
     let notification = store
         .insert(make_notification("retained"), 0)
         .active_notification();
 
-    assert!(store.popup_decisions.contains_key(&notification.key()));
-    assert!(store.popup_timings.contains_key(&notification.key()));
+    assert!(store.popup_states.contains_key(&notification.key()));
     store.close(notification.id, CloseReason::Expired);
-    assert!(store.popup_decisions.contains_key(&notification.key()));
-    assert!(store.popup_timings.contains_key(&notification.key()));
+    assert!(store.popup_states.contains_key(&notification.key()));
 
     store.clear_history();
-    assert!(store.popup_decisions.is_empty());
-    assert!(store.popup_timings.is_empty());
+    assert!(store.popup_states.is_empty());
 }
 
 #[test]
@@ -560,31 +558,23 @@ fn action_dismissal_prunes_the_removed_generation_popup_decision() {
         .insert(make_notification("actioned"), 0)
         .active_notification();
 
-    assert!(store.popup_decisions.contains_key(&notification.key()));
-    assert!(store.popup_timings.contains_key(&notification.key()));
+    assert!(store.popup_states.contains_key(&notification.key()));
     assert!(store.dismiss_active_if_current(notification.id, &notification));
-    assert!(store.popup_decisions.is_empty());
-    assert!(store.popup_timings.is_empty());
+    assert!(store.popup_states.is_empty());
 }
 
 #[test]
-fn popup_pruning_removes_a_stale_timing_for_a_same_id_replacement() {
-    let mut store = make_store_with_limits(10, 10);
-    let original = store
-        .insert(make_notification("original"), 0)
+fn clearing_history_preserves_active_popup_state() {
+    let mut store = make_store_with_limits(1, 1);
+    store.insert(make_notification("archived"), 0);
+    let active = store
+        .insert(make_notification("active"), 0)
         .active_notification();
-    let replacement = store
-        .insert(make_notification("replacement"), original.id)
-        .active_notification();
-    store.popup_timings.insert(
-        original.key(),
-        crate::store::model::PopupTiming { deadline: None },
-    );
 
-    store.prune_popup_decisions();
+    store.clear_history();
 
-    assert!(!store.popup_timings.contains_key(&original.key()));
-    assert!(store.popup_timings.contains_key(&replacement.key()));
+    assert_eq!(store.popup_states.len(), 1);
+    assert!(store.popup_candidate(active.id).is_some());
 }
 
 #[test]
@@ -598,11 +588,27 @@ fn popup_replacement_discards_the_prior_generation_timing_at_commit() {
         .active_notification();
 
     let retained_for_id = store
-        .popup_timings
+        .popup_states
         .keys()
         .filter(|key| key.id == original.id)
         .copied()
         .collect::<Vec<_>>();
     assert_eq!(retained_for_id, [replacement.key()]);
-    assert!(!store.popup_timings.contains_key(&original.key()));
+    assert!(!store.popup_states.contains_key(&original.key()));
+}
+
+#[test]
+fn capacity_eviction_keeps_popup_state_only_for_retained_rows() {
+    for (max_active, max_history) in [(1, 0), (1, 1), (0, 0), (0, 1)] {
+        let mut store = make_store_with_limits(max_active, max_history);
+        for _ in 0..4 {
+            store.insert(make_notification("burst"), 0);
+        }
+
+        let retained = store.list_active().into_iter().chain(store.list_history());
+        assert_eq!(store.popup_states.len(), max_active + max_history);
+        for row in retained {
+            assert!(store.popup_states.contains_key(&row.key()));
+        }
+    }
 }

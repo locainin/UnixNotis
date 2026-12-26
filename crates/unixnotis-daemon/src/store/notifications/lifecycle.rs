@@ -8,14 +8,10 @@ use crate::store::{DismissOutcome, ExpirationTicket, NotificationStore};
 impl NotificationStore {
     pub fn close(&mut self, id: u32, reason: CloseReason) -> Option<Arc<Notification>> {
         // Active removal and expiration cleanup always happen together
-        let removed = self.active.shift_remove(&id);
+        let removed = self.active.shift_remove(&id)?;
         self.expirations.remove(&id);
-        if let Some(notification) = removed.clone() {
-            // Closed rows and panel rows should follow the same archive rule
-            self.push_history(notification, reason);
-        }
-        self.prune_popup_decisions();
-        removed
+        self.push_history(&removed, reason);
+        Some(removed)
     }
 
     pub fn dismiss_generation(&mut self, key: NotificationKey) -> DismissOutcome {
@@ -39,21 +35,18 @@ impl NotificationStore {
                 .map(|notification| notification.key())
         };
 
-        let outcome = DismissOutcome {
+        if let Some(removed) = removed_active.or(removed_history) {
+            self.popup_states.remove(&removed);
+        }
+        DismissOutcome {
             removed_active,
             removed_history,
-        };
-        self.prune_popup_decisions();
-        outcome
+        }
     }
 
     pub fn dismiss_active_if_current(&mut self, id: u32, expected: &Arc<Notification>) -> bool {
         // A replacement can reuse the numeric ID but never the same Arc allocation
-        let is_current = self
-            .active
-            .get(&id)
-            .is_some_and(|active| Arc::ptr_eq(active, expected));
-        if !is_current {
+        if !self.is_active_notification_generation(id, expected) {
             // Keep a replacement that arrived while an earlier action was in flight
             return false;
         }
@@ -61,7 +54,7 @@ impl NotificationStore {
         self.active.shift_remove(&id);
         self.expirations.remove(&id);
         // Action cleanup must not leave a replayable popup decision behind
-        self.prune_popup_decisions();
+        self.popup_states.remove(&expected.key());
         true
     }
 
@@ -85,12 +78,13 @@ impl NotificationStore {
                 .remove_if_source(id, expected)
                 .map(|notification| notification.key())
         };
-        let outcome = DismissOutcome {
+        if let Some(removed) = removed_history {
+            self.popup_states.remove(&removed);
+        }
+        DismissOutcome {
             removed_active,
             removed_history,
-        };
-        self.prune_popup_decisions();
-        outcome
+        }
     }
 
     pub fn drain_active_keys(&mut self) -> Vec<NotificationKey> {
@@ -103,15 +97,17 @@ impl NotificationStore {
             .collect();
         self.active.clear();
         self.expirations.clear();
-        self.prune_popup_decisions();
+        for key in &keys {
+            self.popup_states.remove(key);
+        }
         keys
     }
 
     /// Clear active and archived notifications at one store linearization point
     pub fn clear_all(&mut self) -> Vec<NotificationKey> {
         let keys = self.drain_active_keys();
-        self.clear_history();
-        self.prune_popup_decisions();
+        self.history.clear();
+        self.popup_states.clear();
         keys
     }
 
@@ -145,11 +141,6 @@ impl NotificationStore {
             return None;
         }
 
-        // Removal, timer cleanup, and history insertion commit atomically
-        let removed = self.active.shift_remove(&ticket.id)?;
-        self.expirations.remove(&ticket.id);
-        self.push_history(removed.clone(), CloseReason::Expired);
-        self.prune_popup_decisions();
-        Some(removed)
+        self.close(ticket.id, CloseReason::Expired)
     }
 }

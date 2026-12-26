@@ -26,5 +26,5 @@ fn clear_all_removes_active_history_and_expiration_state_together() {
     assert!(store.list_active().is_empty());
     assert!(store.list_history().is_empty());
     assert!(store.expirations.is_empty());
-    assert!(store.popup_decisions.is_empty());
+    assert!(store.popup_states.is_empty());
 }
