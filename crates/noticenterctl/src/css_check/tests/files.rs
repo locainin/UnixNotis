@@ -1,23 +1,23 @@
-use super::super::files::{collect_css_files, display_config_root, format_display_path};
+use super::super::files::{
+    collect_css_files, display_config_root, format_display_path, Stylesheet,
+};
 use crate::test_support::TempDirGuard;
-use std::fs;
 use std::path::{Path, PathBuf};
+use unixnotis_core::MAX_CSS_FILE_BYTES;
 
 #[test]
 fn collect_css_files_recurses_skips_backup_dirs_and_sorts_results() {
     let temp = TempDirGuard::new("collect");
-    fs::create_dir_all(temp.path().join("theme/nested")).expect("create nested");
-    fs::create_dir_all(temp.path().join("Backup-2026-01-01")).expect("create backup");
-    fs::write(temp.path().join("theme/b.css"), "").expect("write b css");
-    fs::write(temp.path().join("theme/nested/a.CSS"), "").expect("write a css");
-    fs::write(temp.path().join("theme/nested/readme.txt"), "").expect("write txt");
-    fs::write(temp.path().join("Backup-2026-01-01/ignored.css"), "").expect("write backup");
+    temp.write("theme/b.css", "");
+    temp.write("theme/nested/a.CSS", "");
+    temp.write("theme/nested/readme.txt", "");
+    temp.write("Backup-2026-01-01/ignored.css", "");
 
-    let files = collect_css_files(temp.path()).expect("collect css files");
+    let (canonical_root, files) = collect_css_files(temp.path()).expect("collect css files");
     let names = files
         .iter()
         .map(|path| {
-            path.strip_prefix(temp.path())
+            path.strip_prefix(&canonical_root)
                 .expect("relative path")
                 .display()
                 .to_string()
@@ -72,4 +72,16 @@ fn display_config_root_falls_back_to_literal_path_for_nonstandard_roots() {
         display_config_root(&root),
         "/tmp/unixnotis-nonstandard-root"
     );
+}
+
+#[test]
+fn bounded_css_reader_accepts_the_exact_file_size_limit() {
+    let root = TempDirGuard::new("exact-css");
+    let path = root.write(
+        "base.css",
+        vec![b' '; usize::try_from(MAX_CSS_FILE_BYTES).expect("limit fits usize")],
+    );
+    let sheet = Stylesheet::read(&path).expect("exact-size CSS must be valid");
+    assert_eq!(sheet.text.len() as u64, MAX_CSS_FILE_BYTES);
+    assert_eq!(sheet.metadata.len(), MAX_CSS_FILE_BYTES);
 }

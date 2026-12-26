@@ -7,7 +7,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt as _;
 
-use super::super::files::format_display_path;
+use super::super::files::{format_display_path, Stylesheet};
 use super::super::policy::parsing_error_hint;
 use super::super::report::{CssCheckCategory, CssCheckDiagnostic};
 use super::model::{CachedDiagnosticSource, CachedParseDiagnostic, CssParseWorkItem};
@@ -21,7 +21,7 @@ pub(super) fn source_line_text(path: Option<&Path>, line_number: usize) -> Optio
         return None;
     }
     // Reuse the bounded regular-file reader so a diagnostic source cannot block on a FIFO
-    let contents = crate::preset::css_asset_refs::read_css_path_text_bounded(path).ok()?;
+    let contents = Stylesheet::read(path).ok()?.text;
     contents
         .lines()
         // GTK line numbers start at one

@@ -7,8 +7,6 @@ use unixnotis_core::{build_theme_css, Config, ThemeConfig, PANEL_RUNTIME_WIDTH_M
 mod files;
 #[path = "policy.rs"]
 mod policy;
-#[path = "runtime.rs"]
-mod runtime;
 
 #[test]
 fn split_selectors_handles_is_commas() {
@@ -42,18 +40,6 @@ fn lint_css_contents_scans_layer_blocks() {
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].message.contains("duplicate selector '.a'"));
     assert!(warnings[0].message.contains("within @layer theme"));
-}
-
-#[test]
-fn panel_width_floor_warning_reports_runtime_clamp() {
-    // Width below the runtime floor should explain why the panel can still look fat
-    let mut config = Config::default();
-    config.panel.width = PANEL_RUNTIME_WIDTH_MIN - 1;
-
-    let warning = panel_width_floor_warning(&config).expect("warning expected");
-    assert!(warning.contains("[panel].width"));
-    assert!(warning.contains("runtime floor"));
-    assert!(warning.contains("panel may look wider"));
 }
 
 #[test]
@@ -169,15 +155,6 @@ fn lint_css_contents_accepts_resolved_compare_length_functions() {
 }
 
 #[test]
-fn panel_width_floor_warning_skips_safe_widths() {
-    // Width at or above the runtime floor should stay quiet
-    let mut config = Config::default();
-    config.panel.width = PANEL_RUNTIME_WIDTH_MIN;
-
-    assert!(panel_width_floor_warning(&config).is_none());
-}
-
-#[test]
 fn parse_css_declarations_keeps_semicolons_inside_quoted_values() {
     let block = "background-image: url(\"data:image/svg+xml;utf8,<svg></svg>\"); color: red;";
     let declarations = parse_css_declarations(block);
@@ -186,4 +163,20 @@ fn parse_css_declarations_keeps_semicolons_inside_quoted_values() {
     assert_eq!(declarations[0].0, "background-image");
     assert!(declarations[0].1.contains("data:image/svg+xml;utf8"));
     assert_eq!(declarations[1], ("color".to_string(), "red".to_string()));
+}
+
+#[test]
+fn panel_width_floor_warning_only_reports_widths_below_runtime_floor() {
+    let mut config = Config::default();
+    config.panel.width = PANEL_RUNTIME_WIDTH_MIN - 1;
+    let warning = panel_width_floor_warning(&config).expect("floor warning");
+    assert!(warning.contains("[panel].width"));
+    assert!(warning.contains("runtime floor"));
+    assert!(warning.contains("panel may look wider"));
+
+    config.panel.width = PANEL_RUNTIME_WIDTH_MIN;
+    assert!(panel_width_floor_warning(&config).is_none());
+
+    config.panel.width = PANEL_RUNTIME_WIDTH_MIN + 1;
+    assert!(panel_width_floor_warning(&config).is_none());
 }

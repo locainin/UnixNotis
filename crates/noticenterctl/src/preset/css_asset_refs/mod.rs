@@ -15,6 +15,6 @@ pub(super) use collect::{
 pub use file_url::{classify_file_url, FileUrlClassification};
 pub use model::{ExternalCssAssetRef, HostSpecificCssAssetRef};
 pub use parse::{collect_import_dependency_values, CssImportReference};
-pub(super) use paths::{asset_path_reason, has_css_extension, read_css_text};
-pub use paths::{read_css_file_bounded, read_css_path_text_bounded};
+pub use paths::has_css_extension;
+pub(super) use paths::{asset_path_reason, read_css_text};
 pub(super) use rewrite::rewrite_host_specific_css_asset_refs_in_sources;
