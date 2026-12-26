@@ -24,9 +24,9 @@ fn rule_matches(rule: &RuleConfig, notification: &Notification) -> bool {
         if !assurance_allows_app_rule(attribution.assurance) {
             return false;
         }
-        let matches_display = contains_ci(&attribution.display_name, app);
-        let matches_desktop = contains_ci(&attribution.desktop_id, app);
-        if !matches_display && !matches_desktop {
+        if !contains_ci(&attribution.display_name, app)
+            && !contains_ci(&attribution.desktop_id, app)
+        {
             return false;
         }
     }
@@ -87,11 +87,17 @@ fn apply_rule(rule: &RuleConfig, notification: &mut Notification) {
         let clamped = expire_timeout_ms.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         notification.expire_timeout = clamped;
     }
-    if let Some(resident) = rule.resident {
-        notification.is_resident = resident;
-    }
-    if let Some(transient) = rule.transient {
-        notification.is_transient = transient;
+    // Keep retained hints aligned with the effective flags without inventing absent hints
+    for (key, override_value, flag) in [
+        ("resident", rule.resident, &mut notification.is_resident),
+        ("transient", rule.transient, &mut notification.is_transient),
+    ] {
+        if let Some(value) = override_value {
+            *flag = value;
+            if let Some(hint) = notification.hints.get_mut(key) {
+                *hint = value.into();
+            }
+        }
     }
 }
 

@@ -1,3 +1,11 @@
+use crate::test_support::notification;
+use futures_util::TryStreamExt;
+use std::collections::HashMap;
+use std::time::Duration;
+use unixnotis_core::{CONTROL_INTERFACE, CONTROL_OBJECT_PATH};
+use zbus::message::Type;
+use zbus::{Connection, MatchRule, MessageStream};
+
 use super::*;
 
 impl ExpirationScheduler {
@@ -6,16 +14,6 @@ impl ExpirationScheduler {
         (Self { sender }, receiver)
     }
 }
-use chrono::Utc;
-use futures_util::TryStreamExt;
-use std::collections::HashMap;
-use std::time::Duration;
-use unixnotis_core::{
-    Notification, NotificationImage, Urgency, CONTROL_INTERFACE, CONTROL_OBJECT_PATH,
-};
-use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, MatchRule, MessageStream};
 
 fn ticket(id: u32, generation: u64, deadline: Instant) -> ExpirationTicket {
     ExpirationTicket {
@@ -198,7 +196,7 @@ async fn scheduler_closes_notification_at_scheduled_deadline() {
 
     let key = {
         let mut store = state.store.lock().await;
-        let outcome = store.insert(make_notification("expires"), 0);
+        let outcome = store.insert(notification("expires"), 0);
         let key = outcome.active_notification().key();
         store.set_expiration(&outcome.active_notification(), Some(deadline));
         key
@@ -239,14 +237,14 @@ async fn old_timer_never_closes_or_signals_for_same_id_replacement() {
     // Holding the store lock forces the expired worker to wait at its commit point
     let mut store = state.store.lock().await;
     let original = store
-        .insert(make_notification("original"), 0)
+        .insert(notification("original"), 0)
         .active_notification();
     store.set_expiration(&original, Some(old_deadline));
     scheduler.schedule(original.id, original.generation, Some(old_deadline));
     tokio::time::sleep(Duration::from_millis(80)).await;
 
     let replacement = store
-        .insert(make_notification("replacement"), original.id)
+        .insert(notification("replacement"), original.id)
         .active_notification();
     let replacement_deadline = Instant::now() + Duration::from_millis(250);
     store.set_expiration(&replacement, Some(replacement_deadline));
@@ -318,36 +316,6 @@ async fn control_closed_stream(state: &DaemonState) -> MessageStream {
     MessageStream::for_match_rule(rule, &receiver, Some(8))
         .await
         .expect("close signal subscription should succeed")
-}
-
-fn make_notification(summary: &str) -> Notification {
-    Notification {
-        id: 0,
-        generation: 0,
-        app_name: "TestApp".to_string(),
-        app_icon: String::new(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
-        attribution_diagnostics: unixnotis_core::AttributionDiagnostics::default(),
-        summary: summary.to_string(),
-        body: String::new(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
-        hints: HashMap::<String, OwnedValue>::new(),
-        urgency: Urgency::Normal,
-        category: None,
-        is_transient: false,
-        is_resident: false,
-        suppress_popup: false,
-        suppress_sound: false,
-        image: NotificationImage::default(),
-        expire_timeout: 0,
-        received_at: Utc::now(),
-        sender_name: Some(":1.test".to_string()),
-        sender_pid: Some(1234),
-        sender_start_time: Some(555),
-        sender_executable: Some("/usr/bin/test-app".to_string()),
-    }
 }
 
 #[tokio::test]

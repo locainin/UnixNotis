@@ -67,6 +67,8 @@ fn rules_require_all_filters_and_apply_every_mutation() {
     assert_eq!(notification.expire_timeout, 1234);
     assert!(notification.is_resident);
     assert!(notification.is_transient);
+    assert!(!notification.hints.contains_key("resident"));
+    assert!(!notification.hints.contains_key("transient"));
 }
 
 #[test]
@@ -243,4 +245,32 @@ fn rules_do_not_match_wrong_category_even_when_urgency_matches() {
     store.apply_rules(&mut notification);
 
     assert!(!notification.suppress_popup);
+}
+
+#[test]
+fn rule_overrides_keep_retained_lifetime_hints_in_sync() {
+    let config = Config {
+        rules: vec![unixnotis_core::RuleConfig {
+            resident: Some(false),
+            transient: Some(true),
+            ..Default::default()
+        }],
+        ..Config::default()
+    };
+    let store = NotificationStore::new_with_state_store(config, None);
+    let mut row = make_notification("override");
+    row.is_resident = true;
+    row.hints.insert("resident".into(), true.into());
+    row.hints.insert("transient".into(), false.into());
+
+    store.apply_rules(&mut row);
+
+    assert!(!row.is_resident);
+    assert!(row.is_transient);
+    for (key, flag) in [
+        ("resident", row.is_resident),
+        ("transient", row.is_transient),
+    ] {
+        assert_eq!(bool::try_from(&row.hints[key]), Ok(flag), "{key}");
+    }
 }

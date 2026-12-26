@@ -26,8 +26,13 @@ impl DaemonState {
             // A zero active limit evicts the new generation before it ever owns a timer
             let key = notification.key();
             if !outcome.evicted.contains(&key) {
-                store.set_expiration(notification, outcome.expiration);
-                scheduler.schedule(key.id, key.generation, outcome.expiration);
+                if let Some(deadline) = outcome.expiration {
+                    store.set_expiration(notification, Some(deadline));
+                    scheduler.schedule(key.id, key.generation, Some(deadline));
+                } else if outcome.replaced {
+                    // Insertion retired the old store ticket. Only the scheduler needs cancellation
+                    scheduler.schedule(key.id, key.generation, None);
+                }
             }
             for removed in &outcome.evicted {
                 // Only previously active IDs can have a deadline waiting in the scheduler

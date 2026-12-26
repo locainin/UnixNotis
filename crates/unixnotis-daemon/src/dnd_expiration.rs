@@ -34,23 +34,21 @@ impl DndExpirationScheduler {
                     continue;
                 };
 
-                let delay = delay_until_recheck(chrono::Utc::now().timestamp(), expires_at);
+                let mut delay = delay_until_recheck(chrono::Utc::now().timestamp(), expires_at);
                 if delay.is_zero() {
                     let Some(state) = state.upgrade() else {
                         break;
                     };
                     // The store verifies this is still the current deadline before mutating
-                    let result = state.apply_dnd_expiration(expires_at).await;
-                    drop(state);
-                    if let Err(err) = result {
-                        warn!(
-                            ?err,
-                            expires_at, "failed to expire timed do-not-disturb state"
-                        );
-                        // A persistence outage must not create a tight retry loop
-                        tokio::time::sleep(PERSIST_RETRY_DELAY).await;
-                    }
-                    continue;
+                    let Err(err) = state.apply_dnd_expiration(expires_at).await else {
+                        continue;
+                    };
+                    warn!(
+                        ?err,
+                        expires_at, "failed to expire timed do-not-disturb state"
+                    );
+                    // Retry only this deadline. A newer schedule must interrupt the backoff
+                    delay = PERSIST_RETRY_DELAY;
                 }
 
                 tokio::select! {
