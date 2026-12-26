@@ -79,7 +79,9 @@ fn config_reload_disabling_hover_pause_resumes_an_existing_timer() {
     state.handle_event(UiEvent::PopupHoverChanged(notification.key(), true));
     assert!(state.popups[&notification.id].hide_timer_is_paused());
 
-    state.handle_event(UiEvent::ConfigReload);
+    state.handle_event(UiEvent::ConfigReload(
+        unixnotis_ui::css::PendingReload::default(),
+    ));
 
     assert!(!state.config.popups.pause_on_hover);
     assert!(!state.popups[&notification.id].hide_timer_is_paused());

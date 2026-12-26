@@ -1,9 +1,16 @@
 //! CSS stack state and surface-specific construction
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gtk::CssProvider;
 use unixnotis_core::{ThemeConfig, ThemePaths};
 
 use super::super::provider::CssProviderBackend;
+use crate::css::reload::reload_callback;
+use crate::css::subscription::CssWatch;
+use crate::css::watch::start_config_watcher;
+use crate::css::PendingReload;
 
 /// Identifies which UI surface is loading CSS
 #[derive(Clone, Copy, Debug)]
@@ -17,6 +24,8 @@ pub enum CssKind {
 pub struct CssManager {
     // The generic inner stack keeps provider order testable without a display
     pub(super) inner: CssManagerInner<CssProvider>,
+    // Manager clones share the GTK providers and their single active subscription
+    pub(super) subscription: Rc<RefCell<Option<CssWatch>>>,
 }
 
 impl CssManager {
@@ -24,6 +33,7 @@ impl CssManager {
     pub fn new_panel(theme_paths: ThemePaths, theme_config: ThemeConfig) -> Self {
         // Panel stacks own panel, widget, and media layers but never popup CSS
         Self {
+            subscription: Rc::default(),
             inner: CssManagerInner::new_panel(theme_paths, theme_config),
         }
     }
@@ -32,7 +42,36 @@ impl CssManager {
     pub fn new_popup(theme_paths: ThemePaths, theme_config: ThemeConfig) -> Self {
         // Popup stacks stay isolated so panel-only selectors cannot affect popup sizing
         Self {
+            subscription: Rc::default(),
             inner: CssManagerInner::new_popup(theme_paths, theme_config),
+        }
+    }
+
+    /// Watch the config and follow this surface's stylesheets across theme changes
+    pub fn watch_files<E: Send + 'static>(
+        &mut self,
+        config_path: &std::path::Path,
+        sender: &async_channel::Sender<E>,
+        css_event: fn(PendingReload) -> E,
+        config_event: fn(PendingReload) -> E,
+    ) {
+        let kind = if self.inner.popup.is_some() {
+            CssKind::Popup
+        } else {
+            CssKind::Panel
+        };
+        // A failed registration must leave the other file source usable
+        let config = start_config_watcher(config_path, reload_callback(sender, config_event))
+            .inspect_err(|err| tracing::warn!(?err, "failed to start config watcher"))
+            .ok();
+        let watch = CssWatch::new(kind, reload_callback(sender, css_event), config);
+        if let Err(err) = self
+            .subscription
+            .borrow_mut()
+            .insert(watch)
+            .update(&self.inner.theme_paths)
+        {
+            tracing::warn!(?err, "failed to start CSS watcher");
         }
     }
 

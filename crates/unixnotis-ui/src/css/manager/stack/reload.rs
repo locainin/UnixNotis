@@ -27,6 +27,11 @@ impl CssManager {
     pub fn update_theme(&mut self, theme_paths: ThemePaths, theme_config: ThemeConfig) {
         // Paths and generated tokens change together for the next reload
         self.inner.update_theme(theme_paths, theme_config);
+        if let Some(watch) = self.subscription.borrow_mut().as_mut() {
+            if let Err(error) = watch.update(&self.inner.theme_paths) {
+                tracing::warn!(?error, "failed to switch CSS watches");
+            }
+        }
     }
 }
 

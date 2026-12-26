@@ -234,12 +234,14 @@ impl UiState {
                 }
             }
             UiEvent::WidgetsToggled => self.sync_widget_visibility(),
-            UiEvent::CssReload => {
+            UiEvent::CssReload(request) => {
+                request.begin();
                 debug!("css reload requested");
                 let _report = self.reload_css();
                 self.log_debug(PanelDebugLevel::Info, || "css reloaded".to_string());
             }
-            UiEvent::ConfigReload => {
+            UiEvent::ConfigReload(request) => {
+                request.begin();
                 debug!("config reload requested");
                 match self.reload_config() {
                     super::reload::ConfigReloadOutcome::Applied { diagnostics, css } => {

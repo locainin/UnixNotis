@@ -91,7 +91,7 @@ fn saturated_hover_queue_coalesces_to_one_final_pointer_state() {
     let notification = notification();
     let (event_tx, event_rx) = async_channel::bounded(1);
     event_tx
-        .try_send(UiEvent::CssReload)
+        .try_send(UiEvent::Disconnected)
         .expect("prefill hover event queue");
     connect_hover_events(&root, notification.key(), &event_tx);
     let motion = root
@@ -109,7 +109,7 @@ fn saturated_hover_queue_coalesces_to_one_final_pointer_state() {
     }
     assert!(matches!(
         event_rx.try_recv().expect("prefilled event"),
-        UiEvent::CssReload
+        UiEvent::Disconnected
     ));
     while gtk::glib::MainContext::default().pending() {
         gtk::glib::MainContext::default().iteration(false);

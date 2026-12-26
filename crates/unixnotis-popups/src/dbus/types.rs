@@ -23,8 +23,8 @@ pub enum UiEvent {
     PopupHoverChanged(NotificationKey, bool),
     // Popup gate is split out so panel-only state changes do not wake the popup UI
     PopupGateChanged(PopupGateState),
-    CssReload,
-    ConfigReload,
+    CssReload(unixnotis_ui::css::PendingReload),
+    ConfigReload(unixnotis_ui::css::PendingReload),
 }
 
 /// Commands sent from GTK handlers to the D-Bus runtime
