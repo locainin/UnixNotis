@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::command::defaults as commands;
+use super::commands;
 use crate::CommandSpec;
 
 /// Icon and label orientation for toggle cards
@@ -23,9 +23,8 @@ pub enum ToggleBackend {
 #[serde(default)]
 pub struct ToggleWidgetConfig {
     pub enabled: bool,
-    /// Stable identifier used for CSS classes and future migrations
+    /// Stable identifier used for CSS classes
     /// Labels can change without changing the toggle identity
-    #[serde(alias = "id")]
     pub kind: Option<String>,
     pub label: String,
     pub icon: String,

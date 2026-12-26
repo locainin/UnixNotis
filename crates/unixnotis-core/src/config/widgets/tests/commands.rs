@@ -1,4 +1,4 @@
-use super::super::defaults::{
+use super::{
     bluetooth_watch, wifi_state, TOGGLE_KIND_AIRPLANE, TOGGLE_KIND_BLUETOOTH, TOGGLE_KIND_NIGHT,
     TOGGLE_KIND_WIFI,
 };

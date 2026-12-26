@@ -1,4 +1,4 @@
-//! Shared typed command templates for widget defaults and runtime migrations
+//! Shared typed command templates for widget defaults
 
 use crate::CommandSpec;
 
@@ -54,3 +54,7 @@ pub const TOGGLE_KIND_WIFI: &str = "wifi";
 pub const TOGGLE_KIND_BLUETOOTH: &str = "bluetooth";
 pub const TOGGLE_KIND_AIRPLANE: &str = "airplane";
 pub const TOGGLE_KIND_NIGHT: &str = "night";
+
+#[cfg(test)]
+#[path = "tests/commands.rs"]
+mod tests;

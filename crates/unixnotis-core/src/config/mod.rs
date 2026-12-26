@@ -3,7 +3,6 @@
 //! Keeps config types, I/O, and runtime cleanup in separate files
 
 mod appearance;
-mod command;
 mod icon_assets;
 mod installer_settings;
 mod layout;
