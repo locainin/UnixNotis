@@ -21,9 +21,9 @@ The installer creates a short, commented config. Run `noticenterctl config check
 check it and print its location. These commands work without a running daemon or D-Bus session.
 
 ```sh
-noticenterctl config example          # Preview the starter in the terminal
+noticenterctl config example          # Print the starter in the terminal
 noticenterctl config example --full   # Print the stock settings
-noticenterctl config init             # Create the starter if the file is missing
+noticenterctl config init             # Set up a new profile
 noticenterctl config check            # Check edits with the runtime parser
 ```
 
@@ -65,13 +65,23 @@ Remove `config_version` from existing files. For example, the clear button label
 `{ mode = "direct", program = "date", args = ["+%H:%M"] }`. Only use
 `mode = "shell"` with a trusted `script` that needs shell syntax.
 
-`config init` writes just the TOML file. Use `config check` to validate it even
-before installing a theme. A missing file, invalid TOML, or warnings such as
-ignored keys fail the check. Runtime adjustments such as audio tool selection
-are informational.
+When creating `config.toml`, `config init` also installs missing stock stylesheets
+and widget scripts. It leaves existing files alone. Use a different filename such
+as `--config ./scratch.toml` to write just the TOML. A missing config, invalid TOML
+or a warning such as an ignored key fails `config check`. Runtime adjustments such
+as audio tool selection are informational.
 
-The panel and popups reload accepted UI settings and CSS. Restart the daemon with
-the configured user service manager to apply changes to rules, history, or sound.
+Save `config.toml` to update the running daemon, panel and popups. Changes to
+rules, sound and popup timing apply to new and replaced notifications. Live
+notifications keep their actions and timers. Lowering `history.max_entries`
+immediately removes the oldest archived entries. The per-sender active limit
+takes effect on each sender’s next notification. The current Do Not Disturb
+state survives edits. Logging and `general.dnd_default` are startup settings.
+
+An invalid or missing file leaves the last accepted settings in use. Unknown
+keys inside `[[rules]]` are errors because a misspelled filter could apply a
+rule to every app. Omit all filters to intentionally match every notification.
+
 Run `noticenterctl theme export-stock` to copy the five bundled stylesheets to a
 new `stock-theme` directory beside the config. Point the corresponding `[theme]`
 keys at the edited files, for example `base_css = "stock-theme/base.css"`.
@@ -89,7 +99,9 @@ For a complete example, see the [Charcoal / Lavender showcase](presets/showcase/
 It includes a short [config](presets/showcase/config.toml), editable CSS, local
 decorations, and a [ready-to-inspect bundle](presets/showcase.unixnotis).
 Run `noticenterctl preset inspect presets/showcase.unixnotis` from the repository
-root to see what it contains without changing your setup.
+root to see what it contains without changing your setup. A partial preset can
+reuse stylesheets already in the destination profile. Both `preset import --dry-run`
+and a real import check for missing layers before writing any files.
 
 ### Live headings and themes
 
@@ -263,7 +275,7 @@ timestamp_visible = false
 - Toast popup UI with configurable timeouts and styling.
 - D-Bus inhibit API for programmatic popup suppression.
 - MPRIS media integration with playback controls.
-- Live reload of panel and popup settings and CSS.
+- Live reload of notification rules, sound, history limits, panel and popup settings, and CSS.
 - CLI control via `noticenterctl`.
 - Structured health diagnostics through `noticenterctl doctor`.
 - Installer-managed startup through `systemd --user`, `dinit --user`, user runit, or user s6-rc.
