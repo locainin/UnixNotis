@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
 
+use crate::ui::panel::set_class_state;
 use gtk::prelude::*;
 
 use crate::media::MediaInfo;
@@ -217,15 +218,11 @@ fn update_control_sensitivity(card: &MediaCardWidgets, info: &MediaInfo) {
 }
 
 fn update_playing_class(root: &gtk::Box, playback_status: &str) {
-    if playback_status == "Playing" {
-        // The css class drives the active glow only while playback is live
-        if !root.has_css_class(hooks::shared_state::PLAYING) {
-            root.add_css_class(hooks::shared_state::PLAYING);
-        }
-    } else if root.has_css_class(hooks::shared_state::PLAYING) {
-        root.remove_css_class(hooks::shared_state::PLAYING);
-    }
-
+    set_class_state(
+        root,
+        hooks::shared_state::PLAYING,
+        playback_status == "Playing",
+    );
     set_class_state(
         root,
         hooks::media_card::PLAYING,
@@ -247,16 +244,6 @@ fn update_art_classes(root: &gtk::Box, has_art: bool) {
 fn update_player_count_classes(root: &gtk::Box, total: usize) {
     set_class_state(root, hooks::media_card::MULTI_PLAYER, total > 1);
     set_class_state(root, hooks::media_card::SINGLE_PLAYER, total <= 1);
-}
-
-fn set_class_state(root: &gtk::Box, class_name: &str, enabled: bool) {
-    if enabled {
-        if !root.has_css_class(class_name) {
-            root.add_css_class(class_name);
-        }
-    } else if root.has_css_class(class_name) {
-        root.remove_css_class(class_name);
-    }
 }
 
 #[cfg(test)]

@@ -12,3 +12,5 @@ pub(in crate::ui) mod motion;
 pub(in crate::ui) mod notice;
 mod state;
 pub(in crate::ui) mod widgets;
+
+pub(in crate::ui) use state::set_class_state;

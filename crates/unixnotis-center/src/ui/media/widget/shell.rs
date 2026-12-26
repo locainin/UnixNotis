@@ -1,3 +1,4 @@
+use crate::ui::panel::set_class_state;
 use gtk::prelude::*;
 use unixnotis_core::{
     hooks, MediaArtPosition, MediaConfig, MediaControlsPosition, MediaLayout,
@@ -185,17 +186,6 @@ pub(super) fn apply_shell_state_classes<W: IsA<gtk::Widget>>(widget: &W, shell: 
         hooks::media_shell::NAV_HIDDEN,
         shell.navigation_position == ResolvedMediaNavigationPosition::Hidden,
     );
-}
-
-fn set_class_state(widget: &gtk::Widget, class_name: &str, enabled: bool) {
-    // Skip redundant GTK style invalidations when a class already matches
-    if enabled {
-        if !widget.has_css_class(class_name) {
-            widget.add_css_class(class_name);
-        }
-    } else if widget.has_css_class(class_name) {
-        widget.remove_css_class(class_name);
-    }
 }
 
 #[cfg(test)]

@@ -1,8 +1,26 @@
 //! Panel content and daemon-state synchronization
 
 use gtk::prelude::*;
+use unixnotis_core::hooks::panel_shell;
 
 use crate::ui::UiState;
+
+// Return whether the class changed so refresh scheduling can respond to transitions
+pub(in crate::ui) fn set_class_state(
+    widget: &impl IsA<gtk::Widget>,
+    class: &str,
+    enabled: bool,
+) -> bool {
+    if widget.has_css_class(class) == enabled {
+        return false;
+    }
+    if enabled {
+        widget.add_css_class(class);
+    } else {
+        widget.remove_css_class(class);
+    }
+    true
+}
 
 impl UiState {
     pub const fn panel_is_visible(&self) -> bool {
@@ -51,6 +69,8 @@ impl UiState {
             .dnd_toggle
             .set_active(state.dnd_enabled);
         self.dnd_guard.set(false);
+        // Apply the theme state only after the daemon confirms a change
+        set_class_state(&self.panel.root, panel_shell::DND, state.dnd_enabled);
         let expires_at = state
             .dnd_enabled
             .then_some(state.dnd_expires_at)
