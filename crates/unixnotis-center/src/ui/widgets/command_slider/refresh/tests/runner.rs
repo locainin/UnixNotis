@@ -9,27 +9,10 @@ use gtk::prelude::*;
 use unixnotis_core::NumericParseMode;
 
 use super::{
-    finish_refresh, handle_worker_result, next_refresh_generation, request_refresh,
-    SliderRefreshRequest, SliderRefreshState,
+    finish_refresh, handle_worker_result, request_refresh, SliderRefreshRequest, SliderRefreshState,
 };
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
-use crate::ui::widgets::command_slider::refresh::SliderRefreshGate;
-
-#[test]
-fn refresh_generation_increments_and_records_the_next_value() {
-    let generation = Rc::new(Cell::new(41));
-
-    assert_eq!(next_refresh_generation(&generation), 42);
-    assert_eq!(generation.get(), 42);
-}
-
-#[test]
-fn refresh_generation_wraps_without_panicking() {
-    let generation = Rc::new(Cell::new(u64::MAX));
-
-    assert_eq!(next_refresh_generation(&generation), 0);
-    assert_eq!(generation.get(), 0);
-}
+use crate::ui::widgets::refresh::RefreshGate;
 
 #[gtk::test]
 fn successful_worker_output_updates_slider_state() {
@@ -185,7 +168,7 @@ fn refresh_state() -> SliderRefreshState {
         refresh_gen: Rc::new(Cell::new(0)),
         icon_name: "test-normal".to_string(),
         icon_muted: Some("test-muted".to_string()),
-        gate: SliderRefreshGate::new(),
+        gate: RefreshGate::default(),
         backoff: Rc::new(RefCell::new(RefreshBackoff::default())),
     }
 }

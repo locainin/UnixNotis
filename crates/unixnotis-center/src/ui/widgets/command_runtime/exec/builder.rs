@@ -17,28 +17,36 @@ const SHELL_FALLBACK_CACHE_LIMIT: usize = 64;
 
 static COMMAND_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-pub(in crate::ui::widgets::command_runtime) fn set_command_config_dir(config_dir: PathBuf) -> bool {
-    // Widget commands are built after startup, so retain the active custom config root
-    if COMMAND_CONFIG_DIR.get() == Some(&config_dir) {
-        return true;
-    }
-    if COMMAND_CONFIG_DIR.set(config_dir).is_err() {
-        warn!("widget command config directory was already initialized");
-        return false;
-    }
-    true
+pub fn set_command_config_dir(config_dir: &Path) -> bool {
+    // Concurrent initializers agree when they request the same immutable root
+    COMMAND_CONFIG_DIR.get_or_init(|| config_dir.to_path_buf()) == config_dir
+}
+
+pub(in crate::ui::widgets::command_runtime) fn spawn_watch_command(
+    cmd: &CommandSpec,
+) -> std::io::Result<Child> {
+    // Only stdout carries watch events, so leave stderr detached
+    build_command(cmd, Stdio::null()).spawn()
 }
 
 pub(super) fn spawn_capture_command(cmd: &CommandSpec) -> std::io::Result<Child> {
-    let mut command = build_command(cmd);
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    command.spawn()
+    build_command(cmd, Stdio::piped()).spawn()
 }
 
-pub(in crate::ui::widgets::command_runtime) fn build_command(cmd: &CommandSpec) -> Command {
+pub(super) fn spawn_capture_command_async(
+    cmd: &CommandSpec,
+) -> std::io::Result<tokio::process::Child> {
+    TokioCommand::from(build_command(cmd, Stdio::piped())).spawn()
+}
+
+fn build_command(cmd: &CommandSpec, stderr: Stdio) -> Command {
+    let config_dir = command_config_dir();
     let mut command = match cmd {
         CommandSpec::Direct { program, args, env } => {
-            let mut command = Command::new(resolve_direct_program(program));
+            let mut command = Command::new(resolve_direct_program_from_root(
+                config_dir.as_deref(),
+                program,
+            ));
             command.args(args).envs(env);
             command
         }
@@ -50,34 +58,16 @@ pub(in crate::ui::widgets::command_runtime) fn build_command(cmd: &CommandSpec) 
             command
         }
     };
-    configure_command(&mut command);
+    // All execution paths use the same arguments, working directory and process group
     command
-}
-
-pub(super) fn spawn_capture_command_async(
-    cmd: &CommandSpec,
-) -> std::io::Result<tokio::process::Child> {
-    // Mirrors the blocking builder but returns a Tokio child with piped output
-    let mut command = build_tokio_command(cmd);
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    command.spawn()
-}
-
-fn build_tokio_command(cmd: &CommandSpec) -> TokioCommand {
-    let mut command = match cmd {
-        CommandSpec::Direct { program, args, env } => {
-            let mut command = TokioCommand::new(resolve_direct_program(program));
-            command.args(args).envs(env);
-            command
-        }
-        CommandSpec::Shell { script } => {
-            let _ = log_shell_fallback_once(script);
-            let mut command = TokioCommand::new("sh");
-            command.arg("-c").arg(script);
-            command
-        }
-    };
-    configure_command_tokio(&mut command);
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(stderr);
+    if let Some(root) = config_dir {
+        command.current_dir(root);
+    }
+    #[cfg(unix)]
+    command.process_group(0);
     command
 }
 
@@ -120,37 +110,12 @@ fn shell_fallback_hash(cmd: &str) -> u64 {
     hasher.finish()
 }
 
-fn configure_command(command: &mut Command) {
-    command.stdin(Stdio::null());
-    if let Some(config_dir) = command_config_dir() {
-        // Validation resolves relative command inputs against this same directory
-        command.current_dir(config_dir);
+fn command_config_dir() -> Option<std::borrow::Cow<'static, Path>> {
+    use std::borrow::Cow;
+    match COMMAND_CONFIG_DIR.get() {
+        Some(root) => Some(Cow::Borrowed(root)),
+        None => Config::default_config_dir().ok().map(Cow::Owned),
     }
-    #[cfg(unix)]
-    command.process_group(0);
-}
-
-fn configure_command_tokio(command: &mut TokioCommand) {
-    command.stdin(Stdio::null());
-    if let Some(config_dir) = command_config_dir() {
-        // Tokio and blocking children share the loader and relative-path base
-        command.current_dir(config_dir);
-    }
-    #[cfg(unix)]
-    command.process_group(0);
-}
-
-fn resolve_direct_program(program: &Path) -> PathBuf {
-    // Runtime lookup keeps exported config-relative scripts portable
-    resolve_direct_program_from_root(command_config_dir().as_deref(), program)
-}
-
-pub(in crate::ui::widgets::command_runtime) fn command_config_dir() -> Option<PathBuf> {
-    if let Some(config_dir) = COMMAND_CONFIG_DIR.get() {
-        return Some(config_dir.clone());
-    }
-
-    Config::default_config_dir().ok()
 }
 
 fn resolve_direct_program_from_root(config_dir: Option<&Path>, program: &Path) -> PathBuf {

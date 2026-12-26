@@ -3,21 +3,24 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use super::super::grid::build_grid;
 use gtk::prelude::*;
 use gtk::Align;
 use tracing::warn;
+use unixnotis_core::WidgetsConfig;
 use unixnotis_core::{
     css::hooks, CommandSpec, IconAssetResolver, PanelDebugLevel, ToggleLayout, ToggleWidgetConfig,
 };
 
 use super::super::command_runtime::run_action_command_with_completion;
-use super::super::command_runtime::watch::{start_command_watch, CommandWatch};
+use super::super::command_runtime::watch::{needs_polling, start_command_watch, CommandWatch};
 use super::super::icon_image::image_from_icon_config;
 use crate::diagnostics::panel_debug as debug;
 
 use super::css::toggle_kind_css_class;
 use super::icons::resolve_toggle_icon_name;
-use super::state::{refresh_toggle_state, schedule_toggle_refresh_with_retry, ToggleRefreshGate};
+use super::state::{refresh_toggle_state, schedule_toggle_refresh_with_retry};
+use crate::ui::widgets::refresh::RefreshGate;
 
 pub struct ToggleGrid {
     // FlowBox root is exposed to the panel layout
@@ -36,55 +39,32 @@ struct ToggleItem {
     // Monotonic generation token drops stale async refresh completions
     refresh_gen: Rc<Cell<u64>>,
     // Local gate keeps poll and watch bursts bounded
-    refresh_gate: ToggleRefreshGate,
+    refresh_gate: RefreshGate,
     // Optional long-lived watch command handle for event-driven refresh paths
-    watch_handle: Rc<RefCell<Option<CommandWatch>>>,
+    watch_handle: RefCell<Option<CommandWatch>>,
 }
 
 impl ToggleGrid {
-    pub fn new(
-        configs: &[ToggleWidgetConfig],
-        show_tooltips: bool,
-        layout: ToggleLayout,
-        columns: usize,
-        icon_resolver: &IconAssetResolver,
-    ) -> Option<Self> {
-        // Keep only enabled entries so UI wiring stays small and deterministic
-        let mut items = Vec::new();
-        for config in configs {
-            if !config.enabled {
-                continue;
-            }
-            items.push(ToggleItem::new(
-                config.clone(),
-                show_tooltips,
-                layout,
-                icon_resolver,
-            ));
-        }
-        if items.is_empty() {
-            // Caller skips widget wiring entirely when no toggles are enabled
-            return None;
-        }
-
-        // FlowBox keeps toggle cards in a stable responsive row layout
-        let root = gtk::FlowBox::new();
-        // Class hook drives card sizing and spacing from theme css
-        root.add_css_class(hooks::toggle_card::GRID);
-        root.set_selection_mode(gtk::SelectionMode::None);
-        let columns = flowbox_columns(columns);
-        root.set_max_children_per_line(columns);
-        root.set_min_children_per_line(columns);
-        root.set_row_spacing(8);
-        root.set_column_spacing(8);
-        root.set_halign(Align::Fill);
-        root.set_hexpand(true);
-
-        for item in &items {
-            // Insert in config order so visual layout remains predictable
-            root.insert(&item.button, -1);
-        }
-
+    pub fn new(widgets: &WidgetsConfig, icon_resolver: &IconAssetResolver) -> Option<Self> {
+        let items: Vec<_> = widgets
+            .toggles
+            .iter()
+            .filter(|config| config.enabled)
+            .map(|config| {
+                ToggleItem::new(
+                    config.clone(),
+                    widgets.toggle_tooltips,
+                    widgets.toggle_layout,
+                    icon_resolver,
+                )
+            })
+            .collect();
+        let root = build_grid(
+            hooks::toggle_card::GRID,
+            widgets.toggle_columns,
+            widgets.grid_spacing,
+            items.iter().map(|item| &item.button),
+        )?;
         Some(Self { root, items })
     }
 
@@ -113,10 +93,6 @@ impl ToggleGrid {
             item.set_watch_active(active);
         }
     }
-}
-
-fn flowbox_columns(columns: usize) -> u32 {
-    u32::try_from(columns.max(1)).unwrap_or(u32::MAX)
 }
 
 pub(super) fn toggle_action_command<'a>(
@@ -160,7 +136,7 @@ impl ToggleItem {
         // Refresh generation only lives on the GTK main loop
         // Rc<Cell<_>> avoids atomic refcount and atomic integer traffic here
         let refresh_gen = Rc::new(Cell::new(0_u64));
-        let refresh_gate = ToggleRefreshGate::new();
+        let refresh_gate = RefreshGate::default();
 
         // Build base toggle card
         let button = gtk::ToggleButton::new();
@@ -316,7 +292,7 @@ impl ToggleItem {
             guard,
             refresh_gen,
             refresh_gate,
-            watch_handle: Rc::new(RefCell::new(None)),
+            watch_handle: RefCell::new(None),
         };
         // Prime initial state once after widget construction
         item.refresh();
@@ -338,16 +314,8 @@ impl ToggleItem {
     }
 
     fn needs_polling(&self) -> bool {
-        let mut handle = self.watch_handle.borrow_mut();
-        if let Some(watch) = handle.as_ref() {
-            // Drop inactive watch handles so polling can backfill state updates
-            if !watch.is_active() {
-                handle.take();
-                return true;
-            }
-            return false;
-        }
-        true
+        // An action-only toggle has no state to poll
+        self.config.state_cmd.is_some() && needs_polling(&self.watch_handle)
     }
 
     fn set_watch_active(&self, active: bool) {

@@ -268,7 +268,7 @@ fn changed_search_resets_mapped_results_but_live_arrivals_preserve_reading_posit
     use crate::control::UiEvent;
     use crate::ui::notifications::test_support::notification;
 
-    let mut state = crate::ui::test_state::state();
+    let (_config_dir, mut state) = crate::ui::test_state::state();
     let samples = (1..=12)
         .map(|id| {
             let mut sample = notification(id, &format!("Application {id}"));
@@ -348,7 +348,7 @@ fn replayed_signal_keeps_the_hidden_panels_reading_position() {
     use crate::control::UiEvent;
     use crate::ui::notifications::test_support::notification;
 
-    let mut state = crate::ui::test_state::state();
+    let (_config_dir, mut state) = crate::ui::test_state::state();
     let message = notification(1, "Chat");
     state.list.seed(vec![message.clone()], vec![]);
     state.panel_visible = false;

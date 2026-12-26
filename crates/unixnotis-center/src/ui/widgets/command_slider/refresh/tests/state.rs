@@ -5,7 +5,7 @@ use gtk::prelude::*;
 
 use super::{build_refresh_state_from_weak, SliderRefreshMeta};
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
-use crate::ui::widgets::command_slider::refresh::SliderRefreshGate;
+use crate::ui::widgets::refresh::RefreshGate;
 
 #[gtk::test]
 fn weak_widget_state_builds_while_every_widget_is_alive() {
@@ -50,7 +50,7 @@ fn refresh_meta() -> SliderRefreshMeta {
         refresh_gen: Rc::new(Cell::new(7)),
         icon_name: "test-normal".to_string(),
         icon_muted: Some("test-muted".to_string()),
-        gate: SliderRefreshGate::new(),
+        gate: RefreshGate::default(),
         backoff: Rc::new(RefCell::new(RefreshBackoff::default())),
     }
 }

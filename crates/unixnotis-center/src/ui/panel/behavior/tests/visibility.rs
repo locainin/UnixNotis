@@ -15,7 +15,7 @@ fn panel_actions_resolve_open_close_and_both_toggle_edges() {
 #[gtk::test]
 fn close_clears_the_query_and_restores_configured_search() {
     use gtk::prelude::*;
-    let mut state = crate::ui::test_state::state();
+    let (_config_dir, mut state) = crate::ui::test_state::state();
     state.config.panel.search_visible = true;
     state.panel_visible = true;
     state.panel.header.search.entry.set_text("mail");

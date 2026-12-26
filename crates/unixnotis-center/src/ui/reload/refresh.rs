@@ -71,13 +71,13 @@ impl UiState {
         // Widget-level backoff logic scales from this baseline
         let slow_base = Duration::from_millis(slow_ms.max(1));
         if let Some(stats) = self.stats.as_ref() {
-            if force || stats.is_due(now) {
+            if force || stats.next_refresh_in(now) == Some(Duration::ZERO) {
                 perf_probe::refresh_stats_called();
                 stats.refresh(slow_base, force);
             }
         }
         if let Some(cards) = self.cards.as_ref() {
-            if force || cards.is_due(now) {
+            if force || cards.next_refresh_in(now) == Some(Duration::ZERO) {
                 perf_probe::refresh_cards_called();
                 cards.refresh(slow_base, force);
             }

@@ -51,8 +51,11 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
     let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
-    // Theme paths are read-only at startup; missing files use the embedded layer fallback
-    // Built-in defaults can run without the installer, so helper scripts are owned here too
+    // Bind script lookup to the same directory used for theme and config resolution
+    anyhow::ensure!(
+        ui::set_command_config_dir(&theme_paths.base_dir),
+        "widget command root already initialized with a different directory"
+    );
     Config::ensure_default_scripts_in(&theme_paths.base_dir).context("ensure default scripts")?;
 
     info!("center startup checks passed");

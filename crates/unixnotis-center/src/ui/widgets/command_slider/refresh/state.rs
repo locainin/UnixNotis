@@ -3,8 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use super::gate::SliderRefreshGate;
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
+use crate::ui::widgets::refresh::RefreshGate;
 
 #[derive(Clone)]
 pub(in super::super) struct SliderRefreshState {
@@ -23,7 +23,7 @@ pub(in super::super) struct SliderRefreshState {
     // Optional icon used when muted
     pub(in super::super) icon_muted: Option<String>,
     // Local gate keeps refresh bursts bounded to one running and one pending
-    pub(in super::super) gate: SliderRefreshGate,
+    pub(in super::super) gate: RefreshGate,
     // Polling backoff is shared with the owning slider
     pub(in super::super) backoff: Rc<RefCell<RefreshBackoff>>,
 }
@@ -39,7 +39,7 @@ pub(in super::super) struct SliderRefreshMeta {
     // Optional icon used when muted
     pub(in super::super) icon_muted: Option<String>,
     // Local gate keeps refresh bursts bounded to one running and one pending
-    pub(in super::super) gate: SliderRefreshGate,
+    pub(in super::super) gate: RefreshGate,
     // Polling backoff is shared with short-lived refresh state
     pub(in super::super) backoff: Rc<RefCell<RefreshBackoff>>,
 }

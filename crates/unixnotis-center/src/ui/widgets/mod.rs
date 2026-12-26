@@ -4,16 +4,15 @@ pub mod brightness;
 pub mod cards;
 mod command_runtime;
 mod command_slider;
+mod grid;
 mod icon_image;
 mod kind_css;
 // Plugin schema and JSON parsing helpers for widget-backed commands
 mod plugin;
+mod refresh;
 pub mod stats;
 pub mod toggles;
 pub mod volume;
 
+pub use command_runtime::set_command_config_dir;
 pub use command_slider::CommandSlider;
-
-pub fn configure_command_config_dir(config_dir: std::path::PathBuf) {
-    command_runtime::configure_command_config_dir(config_dir);
-}

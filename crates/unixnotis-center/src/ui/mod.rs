@@ -20,6 +20,7 @@ mod widgets;
 
 pub use command::try_send_command;
 pub use state::{UiState, UiStateInit};
+pub use widgets::set_command_config_dir;
 
 #[cfg(test)]
 #[path = "tests/state.rs"]

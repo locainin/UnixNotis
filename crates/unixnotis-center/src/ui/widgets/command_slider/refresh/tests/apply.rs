@@ -7,9 +7,8 @@ use unixnotis_core::{CommandSpec, NumericParseMode};
 
 use super::{apply_slider_icon, apply_slider_value, apply_successful_output, note_slider_error};
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
-use crate::ui::widgets::command_slider::refresh::{
-    SliderRefreshGate, SliderRefreshRequest, SliderRefreshState,
-};
+use crate::ui::widgets::command_slider::refresh::{SliderRefreshRequest, SliderRefreshState};
+use crate::ui::widgets::refresh::RefreshGate;
 
 #[gtk::test]
 fn slider_value_application_updates_only_changed_widget_state() {
@@ -134,7 +133,7 @@ fn refresh_state(icon_muted: Option<&str>) -> SliderRefreshState {
         refresh_gen: Rc::new(Cell::new(0)),
         icon_name: "audio-volume-high-symbolic".to_string(),
         icon_muted: icon_muted.map(str::to_string),
-        gate: SliderRefreshGate::new(),
+        gate: RefreshGate::default(),
         backoff: Rc::new(RefCell::new(RefreshBackoff::default())),
     }
 }
