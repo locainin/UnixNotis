@@ -60,6 +60,9 @@ pub mod panel_shell {
     pub const ROOT: &str = "unixnotis-panel";
     pub const REDUCED_MOTION: &str = "unixnotis-reduced-motion";
     pub const DND: &str = "unixnotis-dnd";
+    pub const HAS_CRITICAL: &str = "unixnotis-has-critical";
+    pub const EMPTY: &str = "unixnotis-panel-empty";
+    pub const FOCUSED: &str = "unixnotis-focused";
     pub const MORNING: &str = "unixnotis-morning";
     pub const AFTERNOON: &str = "unixnotis-afternoon";
     pub const EVENING: &str = "unixnotis-evening";

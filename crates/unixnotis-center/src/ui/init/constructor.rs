@@ -125,6 +125,7 @@ impl UiState {
             reload_notices: super::super::reload::ReloadNoticeState::default(),
             _runtime: init.runtime,
         };
+        state.connect_panel_state_classes();
         state.sync_widget_sections(None);
         state.sync_widget_visibility();
         state

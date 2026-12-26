@@ -103,20 +103,23 @@ impl NotificationList {
         let total = self.total_count();
         if !self.filter_active() {
             return NotificationCounts {
+                has_critical: self.critical_count > 0,
                 matching: total,
                 total,
                 filter_active: false,
             };
         }
         // Count notifications rather than GTK rows because each group adds a header row
-        let matching = self
-            .active_order
-            .iter()
-            .chain(&self.history_order)
-            .filter_map(|id| self.entries.get(id))
-            .filter(|entry| self.entry_matches_filter(&entry.view))
-            .count();
+        let mut matching = 0;
+        let mut has_critical = false;
+        for entry in self.entries.values() {
+            if self.entry_matches_filter(&entry.view) {
+                matching += 1;
+                has_critical |= entry.is_critical();
+            }
+        }
         NotificationCounts {
+            has_critical,
             matching,
             total,
             filter_active: true,

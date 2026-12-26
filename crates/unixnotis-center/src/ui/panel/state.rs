@@ -23,6 +23,20 @@ pub(in crate::ui) fn set_class_state(
 }
 
 impl UiState {
+    pub(in crate::ui) fn connect_panel_state_classes(&self) {
+        // The list starts empty before the daemon sends its first snapshot
+        self.panel.root.add_css_class(panel_shell::EMPTY);
+        self.panel
+            .root
+            .connect_state_flags_changed(|root, previous| {
+                // Moving focus between controls keeps GTK's focus-within flag set
+                let focused = root.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+                if focused != previous.contains(gtk::StateFlags::FOCUS_WITHIN) {
+                    set_class_state(root, panel_shell::FOCUSED, focused);
+                }
+            });
+    }
+
     pub const fn panel_is_visible(&self) -> bool {
         self.panel_visible
     }
@@ -97,11 +111,15 @@ impl UiState {
                 .activity
                 .refresh(self.list.arrival_times());
         }
-        if !self.config.panel.count_visible {
-            return;
-        }
+        // Search and activity filters affect the panel even with the count label hidden
         let counts = self.list.notification_counts();
-        if self.last_count == Some(counts) {
+        set_class_state(&self.panel.root, panel_shell::EMPTY, counts.matching == 0);
+        set_class_state(
+            &self.panel.root,
+            panel_shell::HAS_CRITICAL,
+            counts.has_critical,
+        );
+        if !self.config.panel.count_visible || self.last_count == Some(counts) {
             return;
         }
         self.last_count = Some(counts);

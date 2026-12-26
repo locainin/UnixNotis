@@ -376,3 +376,24 @@ fn overlapping_snapshots_keep_one_active_row_per_id() {
     assert_eq!(live.app_key.as_ref(), "test:terminal");
     assert_eq!(list.grouped_cache.len(), 2);
 }
+
+#[gtk::test]
+fn critical_history_follows_filters_limits_and_reseeding() {
+    let mut list = support::make_list();
+    let mut alert = support::notification(1, "Mail");
+    alert.urgency = unixnotis_core::Urgency::Critical as u8;
+    list.seed(vec![support::notification(2, "Chat")], vec![alert.clone()]);
+    assert!(list.notification_counts().has_critical);
+    list.set_filter_query("Chat");
+    assert!(!list.notification_counts().has_critical);
+    list.set_filter_query("");
+    list.set_time_slice(Some(1..2));
+    assert!(!list.notification_counts().has_critical);
+    list.set_time_slice(None);
+    list.apply_limits(0);
+    assert!(!list.notification_counts().has_critical);
+    list.seed(vec![alert], Vec::new());
+    assert!(list.notification_counts().has_critical);
+    list.clear_for_disconnect();
+    assert!(!list.notification_counts().has_critical);
+}

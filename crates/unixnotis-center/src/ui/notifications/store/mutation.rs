@@ -38,7 +38,10 @@ impl NotificationList {
             if let Some(received) = super::lifecycle::receipt_time(&notification) {
                 entry.received_at_ms = received;
             }
+            // Front-row replacements can bypass the full rebuild
+            self.critical_count -= usize::from(entry.is_critical());
             entry.view = std::rc::Rc::new(notification);
+            self.critical_count += usize::from(entry.is_critical());
             entry.is_active = true;
             entry.app_key = key.clone();
 
@@ -94,8 +97,6 @@ impl NotificationList {
         if !current.is_active && archive {
             return false;
         }
-        let group_key = current.app_key.clone();
-        self.dirty_groups.insert(group_key.clone());
         if !archive {
             self.remove_entry(id);
             debug!(id, ?reason, "notification removed");
@@ -103,6 +104,7 @@ impl NotificationList {
             return true;
         }
 
+        let group_key = current.app_key.clone();
         self.entries
             .get_mut(&id)
             .expect("known notification")
@@ -110,6 +112,7 @@ impl NotificationList {
         self.active_order.retain(|entry| *entry != id);
         self.history_order.push_front(id);
         self.index_archive(&group_key, id);
+        self.dirty_groups.insert(group_key);
         debug!(id, ?reason, "notification archived");
         self.trim_to_limits();
         self.request_rebuild();

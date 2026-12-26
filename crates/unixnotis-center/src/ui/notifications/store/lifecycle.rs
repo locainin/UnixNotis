@@ -32,6 +32,7 @@ impl NotificationList {
     fn reset_rows(&mut self) {
         // Reset caches before rebuilding to avoid stale list store content
         self.entries.clear();
+        self.critical_count = 0;
         self.active_order.clear();
         self.history_order.clear();
         self.group_headers.clear();
@@ -88,18 +89,12 @@ impl NotificationList {
     pub(in crate::ui::notifications) fn trim_to_limits(&mut self) {
         // Active order is newest-first, so trimming from the back drops oldest rows
         for id in drain_order_over_limit(&mut self.active_order, MAX_ACTIVE_NOTIFICATIONS) {
-            if let Some(entry) = self.entries.remove(&id) {
-                self.index_remove(&entry.app_key, id);
-                self.dirty_groups.insert(entry.app_key);
-            }
+            self.drop_entry(id);
         }
 
         // History uses the same newest-first order and capacity rule as active rows
         for id in drain_order_over_limit(&mut self.history_order, self.max_entries) {
-            if let Some(entry) = self.entries.remove(&id) {
-                self.index_remove(&entry.app_key, id);
-                self.dirty_groups.insert(entry.app_key);
-            }
+            self.drop_entry(id);
         }
     }
 
@@ -129,6 +124,7 @@ impl NotificationList {
             app_key: app_key.clone(),
             item,
         };
+        self.critical_count += usize::from(entry.is_critical());
         self.entries.insert(id, entry);
         app_key
     }
@@ -147,10 +143,17 @@ impl NotificationList {
         }
     }
 
-    pub(in crate::ui::notifications) fn remove_entry(&mut self, id: u32) {
+    // Trimming and explicit dismissal share the same index and urgency bookkeeping
+    fn drop_entry(&mut self, id: u32) {
         if let Some(entry) = self.entries.remove(&id) {
+            self.critical_count -= usize::from(entry.is_critical());
             self.index_remove(&entry.app_key, id);
+            self.dirty_groups.insert(entry.app_key);
         }
+    }
+
+    pub(in crate::ui::notifications) fn remove_entry(&mut self, id: u32) {
+        self.drop_entry(id);
         self.active_order.retain(|entry| *entry != id);
         self.history_order.retain(|entry| *entry != id);
     }
