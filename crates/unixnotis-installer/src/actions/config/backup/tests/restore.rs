@@ -283,3 +283,18 @@ fn snapshot_tree(root: &std::path::Path) -> Vec<(PathBuf, Vec<u8>, u32)> {
     visit(root, root, &mut snapshot);
     snapshot
 }
+
+#[test]
+fn restore_rejects_empty_or_vanished_backups() {
+    let root = crate::test_support::fs::unique_temp_path("restore-empty");
+    let backup = root.join("Backup-empty");
+    fs::create_dir_all(&backup).expect("create empty backup");
+    let paths = crate::test_support::action::test_paths(&root);
+    let mut ctx = test_context(&paths, ActionMode::Reset);
+    ctx.restore_backup = Some(backup.clone());
+
+    restore_config(&mut ctx).expect_err("an empty backup cannot restore anything");
+    fs::remove_dir(&backup).expect("simulate removal after selecting a backup");
+    restore_config(&mut ctx).expect_err("the selected backup vanished");
+    fs::remove_dir(root).expect("no restore artifacts should remain");
+}
