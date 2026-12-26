@@ -53,17 +53,22 @@ where
     Fut: Future<Output = Result<()>>,
 {
     let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        let last_failure = match probe().await {
-            Ok(()) => return Ok(()),
-            Err(error) => format!("{error:#}"),
-        };
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            bail!("UnixNotis readiness timed out; last observation: {last_failure}");
+    let mut last_failure = None;
+    // A probe runs several D-Bus calls, so their individual timeouts cannot bound the whole wait
+    while tokio::time::Instant::now() < deadline {
+        match tokio::time::timeout_at(deadline, probe()).await {
+            Ok(Ok(())) if tokio::time::Instant::now() < deadline => return Ok(()),
+            Ok(Err(error)) => last_failure = Some(error),
+            // A late success cannot authorize committing the pending release
+            Ok(Ok(())) | Err(_) => break,
         }
-        tokio::time::sleep(READINESS_POLL_INTERVAL.min(deadline - now)).await;
+        let next_probe = tokio::time::Instant::now() + READINESS_POLL_INTERVAL;
+        tokio::time::sleep_until(next_probe.min(deadline)).await;
     }
+    if let Some(error) = last_failure {
+        bail!("UnixNotis readiness timed out; last observation: {error:#}");
+    }
+    bail!("UnixNotis readiness timed out before a probe completed")
 }
 
 async fn probe_readiness(connection: &Connection) -> Result<()> {
