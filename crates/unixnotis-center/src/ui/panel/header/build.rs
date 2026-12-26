@@ -21,6 +21,8 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
 
     let title = gtk::Label::new(Some(&config.title));
     title.set_xalign(0.0);
+    // A long heading must leave room for the count and inline controls
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     title.add_css_class(hooks::panel_shell::TITLE);
 
     let count = gtk::Label::new(Some("0"));
@@ -39,6 +41,7 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
 
     let subtitle = gtk::Label::new(Some(&config.subtitle));
     subtitle.set_xalign(0.0);
+    subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
     subtitle.add_css_class(hooks::panel_shell::SUBTITLE);
     subtitle.set_visible(!config.subtitle.is_empty());
     title_box.append(&subtitle);

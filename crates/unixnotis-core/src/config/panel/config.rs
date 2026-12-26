@@ -40,7 +40,9 @@ pub struct PanelConfig {
     pub count_visible: bool,
     /// Initial state of the quick settings area
     pub widgets_collapsed: bool,
-    /// Show the compact utility action row below the header
+    /// Place the utility controls beside the heading instead of below it
+    pub actions_in_header: bool,
+    /// Show the utility action row
     pub action_row_visible: bool,
     /// Interactive distribution of notification arrival times
     pub activity_strip: bool,
@@ -129,6 +131,7 @@ impl Default for PanelConfig {
             no_matching_text: "NO MATCHING NOTIFICATIONS".to_string(),
             title: "Notifications".to_string(),
             subtitle: String::new(),
+            actions_in_header: false,
             search_placeholder: "Search app, title, or message".to_string(),
             search_magnifier_icon: "system-search-symbolic".to_string(),
             search_visible: false,

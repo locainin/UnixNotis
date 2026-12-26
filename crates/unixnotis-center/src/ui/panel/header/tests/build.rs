@@ -71,7 +71,7 @@ fn subtitle_visibility_matches_whether_configured_copy_is_present() {
 }
 
 #[gtk::test]
-fn activity_header_keeps_icon_controls_beside_title() {
+fn activity_does_not_move_controls_into_the_title() {
     let mut config = PanelConfig {
         activity_strip: true,
         width: 520,
@@ -81,11 +81,5 @@ fn activity_header_keeps_icon_controls_beside_title() {
     config.dnd_action.icon_only = true;
     config.clear_action.icon_only = true;
     let header = build_panel_header(&config);
-    assert_eq!(
-        header.action_row.parent(),
-        Some(header.top.clone().upcast())
-    );
-    config.width = 300;
-    header.place_actions(&config);
     assert_eq!(header.action_row.parent(), Some(header.root.upcast()));
 }

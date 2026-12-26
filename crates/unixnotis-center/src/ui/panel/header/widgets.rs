@@ -21,18 +21,7 @@ pub(in crate::ui) struct PanelHeaderWidgets {
 impl PanelHeaderWidgets {
     pub(in crate::ui) fn place_actions(&self, config: &unixnotis_core::PanelConfig) {
         use gtk::prelude::*;
-        // Preserve the second line on narrow panels and for text controls
-        let compact = config.activity_strip
-            && config.width >= 480
-            && [
-                &config.focus_action,
-                &config.dnd_action,
-                &config.search_action,
-                &config.clear_action,
-                &config.close_action,
-            ]
-            .iter()
-            .all(|a| a.icon_only);
+        let compact = config.actions_in_header;
         let (source, target) = if compact {
             (&self.root, &self.top)
         } else {
