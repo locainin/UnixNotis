@@ -1,7 +1,7 @@
 use super::*;
 use crate::sound::SoundFile;
 use crate::system_tools::routing::use_fake_tool_bin;
-use crate::test_support::TempRoot;
+use crate::test_support::{install_fake_canberra, TempRoot};
 use zbus::zvariant::{OwnedValue, Value};
 
 async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, OwnedValue>) {
@@ -48,18 +48,6 @@ fn last_played_is_set(settings: &SoundSettings) -> bool {
         .lock()
         .expect("last_played lock")
         .is_some()
-}
-
-fn install_fake_canberra(root: &TempRoot) {
-    use std::os::unix::fs::PermissionsExt;
-
-    let path = root.join("canberra-gtk-play");
-    std::fs::write(&path, "#!/bin/sh\nexit 0\n").expect("write fake canberra tool");
-    let mut permissions = std::fs::metadata(&path)
-        .expect("fake canberra metadata")
-        .permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(path, permissions).expect("make fake canberra executable");
 }
 
 fn sound_name_hints(name: &str) -> HashMap<String, OwnedValue> {
