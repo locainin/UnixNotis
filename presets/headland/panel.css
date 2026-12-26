@@ -1,0 +1,136 @@
+.unixnotis-panel {
+  background: @unixnotis-surface-base;
+  border: 1px solid @line;
+  border-radius: 26px;
+  padding: 13px;
+}
+
+/* The headland stays in place while different skies appear behind it */
+.unixnotis-panel-header-top {
+  min-height: 180px;
+  border-radius: 16px;
+  background-color: #0b2630;
+  background-image: url("assets/coast.svg"), url("assets/day.svg"),
+    linear-gradient(165deg, #326376, #f98e66 58%, #ffe4aa 75%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.unixnotis-morning .unixnotis-panel-header-top {
+  background-image: url("assets/coast.svg"), url("assets/day.svg"),
+    linear-gradient(162deg, #346c81 8%, #e6a083 54%, #ffe0ac 75%);
+}
+.unixnotis-evening .unixnotis-panel-header-top {
+  background-image: url("assets/coast.svg"), url("assets/day.svg"),
+    linear-gradient(166deg, #594467, #c86469 44%, #f69d61 68%);
+}
+.unixnotis-night .unixnotis-panel-header-top,
+.unixnotis-dnd .unixnotis-panel-header-top {
+  background-image: url("assets/beam.svg"),
+    linear-gradient(to bottom, transparent 32%, alpha(#011d48, 0.53) 72%, alpha(#001733, 0.15)),
+    url("assets/coast.svg"), url("assets/night.svg"),
+    linear-gradient(165deg, #101b38 10%, #264570 50%, #a87c92 79%);
+}
+.unixnotis-panel-title-stack { margin: 17px 0 0 23px; }
+.unixnotis-panel-title {
+  font: 800 66px "Bear Sans UI Heading", "Adwaita Sans", sans-serif;
+  letter-spacing: -3px;
+  color: #fff7df;
+}
+.unixnotis-panel-subtitle { font-size: 16px; font-weight: 600; margin: -7px 0 0 3px; color: #fff4d9; }
+.unixnotis-panel-count { color: @unixnotis-text; font-weight: bold; }
+.unixnotis-panel-actions { margin-top: 4px; }
+.unixnotis-panel .unixnotis-panel-action { padding: 7px 20px; font-size: 14px; }
+.unixnotis-panel .unixnotis-panel-action:checked {
+  background: @unixnotis-accent;
+  color: @unixnotis-surface-base;
+}
+.unixnotis-panel .unixnotis-panel-action-close, .unixnotis-panel .unixnotis-panel-close {
+  background: transparent;
+  color: @unixnotis-muted;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 4px;
+}
+.unixnotis-panel-actions .unixnotis-panel-action-close { margin-left: 12px; }
+.unixnotis-panel .unixnotis-panel-action-close:hover, .unixnotis-panel .unixnotis-panel-close:hover {
+  background: @alert;
+  color: @unixnotis-surface-base;
+}
+.unixnotis-panel-search-star { font-size: 0; }
+.unixnotis-panel-search-shell {
+  background: @unixnotis-card-base;
+  border: 1px solid @line;
+  border-radius: 10px;
+  padding: 5px 8px;
+}
+.unixnotis-panel-search {
+  background: transparent;
+  border: none;
+  color: @unixnotis-text;
+  box-shadow: none;
+}
+.unixnotis-panel-search-shell:focus-within { border-color: @foam; }
+.unixnotis-dnd-menu > contents {
+  color: @unixnotis-text;
+  background: @unixnotis-card-base;
+  padding: 8px;
+  border: 1px solid @line;
+  border-radius: 15px;
+}
+.unixnotis-dnd-menu .unixnotis-dnd-menu-choice { margin: 2px; }
+.unixnotis-dnd-menu-title { color: @foam; font-weight: bold; padding: 6px; }
+
+/* Preserve a generous click target above short bars */
+.arrival-strip {
+  color: @unixnotis-muted;
+  padding: 4px 10px 2px;
+  font: 600 12px "JetBrains Mono", monospace;
+}
+.unixnotis-panel .arrival-strip button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+  color: @foam;
+}
+.arrival-strip .arrival-bin { min-height: 34px; border-radius: 5px; }
+.arrival-fill { background: linear-gradient(@foam, #49a99f); border-radius: 4px; }
+.arrival-bin:disabled .arrival-fill { background: #395659; }
+.arrival-strip .arrival-bin.selected, .arrival-strip .arrival-bin:hover { background: alpha(@foam, 0.12); }
+.arrival-bin.selected .arrival-fill, .arrival-bin:hover .arrival-fill { background: @unixnotis-accent; }
+.arrival-strip .arrival-reset:hover { background: transparent; color: @unixnotis-accent; }
+
+.unixnotis-panel-list, .unixnotis-panel-list row { background: transparent; padding: 0; }
+.unixnotis-panel-card {
+  background: @unixnotis-card-base;
+  color: @unixnotis-text;
+  border-radius: 14px;
+  padding: 10px 15px 14px;
+}
+.unixnotis-panel-card.critical { background: #402d30; box-shadow: inset 3px 0 @alert; }
+.unixnotis-panel-card.unixnotis-default-action:hover { background: @unixnotis-surface-strong-base; }
+.unixnotis-panel-app, .unixnotis-group-title { font-weight: 700; font-size: 13px; color: @foam; }
+.unixnotis-panel-trust-chip, .unixnotis-panel-secondary-claim, .unixnotis-panel-card-time-badge {
+  color: @unixnotis-muted;
+  font-size: 12px;
+}
+.unixnotis-panel-summary { font-weight: 700; font-size: 17px; }
+.unixnotis-panel-body { color: #d3e1da; font-size: 14px; }
+.unixnotis-panel .unixnotis-notification-action { color: @unixnotis-accent; font-size: 13px; }
+.unixnotis-panel .unixnotis-notification-action:hover { color: @unixnotis-surface-base; }
+.unixnotis-empty-label {
+  background: url("assets/waves.svg") center top no-repeat;
+  padding-top: 42px;
+  color: @unixnotis-text;
+  font-size: 18px;
+  font-weight: bold;
+}
+.unixnotis-panel scrollbar.vertical { margin-left: 4px; background: transparent; }
+.unixnotis-panel scrollbar.vertical slider { background: #486567; border: none; min-width: 4px; border-radius: 8px; }
+
+/* Leave room for the changing countdown when Quiet is time-limited */
+.unixnotis-panel.unixnotis-dnd .unixnotis-panel-action { padding-left: 13px; padding-right: 13px; }
+.unixnotis-panel.unixnotis-dnd .unixnotis-panel-action-close { margin-left: 2px; padding: 4px; }
+.unixnotis-dnd .unixnotis-panel-action-group > box > label { color: @unixnotis-accent; font-size: 12px; }

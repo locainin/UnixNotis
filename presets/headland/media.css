@@ -1,0 +1,15 @@
+.unixnotis-media-card {
+  background: linear-gradient(106deg, #26494a, #1c3538 70%);
+  border: 1px solid #365355;
+  border-radius: 14px;
+  padding: 7px 12px;
+}
+.unixnotis-media-title { font-size: 16px; font-weight: bold; }
+.unixnotis-media-artist, .unixnotis-media-position { color: @unixnotis-muted; font-size: 13px; }
+.unixnotis-panel .unixnotis-media-button, .unixnotis-panel .unixnotis-media-nav {
+  padding: 5px;
+  border-radius: 50%;
+  background: transparent;
+}
+.unixnotis-panel .unixnotis-media-button.primary { background: @unixnotis-accent; color: @unixnotis-surface-base; }
+.unixnotis-panel .unixnotis-media-button:hover, .unixnotis-panel .unixnotis-media-nav:hover { background: @foam; color: @unixnotis-surface-base; }
