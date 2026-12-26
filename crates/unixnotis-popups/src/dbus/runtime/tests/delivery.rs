@@ -1,4 +1,4 @@
-use unixnotis_core::{NotificationImage, NotificationView, PopupAdmissionView, PopupCandidate};
+use unixnotis_core::{NotificationView, PopupAdmissionView, PopupCandidate};
 
 use super::super::delivery::popup_event;
 use crate::dbus::UiEvent;
@@ -8,20 +8,7 @@ fn candidate(generation: u64, admission: PopupAdmissionView) -> PopupCandidate {
         notification: NotificationView {
             id: 7,
             generation,
-            app_name: "example".to_string(),
-            attribution: unixnotis_core::NotificationAttribution::default(),
-            summary: format!("generation {generation}"),
-            body: String::new(),
-            actions: Vec::new(),
-            inline_reply: unixnotis_core::InlineReply::default(),
-            inline_reply_policy: unixnotis_core::InlineReplyPolicy::Deny,
-            urgency: 1,
-            category: String::new(),
-            is_transient: false,
-            received_at_unix_seconds: 0,
-            image: NotificationImage::default(),
-            popup_decision: unixnotis_core::PopupDecisionRecord::default(),
-            popup_hide_after_ms: 0,
+            ..crate::support::notification()
         },
         admission,
     }

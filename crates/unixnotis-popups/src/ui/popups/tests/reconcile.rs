@@ -1,32 +1,16 @@
 use crate::ui::support::popup_root;
-use std::collections::{HashMap, VecDeque};
 
-use super::{build_reconcile_plan, desired_seed_popups};
-use crate::ui::entry::PopupEntry;
+use super::desired_seed_popups;
 use crate::ui::UiState;
-use unixnotis_core::{Action, Config, ControlState, NotificationImage, NotificationView, Urgency};
+use unixnotis_core::{Config, ControlState, NotificationView, Urgency};
 
 fn make_view(id: u32, urgency: Urgency, summary: &str) -> NotificationView {
     NotificationView {
         id,
         generation: u64::from(id),
-        app_name: "Test".to_string(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
         summary: summary.to_string(),
-        body: "body".to_string(),
-        actions: vec![Action {
-            key: "default".to_string(),
-            label: "Open".to_string(),
-        }],
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
         urgency: urgency as u8,
-        category: String::new(),
-        is_transient: false,
-        received_at_unix_seconds: 0,
-        image: NotificationImage::default(),
-        popup_decision: unixnotis_core::PopupDecisionRecord::default(),
-        popup_hide_after_ms: 0,
+        ..crate::support::notification()
     }
 }
 
@@ -71,38 +55,15 @@ fn desired_seed_keeps_only_critical_popups_during_dnd() {
     assert_eq!(desired[0].id, 2);
 }
 
-#[test]
-fn reconcile_plan_removes_missing_rows_and_updates_changed_payloads() {
-    let mut local = HashMap::new();
-    local.insert(5, PopupEntry::queued(make_view(5, Urgency::Normal, "old")));
-    local.insert(
-        7,
-        PopupEntry::queued(make_view(7, Urgency::Normal, "stale")),
-    );
-    let local_order = VecDeque::from([7, 5]);
-    let desired = vec![make_view(5, Urgency::Normal, "new")];
-
-    let plan = build_reconcile_plan(&local, &local_order, desired, 0);
-
-    assert_eq!(plan.stale_ids, vec![7]);
-    assert_eq!(plan.updates.len(), 1);
-    assert_eq!(plan.updates[0].summary, "new");
-    assert_eq!(plan.desired_order, VecDeque::from([5]));
-}
-
-#[test]
-fn reconcile_plan_preserves_unchanged_rows_without_rebuild() {
-    let mut local = HashMap::new();
-    local.insert(1, PopupEntry::queued(make_view(1, Urgency::Normal, "keep")));
-    let local_order = VecDeque::from([1]);
-    let desired = vec![make_view(1, Urgency::Normal, "keep")];
-
-    // A change to icon sources has no cost for a queued row
-    let plan = build_reconcile_plan(&local, &local_order, desired, 1);
-
-    assert!(plan.stale_ids.is_empty());
-    assert!(plan.updates.is_empty());
-    assert_eq!(plan.desired_order, VecDeque::from([1]));
+#[gtk::test]
+fn seed_removes_missing_rows_and_updates_changed_payloads() {
+    let mut state = popup_state("org.unixnotis.PopupReconcileReplacement");
+    state.add_popup(make_view(5, Urgency::Normal, "old"));
+    state.add_popup(make_view(7, Urgency::Normal, "stale"));
+    state.reconcile_seed(vec![make_view(5, Urgency::Normal, "new")], None);
+    assert_eq!(state.popup_order, [5]);
+    assert_eq!(state.popups.len(), 1);
+    assert_eq!(state.popups[&5].notification.summary, "new");
 }
 
 #[gtk::test]
@@ -114,7 +75,7 @@ fn reconcile_seed_rebuilds_an_unchanged_row_after_icon_source_invalidation() {
     let old_root = popup_root(&state, notification.id);
 
     state.icon_source_generation = 1;
-    state.reconcile_seed(vec![notification]);
+    state.reconcile_seed(vec![notification], None);
 
     let new_root = popup_root(&state, 30);
     assert_ne!(old_root, new_root);
@@ -154,13 +115,13 @@ fn dirty_icons_refresh_visible_rows_once_without_building_queued_rows() {
         .collect::<Vec<_>>();
 
     state.icon_sources_dirty.set(true);
-    state.reconcile_seed(seed.clone());
+    state.reconcile_seed(seed.clone(), None);
 
     let refreshed_root = popup_root(&state, visible_id);
     assert_ne!(old_root, refreshed_root);
     assert!(state.popups[&queued_id].widgets.is_none());
 
-    state.reconcile_seed(seed);
+    state.reconcile_seed(seed, None);
 
     let second_root = popup_root(&state, visible_id);
     assert_eq!(refreshed_root, second_root);
@@ -170,4 +131,43 @@ fn popup_state(application_id: &str) -> UiState {
     let mut config = Config::default();
     config.popups.max_visible = 1;
     crate::ui::support::popup_state(application_id, config).0
+}
+
+#[gtk::test]
+fn invalidation_keeps_exact_live_cards_without_replaying_others() {
+    let mut config = Config::default();
+    config.popups.max_visible = 4;
+    config.popups.pause_on_hover = true;
+    let (mut state, _rx) =
+        crate::ui::support::popup_state("org.unixnotis.PopupInvalidation", config);
+    let (tx, _events) = async_channel::bounded(4);
+    state.set_popup_event_sender(tx);
+    let mut current = make_view(11, Urgency::Normal, "current");
+    current.popup_hide_after_ms = 5_000;
+    let replaced = make_view(12, Urgency::Normal, "replaced");
+    let unseen = make_view(13, Urgency::Normal, "already shown elsewhere");
+    let new = make_view(14, Urgency::Normal, "new");
+    state.add_popup(current.clone());
+    state.pause_popup_hide(current.key());
+    state.add_popup(replaced.clone());
+    state.add_popup(make_view(15, Urgency::Normal, "closed"));
+    let original = popup_root(&state, current.id);
+    let mut replacement_key = replaced.key();
+    replacement_key.generation += 1;
+    let active_order = vec![new.key(), unseen.key(), replacement_key, current.key()];
+    // The candidates list omits already visible rows
+    state.reconcile_seed(vec![new], Some(active_order));
+    assert_eq!(state.visible_popups, [14, 11]);
+    assert_eq!(popup_root(&state, 11), original);
+    assert_eq!(state.popups.len(), 2);
+    assert!(state.popups[&11].hide_timer_is_paused());
+
+    state.icon_sources_dirty.set(true);
+    state.reconcile_seed(Vec::new(), Some(vec![current.key()]));
+    assert_ne!(popup_root(&state, 11), original);
+    assert!(state.popups[&11].hide_timer_is_paused());
+
+    state.control_state.dnd_enabled = true;
+    state.reconcile_seed(Vec::new(), Some(vec![current.key()]));
+    assert!(state.popups.is_empty());
 }

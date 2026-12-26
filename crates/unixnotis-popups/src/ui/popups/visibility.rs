@@ -42,21 +42,14 @@ impl UiState {
 
     pub(in super::super) fn refresh_after_config_reload(&mut self, previous: &Config) {
         // A placement or policy edit must not discard drafts or armed confirmations
-        let rebuild = card_settings_changed(previous, &self.config);
-        // Reload only changes the visible prefix length, never the popup order
-        let retained = self
-            .visible_popups
-            .len()
-            .min(self.config.popups.max_visible);
-        for index in 0..retained {
-            let id = self.visible_popups[index];
-            if rebuild
-                || self
-                    .popups
-                    .get(&id)
-                    .is_some_and(|entry| entry.icons_changed(self.icon_source_generation))
-            {
-                self.rebuild_materialized_popup(id);
+        if card_settings_changed(previous, &self.config) {
+            // Reload only changes the visible prefix length, never the popup order
+            let retained = self
+                .visible_popups
+                .len()
+                .min(self.config.popups.max_visible);
+            for index in 0..retained {
+                self.rebuild_materialized_popup(self.visible_popups[index]);
             }
         }
         // Newly visible rows are built directly from the accepted configuration
@@ -83,15 +76,18 @@ impl UiState {
         // Attach or move only the rows that actually changed order
         let mut previous_revealer: Option<gtk::Revealer> = None;
         for id in &desired_visible {
-            let was_materialized = self
-                .popups
-                .get(id)
-                .is_some_and(super::super::entry::PopupEntry::is_materialized);
+            let Some(current) = self.popups.get(id) else {
+                warn!(id, "popup marked visible but entry is missing");
+                continue;
+            };
+            let was_materialized = current.is_materialized();
             if !was_materialized {
                 self.materialize_popup(*id);
+            } else if current.icons_changed(self.icon_source_generation) {
+                // Already visible rows can be absent from a refreshed candidate list
+                stack_changed |= self.rebuild_materialized_popup(*id);
             }
             let Some(entry) = self.popups.get(id) else {
-                warn!(id, "popup marked visible but entry is missing");
                 continue;
             };
             let Some(widgets) = &entry.widgets else {

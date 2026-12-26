@@ -770,20 +770,10 @@ fn notification(id: u32, generation: u64, summary: &str) -> NotificationView {
     NotificationView {
         id,
         generation,
-        app_name: "Example".to_string(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
         summary: summary.to_string(),
-        body: "Body".to_string(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
+        attribution: unixnotis_core::NotificationAttribution::default(),
         inline_reply_policy: unixnotis_core::InlineReplyPolicy::Deny,
-        urgency: 1,
-        category: String::new(),
-        is_transient: false,
-        received_at_unix_seconds: 0,
-        image: NotificationImage::default(),
-        popup_decision: unixnotis_core::PopupDecisionRecord::default(),
-        popup_hide_after_ms: 0,
+        ..crate::support::notification()
     }
 }
 
@@ -919,7 +909,7 @@ fn seed_keeps_image_storage_through_materialization() {
     };
     let pixels = popup.image.content_image.data.as_ptr();
 
-    state.reconcile_seed(vec![popup]);
+    state.reconcile_seed(vec![popup], None);
 
     let entry = &state.popups[&96];
     assert!(entry.is_materialized());
@@ -1006,7 +996,8 @@ fn disconnect_invalidates_pending_hide_for_reused_key() {
     state.handle_event(UiEvent::Disconnected);
     state.handle_event(UiEvent::Seed {
         state: Default::default(),
-        active: vec![notification(1, 1, "new daemon")],
+        candidates: vec![notification(1, 1, "new daemon")],
+        active_order: None,
     });
     state.handle_event(hidden);
     assert_eq!(state.popups[&1].notification.summary, "new daemon");
@@ -1030,7 +1021,7 @@ fn locally_hidden_generation_blocks_older_add_update_and_seed() {
     assert!(state.popups.is_empty());
     state.update_popup(older.clone(), true);
     assert!(state.popups.is_empty());
-    state.reconcile_seed(vec![older]);
+    state.reconcile_seed(vec![older], None);
     assert!(state.popups.is_empty());
     assert!(state.popup_order.is_empty());
     state.add_popup(notification(70, 3, "replacement"));

@@ -1,6 +1,6 @@
 use super::build_action_row;
 use crate::dbus::UiCommand;
-use crate::ui::entry::support::notification;
+use crate::support::notification;
 use gtk::prelude::*;
 use unixnotis_core::{Action, AttributionReason, NotificationAttribution};
 use unixnotis_ui::presentation::NotificationPresentation;

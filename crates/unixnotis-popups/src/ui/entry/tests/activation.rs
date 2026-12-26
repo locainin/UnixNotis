@@ -4,7 +4,7 @@ use unixnotis_ui::presentation::NotificationPresentation;
 
 use super::connect_default_action;
 use crate::dbus::UiCommand;
-use crate::ui::entry::support::notification;
+use crate::support::notification;
 
 #[gtk::test]
 fn default_action_dispatches_the_bound_generation_with_or_without_a_label() {

@@ -1,47 +1,61 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 
 use tracing::debug;
-use unixnotis_core::{popup_allowed_by_state, ControlState, NotificationView, PopupDeliveryStage};
+use unixnotis_core::{
+    popup_allowed_by_state, ControlState, NotificationKey, NotificationView, PopupDeliveryStage,
+};
 
-use super::super::entry::PopupEntry;
 use super::super::UiState;
 
-struct ReconcilePlan {
-    // Local rows missing from the daemon snapshot
-    stale_ids: Vec<u32>,
-    // Rows that must be inserted or updated to match daemon truth
-    updates: Vec<NotificationView>,
-    // Final order copied from the daemon seed
-    desired_order: VecDeque<u32>,
-}
-
 impl UiState {
-    pub(in super::super) fn reconcile_seed(&mut self, active: Vec<NotificationView>) {
-        // Refresh source indexes before deciding which materialized rows need rebuilding
+    pub(in super::super) fn reconcile_seed(
+        &mut self,
+        candidates: Vec<NotificationView>,
+        active_order: Option<Vec<NotificationKey>>,
+    ) {
         self.refresh_icon_sources_if_needed();
-        // Seed is a full snapshot, so desired popups come only from this list
-        let mut desired = desired_seed_popups(active, &self.control_state);
-        desired.retain(|notification| !self.popup_was_hidden(notification.key()));
-        let plan = build_reconcile_plan(
-            &self.popups,
-            &self.popup_order,
-            desired,
-            self.icon_source_generation,
-        );
+        let mut desired = desired_seed_popups(candidates, &self.control_state);
+        desired.retain(|row| !self.popup_was_hidden(row.key()));
+        let order = match active_order {
+            // A fresh owner may only create rows from its candidate list
+            None => desired.iter().map(|row| row.id).collect::<VecDeque<_>>(),
+            Some(active) => {
+                // ListActive supplies order and confirms existing cards, never admission
+                let eligible = desired
+                    .iter()
+                    .map(NotificationView::key)
+                    .collect::<HashSet<_>>();
+                active
+                    .into_iter()
+                    .filter(|key| {
+                        eligible.contains(key)
+                            || self.popups.get(&key.id).is_some_and(|entry| {
+                                entry.is_materialized()
+                                    && entry.notification.key() == *key
+                                    && popup_allowed_by_state(
+                                        entry.notification.urgency,
+                                        &self.control_state,
+                                    )
+                            })
+                    })
+                    .map(|key| key.id)
+                    .collect()
+            }
+        };
 
-        // Remove old ids first so inserts and updates work on the final set
-        for id in plan.stale_ids {
-            self.remove_popup_entry(id);
+        let wanted = order.iter().copied().collect::<HashSet<_>>();
+        for id in std::mem::take(&mut self.popup_order) {
+            if !wanted.contains(&id) {
+                self.remove_popup_entry(id);
+            }
         }
 
-        // Walk oldest to newest so front insertion lands in daemon order
+        // Let mutation compare the payload once, including potentially large image buffers
         let mut force_region_refresh = false;
-        for notification in plan.updates.into_iter().rev() {
+        for notification in desired {
             force_region_refresh |= self.update_popup_internal(notification, true, false);
         }
-
-        // Seed order wins even if local insert timing was different before reconnect
-        self.popup_order = plan.desired_order;
+        self.popup_order = order;
         self.update_popup_visibility(force_region_refresh);
         debug!(total = self.popup_order.len(), "popup seed reconciled");
     }
@@ -65,39 +79,6 @@ impl UiState {
             self.popup_order.retain(|id| self.popups.contains_key(id));
             self.update_popup_visibility(false);
         }
-    }
-}
-
-fn build_reconcile_plan(
-    local: &HashMap<u32, PopupEntry>,
-    local_order: &VecDeque<u32>,
-    mut desired: Vec<NotificationView>,
-    icon_source_generation: u64,
-) -> ReconcilePlan {
-    let desired_order = desired
-        .iter()
-        .map(|notification| notification.id)
-        .collect::<VecDeque<_>>();
-    let desired_ids = desired_order.iter().copied().collect::<HashSet<_>>();
-    let stale_ids = local_order
-        .iter()
-        .copied()
-        .filter(|id| !desired_ids.contains(id))
-        .collect();
-
-    // Keep the seed's owned payloads so updates never copy image buffers
-    desired.retain(|notification| {
-        let Some(entry) = local.get(&notification.id) else {
-            return true;
-        };
-        entry.icons_changed(icon_source_generation) || entry.notification != *notification
-    });
-
-    ReconcilePlan {
-        // Plan keeps remove, update, and order work in one place
-        stale_ids,
-        updates: desired,
-        desired_order,
     }
 }
 

@@ -58,25 +58,34 @@ impl UiState {
         let Some(entry) = self.popups.get_mut(&id) else {
             // Adds and late updates both queue plain data until the visible slice is known
             self.popups.insert(id, PopupEntry::queued(notification));
-            self.popup_order.push_front(id);
+            // A seed installs its complete order after all rows are reconciled
             if refresh_visibility {
+                self.popup_order.push_front(id);
                 self.update_popup_visibility(false);
             }
-            debug!(id, total = self.popup_order.len(), "popup inserted");
+            debug!(id, total = self.popups.len(), "popup inserted");
             return false;
         };
 
         let new_generation = entry.notification.generation != key.generation;
+        if !new_generation {
+            // Delivery acknowledgements and the remaining lifetime change between pulls
+            // Neither invalidates the live editor or restarts the local timeout
+            entry.notification.popup_decision.delivery_stage =
+                notification.popup_decision.delivery_stage;
+            entry.notification.popup_hide_after_ms = notification.popup_hide_after_ms;
+        }
         let same_payload = !new_generation && entry.notification == notification;
         if same_payload
             && !self.icon_sources_dirty.get()
             && !entry.icons_changed(self.icon_source_generation)
         {
-            // Repair a lost acknowledgement without replacing a live widget
-            if entry.is_materialized() {
-                try_send_command(&self.command_tx, UiCommand::Materialized(key));
-            }
             if refresh_visibility {
+                // Duplicate signals can repair a lost acknowledgement, but a snapshot
+                // must not re-acknowledge every unchanged card
+                if entry.is_materialized() {
+                    try_send_command(&self.command_tx, UiCommand::Materialized(key));
+                }
                 // A queued duplicate may now enter the visible slice
                 self.update_popup_visibility(false);
             }

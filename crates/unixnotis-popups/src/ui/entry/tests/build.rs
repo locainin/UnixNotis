@@ -1,7 +1,7 @@
 use super::{connect_close_action, connect_hover_events};
 use crate::dbus::UiCommand;
 use crate::dbus::UiEvent;
-use crate::ui::entry::support::notification;
+use crate::support::notification;
 use gtk::prelude::*;
 use unixnotis_core::PopupTransition;
 

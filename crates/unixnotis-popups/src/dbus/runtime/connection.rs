@@ -127,10 +127,6 @@ async fn run_connection_once(
             return Some(subscribe_backoff.next_sleep());
         }
     };
-    if let Err(error) = ensure_control_api_version(&proxy).await {
-        subscribe_log.warn_or_debug(&error, "control API version mismatch; retrying");
-        return Some(subscribe_backoff.next_sleep());
-    }
     let mut owner_changes = match proxy.inner().receive_owner_changed().await {
         Ok(stream) => stream,
         Err(error) => {
@@ -161,6 +157,15 @@ async fn run_connection_once(
             OwnerWait::Disconnected => return Some(subscribe_backoff.next_sleep()),
             OwnerWait::Shutdown => return None,
         };
+        // Keep the name watcher on the service but bind this generation's reads and
+        // acknowledgements to one unique owner, even if the name changes mid-refresh
+        let generation_proxy = match owner_proxy(connection, &owner).await {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                subscribe_log.warn_or_debug(&error, "failed to verify control owner; retrying");
+                return Some(subscribe_backoff.next_sleep());
+            }
+        };
         let context = PopupGenerationContext::new(
             &mut owner_changes,
             sender,
@@ -170,7 +175,7 @@ async fn run_connection_once(
             gtk_ready_rx,
             shutdown_rx,
         );
-        match run_owner_generation(&proxy, &owner, context).await {
+        match run_owner_generation(&generation_proxy, &owner, context).await {
             GenerationExit::OwnerChanged => {}
             GenerationExit::ConnectionLost => return Some(subscribe_backoff.next_sleep()),
             GenerationExit::Shutdown => return None,
@@ -189,7 +194,20 @@ async fn run_connection_once(
     }
 }
 
-pub(super) enum OwnerWait {
+pub(super) async fn owner_proxy<'a>(
+    connection: &Connection,
+    owner: &'a str,
+) -> anyhow::Result<ControlProxy<'a>> {
+    let proxy = ControlProxy::builder(connection)
+        .destination(owner)?
+        .build()
+        .await?;
+    // A replacement may speak a different protocol on the same bus connection
+    ensure_control_api_version(&proxy).await?;
+    Ok(proxy)
+}
+
+enum OwnerWait {
     Ready(String),
     Disconnected,
     Shutdown,

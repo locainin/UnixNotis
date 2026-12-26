@@ -211,7 +211,7 @@ fn view_model() -> NotificationPresentation {
 }
 
 fn conversation_notification() -> NotificationView {
-    let mut notification = crate::ui::entry::support::notification();
+    let mut notification = crate::support::notification();
     notification.category = "im.received".into();
     notification.inline_reply_policy = unixnotis_core::InlineReplyPolicy::Deny;
     notification.image.sender_visual_role =
