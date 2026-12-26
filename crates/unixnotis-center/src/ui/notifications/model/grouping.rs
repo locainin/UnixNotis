@@ -69,7 +69,7 @@ impl NotificationList {
     }
 
     pub(in crate::ui::notifications) fn group_has_visible_entries(&self, ids: &[u32]) -> bool {
-        if self.filter_query.is_none() {
+        if !self.filter_active() {
             return !ids.is_empty();
         }
         ids.iter().any(|id| {
@@ -83,7 +83,7 @@ impl NotificationList {
         &self,
         ids: &'a [u32],
     ) -> Cow<'a, [u32]> {
-        if self.filter_query.is_none() {
+        if !self.filter_active() {
             return Cow::Borrowed(ids);
         }
         let mut out = Vec::with_capacity(ids.len());
@@ -120,9 +120,19 @@ impl NotificationList {
         })
     }
 
+    pub(in crate::ui::notifications) fn filter_active(&self) -> bool {
+        self.filter_query.is_some() || self.time_slice.is_some()
+    }
+
+    pub(in crate::ui) fn arrival_times(&self) -> impl Iterator<Item = i64> + '_ {
+        self.entries
+            .values()
+            .map(|entry| entry.view.received_at_unix_seconds)
+    }
+
     pub(in crate::ui) fn notification_counts(&self) -> NotificationCounts {
         let total = self.total_count();
-        let Some(_) = self.filter_query.as_ref() else {
+        if !self.filter_active() {
             return NotificationCounts {
                 matching: total,
                 total,
@@ -148,6 +158,13 @@ impl NotificationList {
         &self,
         view: &unixnotis_core::NotificationView,
     ) -> bool {
+        if self
+            .time_slice
+            .as_ref()
+            .is_some_and(|range| !range.contains(&view.received_at_unix_seconds))
+        {
+            return false;
+        }
         let Some(query) = self.filter_query.as_ref() else {
             return true;
         };

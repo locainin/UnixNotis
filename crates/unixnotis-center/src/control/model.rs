@@ -38,6 +38,7 @@ pub enum UiEvent {
     RefreshWidgets,
     /// Search/filter query entered in the panel header.
     FilterChanged(String),
+    TimeSlice(Option<std::ops::Range<i64>>),
     /// Toggle compact mode that hides non-notification widgets.
     WidgetsCollapsed(bool),
     CssReload,

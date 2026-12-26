@@ -19,6 +19,8 @@ pub enum PanelImagePlacement {
 pub struct PanelNotificationLayout {
     pub title_lines: u8,
     pub body_lines: u8,
+    /// Place a single short action alongside horizontal message content
+    pub inline_actions: bool,
     pub image_placement: PanelImagePlacement,
 }
 
@@ -28,6 +30,7 @@ impl Default for PanelNotificationLayout {
         Self {
             title_lines: 2,
             body_lines: 5,
+            inline_actions: false,
             image_placement: PanelImagePlacement::Left,
         }
     }

@@ -247,6 +247,14 @@ impl UiState {
                     self.start_refresh_timer();
                 }
             }
+            UiEvent::TimeSlice(slice) => {
+                if self.config.panel.activity_strip {
+                    self.list.set_time_slice(slice);
+                    self.reset_scroll_on_rebuild = true;
+                    self.mark_notifications_changed();
+                    self.refresh_counts();
+                }
+            }
             UiEvent::FilterChanged(query) => {
                 if self.list.set_filter_query(&query) {
                     // A new query starts at its first result when the queued rebuild is applied

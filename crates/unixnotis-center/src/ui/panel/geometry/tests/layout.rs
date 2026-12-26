@@ -33,3 +33,10 @@ fn height_from_percent_keeps_a_positive_floor() {
     assert_eq!(height_from_percent(1, 1), 1);
     assert_eq!(height_from_percent(40, 1), 1);
 }
+
+#[test]
+fn fit_height_reserves_chrome_and_caps_short_displays() {
+    assert_eq!(super::feed_limits(1300, 300), (148, 1000));
+    assert_eq!(super::feed_limits(400, 300), (100, 100));
+    assert_eq!(super::feed_limits(250, 300), (1, 1));
+}

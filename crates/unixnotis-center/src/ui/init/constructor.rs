@@ -64,6 +64,7 @@ impl UiState {
             &panel.sections.widget_revealer,
             init.event_tx.clone(),
         );
+        panel.header.activity.connect(&init.event_tx);
         panel::header::search::connect_filter_entry(
             &panel.header.search.entry,
             init.event_tx.clone(),

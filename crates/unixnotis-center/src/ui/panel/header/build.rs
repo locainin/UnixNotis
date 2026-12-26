@@ -67,16 +67,23 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
         .set_active(search.revealer.reveals_child());
     header.append(&search.revealer);
 
-    PanelHeaderWidgets {
+    let activity = super::activity::Activity::new();
+    activity.root.set_visible(config.activity_strip);
+    header.append(&activity.root);
+    let widgets = PanelHeaderWidgets {
+        activity,
         root: header,
         top: header_top,
+        spacer,
         action_row: action_area.row,
         title,
         subtitle,
         count,
         search,
         actions: action_area.widgets,
-    }
+    };
+    widgets.place_actions(config);
+    widgets
 }
 
 #[cfg(test)]

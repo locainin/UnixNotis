@@ -58,3 +58,22 @@ fn notification_layout_reorders_images_and_resets_recycled_text_limits() {
     assert_eq!(row.summary_label.lines(), 2);
     assert_eq!(row.body_label.lines(), 5);
 }
+
+#[gtk::test]
+fn compact_actions_restore_stack_for_multiple_buttons() {
+    let (_root, row) = notification_row();
+    let mut layout = unixnotis_core::PanelNotificationLayout::default();
+    layout.inline_actions = true;
+    row.actions_box.append(&gtk::Button::with_label("Open"));
+    super::super::layout::apply_notification_layout(&row, layout);
+    assert_eq!(
+        row.actions_box.parent(),
+        Some(row.body_row.clone().upcast())
+    );
+    row.actions_box.append(&gtk::Button::with_label("Reply"));
+    super::super::layout::apply_notification_layout(&row, layout);
+    assert_eq!(
+        row.actions_box.parent(),
+        Some(row.text_stack.clone().upcast())
+    );
+}

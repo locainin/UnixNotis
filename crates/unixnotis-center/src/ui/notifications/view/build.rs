@@ -125,6 +125,7 @@ impl NotificationList {
             needs_rebuild: false,
             dirty_groups: std::collections::HashSet::new(),
             filter_query: None,
+            time_slice: None,
             transient_to_history: config.transient_to_history,
             show_notification_metadata: config.show_notification_metadata,
             notification_metadata: Rc::new(config.notification_metadata),

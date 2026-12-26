@@ -90,6 +90,9 @@ impl UiState {
                 self.work_area = crate::ui::hyprland::reserved_work_area_sync(
                     self.config.panel.output.as_deref(),
                 );
+            }
+            if self.config.panel.fit_content || self.config.panel.respect_work_area {
+                // Re-measure once the widget and media sections have been constructed
                 crate::ui::panel::geometry::apply_panel_config(
                     &self.panel,
                     &self.config,

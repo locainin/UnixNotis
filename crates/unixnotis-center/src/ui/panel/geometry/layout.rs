@@ -107,12 +107,39 @@ pub fn apply_panel_config(panel: &PanelWidgets, config: &Config, reserved: Optio
     apply_anchor(&panel.window, config.panel.anchor, config.panel.margin);
 
     let (width, height) = resolve_panel_size(config, monitor.as_ref(), reserved);
-    panel.window.set_default_size(width, height);
-    if height > 0 {
-        panel.window.set_size_request(width, height);
+    size_content(panel, width, height, config.panel.fit_content);
+}
+
+fn feed_limits(height: i32, chrome: i32) -> (i32, i32) {
+    let available = height.saturating_sub(chrome).max(1);
+    (available.min(148), available)
+}
+
+pub(in crate::ui::panel) fn size_content(panel: &PanelWidgets, width: i32, height: i32, fit: bool) {
+    let scroller = &panel.sections.scroller;
+    let fit = fit && height > 0;
+    let policy = if fit {
+        gtk::PolicyType::Automatic
     } else {
-        panel.window.set_size_request(width, -1);
+        gtk::PolicyType::Always
+    };
+    scroller.set_policy(gtk::PolicyType::Never, policy);
+    scroller.set_propagate_natural_height(fit);
+    scroller.set_min_content_height(-1);
+    scroller.set_max_content_height(-1);
+    if fit {
+        // Subtract the scroller's own minimum so only surrounding chrome is reserved
+        let axis = gtk::Orientation::Vertical;
+        // CSS padding and borders can raise the shell minimum above the requested width
+        let outer = width.max(panel.root.measure(gtk::Orientation::Horizontal, -1).0);
+        let chrome = panel.root.measure(axis, outer).0 - scroller.measure(axis, outer).0;
+        let (min, max) = feed_limits(height, chrome);
+        scroller.set_max_content_height(max);
+        scroller.set_min_content_height(min);
     }
+    let request = if fit || height <= 0 { -1 } else { height };
+    panel.window.set_default_size(width, request);
+    panel.window.set_size_request(width, request);
     // The overlay is the direct window child. Keep it pinned to the same
     // request as the panel root so decorative overlay hooks cannot let wide
     // children renegotiate the layer surface

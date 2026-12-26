@@ -26,6 +26,28 @@ pub(super) fn apply_notification_layout(
         gtk::Align::Fill
     });
 
+    // Keep long labels, reply forms and multiple actions on their own line
+    let inline = layout.inline_actions
+        && !vertical
+        && row.actions_box.first_child().is_some_and(|button| {
+            button.next_sibling().is_none()
+                && button.measure(gtk::Orientation::Horizontal, -1).1 <= 96
+        });
+    let (source, destination) = if inline {
+        (&row.text_stack, &row.body_row)
+    } else {
+        (&row.body_row, &row.text_stack)
+    };
+    if row.actions_box.parent().as_ref() == Some(source.upcast_ref()) {
+        source.remove(&row.actions_box);
+        destination.append(&row.actions_box);
+        row.actions_box.set_valign(if inline {
+            gtk::Align::Center
+        } else {
+            gtk::Align::Fill
+        });
+    }
+
     // Reorder existing children so action bindings and image ownership remain intact
     let image_first = matches!(
         layout.image_placement,

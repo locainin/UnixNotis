@@ -45,6 +45,7 @@ pub struct NotificationList {
     pub(in crate::ui::notifications) dirty_groups: HashSet<Rc<str>>,
     // Normalized filter query for notification search in the panel header
     pub(in crate::ui::notifications) filter_query: Option<FilterQuery>,
+    pub(in crate::ui::notifications) time_slice: Option<std::ops::Range<i64>>,
     // Local close handling needs the same transient history rule as the daemon
     pub(in crate::ui::notifications) transient_to_history: bool,
     // Optional metadata lanes stay config-owned so the stock row remains compact
