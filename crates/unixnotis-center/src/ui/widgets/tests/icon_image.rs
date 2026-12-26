@@ -60,3 +60,17 @@ fn assets_use_fixed_slots_and_decode_failures_use_theme_fallback() {
     assert_eq!(asset.rgba.len(), 16 * 16 * 4);
     let _ = fs::remove_dir_all(root);
 }
+
+#[gtk::test]
+fn missing_optional_theme_icon_leaves_the_label_alone() {
+    let temp = tempfile::tempdir().expect("icon fixture");
+    let resolver = IconAssetResolver::new(temp.path());
+    assert!(super::image_from_icon_config(
+        &resolver,
+        "CPU",
+        Some("unixnotis-missing-stat-symbolic"),
+        None,
+        16
+    )
+    .is_none());
+}
