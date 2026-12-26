@@ -129,10 +129,7 @@ impl Config {
         check_config_size(contents.len() as u64)?;
         let (config, ignored_keys) =
             deserialize_config(contents).map_err(ConfigError::ParseFailed)?;
-        let mut diagnostics = Vec::new();
-        diagnostics.extend(empty_exact_media_policy_diagnostic(&config));
-        diagnostics.extend(ignored_keys.into_iter().map(unknown_key_diagnostic));
-        let report = config.into_report(diagnostics);
+        let report = config.into_report(ignored_keys);
         // Resolve positions after the runtime widget budget has been applied
         report
             .config
@@ -142,9 +139,16 @@ impl Config {
         Ok(report)
     }
 
-    fn into_report(mut self, mut diagnostics: Vec<crate::ConfigDiagnostic>) -> ConfigLoadReport {
-        // Capture the diagnostic tree before mutation without cloning the entire typed config
+    fn into_report(mut self, ignored_keys: Vec<String>) -> ConfigLoadReport {
+        // The typed tree supplies both valid field names and values before runtime adjustments
         let before = toml::Value::try_from(&self);
+        let mut diagnostics = Vec::new();
+        diagnostics.extend(empty_exact_media_policy_diagnostic(&self));
+        diagnostics.extend(
+            ignored_keys
+                .into_iter()
+                .map(|path| unknown_key_diagnostic(path, before.as_ref().ok())),
+        );
         apply_volume_backend(&mut self.widgets.volume);
         sanitize_config(&mut self);
         if let Ok(before) = before {

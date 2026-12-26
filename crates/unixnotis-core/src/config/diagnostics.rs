@@ -60,15 +60,43 @@ pub(super) fn empty_exact_media_policy_diagnostic(config: &Config) -> Option<Con
     })
 }
 
-pub(super) fn unknown_key_diagnostic(path: String) -> ConfigDiagnostic {
+pub(super) fn unknown_key_diagnostic(path: String, schema: Option<&Value>) -> ConfigDiagnostic {
+    let mut message = "Unknown configuration key was ignored".to_string();
+    if let Some(key) = schema.and_then(|tree| nearby_field(&path, tree)) {
+        message.push_str(&format!(". Did you mean {key}?"));
+    }
     ConfigDiagnostic {
         code: "config.unknown-key",
         kind: ConfigDiagnosticKind::Warning,
         path: Some(path),
-        message: "Unknown configuration key was ignored".to_string(),
+        message,
         original: None,
         effective: None,
     }
+}
+
+fn nearby_field(path: &str, mut table: &Value) -> Option<String> {
+    // Only compare siblings in the typed config and never use a user value as a suggestion
+    let mut parts = path.split('.');
+    let name = parts.next_back()?;
+    if !(3..=64).contains(&name.len()) || !name.is_ascii() {
+        return None;
+    }
+    for part in parts {
+        table = match table {
+            Value::Array(values) => values.get(part.parse::<usize>().ok()?)?,
+            _ => table.get(part)?,
+        };
+    }
+    // One insertion, removal, substitution or adjacent swap. Never guess between ties
+    let mut matches = table.as_table()?.keys().filter(|candidate| {
+        candidate.len().abs_diff(name.len()) <= 1 && strsim::osa_distance(name, candidate) == 1
+    });
+    let suggestion = matches.next()?;
+    matches
+        .next()
+        .is_none()
+        .then(|| format!("{}{suggestion}", &path[..path.len() - name.len()]))
 }
 
 pub(super) fn adjustment_diagnostics(before: &Value, after: &Config) -> Vec<ConfigDiagnostic> {

@@ -67,7 +67,11 @@ fn init_preserves_existing_files_and_check_explains_mistakes() {
     assert_eq!(fs::read_to_string(&config).expect("read"), typo);
     let check = run(&["check"]);
     assert!(!check.status.success());
-    assert!(String::from_utf8_lossy(&check.stderr).contains("panel.widht"));
+    let message = String::from_utf8_lossy(&check.stderr);
+    assert!(
+        message.contains("panel.widht") && message.contains("panel.width"),
+        "{message}"
+    );
     assert!(run(&["init", "--config", "scratch.toml", "--full"])
         .status
         .success());
