@@ -12,28 +12,32 @@ pub(super) fn visible_actions(
 ) -> ActionPresentation {
     let default_policy = notification.attribution.default_activation_policy();
     let button_policy = notification.attribution.action_button_policy();
-    let mut advertised_default = None;
+    let mut advertised_default = false;
+    let mut labeled_default = false;
     let mut actions = Vec::new();
     for action in &notification.actions {
-        // The first default controls card activation even when it has no button label
+        let labeled = !action.label.trim().is_empty();
         let policy = match action.key.as_str() {
             "inline-reply" => continue,
             "default" => {
-                advertised_default.get_or_insert(action);
+                // Repeated default keys invoke one target. Prefer the first visible label
+                advertised_default = true;
+                if labeled_default {
+                    continue;
+                }
+                labeled_default = labeled;
                 default_policy
             }
             key if key.trim().is_empty() => continue,
             _ => button_policy,
         };
-        if policy != ApplicationActionPolicy::Deny && !action.label.trim().is_empty() {
+        if policy != ApplicationActionPolicy::Deny && labeled {
             actions.push(action_view(action, policy));
         }
     }
-    let default_key = advertised_default
-        .filter(|_| default_policy == ApplicationActionPolicy::Allow)
-        .map(|action| action.key.clone());
-    if default_policy == ApplicationActionPolicy::Confirm
-        && advertised_default.is_some_and(|action| action.label.trim().is_empty())
+    let default_key = (advertised_default && default_policy == ApplicationActionPolicy::Allow)
+        .then(|| "default".to_string());
+    if advertised_default && !labeled_default && default_policy == ApplicationActionPolicy::Confirm
     {
         // Confirmable blank defaults need an explicit control instead of hidden card activation
         actions.push(ActionView {
