@@ -26,7 +26,7 @@ mod ui;
 #[path = "tests/support.rs"]
 mod support;
 
-fn main() -> Result<()> {
+fn main() -> Result<glib::ExitCode> {
     let args = app::Args::parse();
     app::run(args)
 }

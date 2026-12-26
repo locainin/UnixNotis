@@ -23,7 +23,7 @@ pub struct Args {
     pub(super) config: Option<PathBuf>,
 }
 
-pub fn run(args: Args) -> Result<()> {
+pub fn run(args: Args) -> Result<glib::ExitCode> {
     register_semantic_badges().map_err(anyhow::Error::msg)?;
     let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
 
@@ -77,9 +77,8 @@ pub fn run(args: Args) -> Result<()> {
         info!("unixnotis-popups running");
     });
 
-    app.run();
-    // GTK returning means every application-owned window and main-loop source has stopped
-    Ok(())
+    // Clap already consumed --config, so GTK only needs the program name
+    Ok(app.run_with_args(&[env!("CARGO_BIN_NAME")]))
 }
 
 #[cfg(test)]

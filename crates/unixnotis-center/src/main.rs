@@ -47,7 +47,7 @@ struct Args {
     config: Option<std::path::PathBuf>,
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<glib::ExitCode> {
     let args = Args::parse();
     let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
     // Bind script lookup to the same directory used for theme and config resolution
@@ -58,6 +58,5 @@ fn main() -> Result<()> {
     Config::ensure_default_scripts_in(&theme_paths.base_dir).context("ensure default scripts")?;
 
     info!("center startup checks passed");
-    runtime::run_center(config, config_path, theme_paths);
-    Ok(())
+    Ok(runtime::run_center(config, config_path, theme_paths))
 }
