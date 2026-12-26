@@ -3,7 +3,7 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use unixnotis_core::{ThemeManifest, DEFAULT_BASE_CSS, THEME_API_VERSION};
+use unixnotis_core::DEFAULT_BASE_CSS;
 
 use super::super::export::{
     default_export_directory_for_config, export_parent, export_stock_theme,
@@ -19,7 +19,7 @@ fn test_root(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn stock_export_creates_complete_versioned_editable_copies() {
+fn stock_export_creates_only_editable_stylesheets() {
     let root = test_root("theme-export");
     fs::create_dir_all(&root).expect("test root should be created");
     let destination = root.join("stock");
@@ -30,23 +30,18 @@ fn stock_export_creates_complete_versioned_editable_copies() {
         fs::read_to_string(destination.join("base.css")).expect("base CSS should be readable"),
         DEFAULT_BASE_CSS
     );
-    for name in [
-        "panel.css",
-        "popup.css",
-        "widgets.css",
-        "media.css",
-        "theme.toml",
-    ] {
+    for name in ["panel.css", "popup.css", "widgets.css", "media.css"] {
         assert!(
             destination.join(name).is_file(),
             "stock export should include {name}"
         );
     }
-    let manifest = fs::read_to_string(destination.join("theme.toml"))
-        .expect("theme manifest should be readable");
-    let manifest =
-        toml::from_str::<ThemeManifest>(&manifest).expect("theme manifest should be valid");
-    assert_eq!(manifest.api_version, THEME_API_VERSION);
+    assert_eq!(
+        fs::read_dir(&destination)
+            .expect("export directory")
+            .count(),
+        5
+    );
     fs::remove_dir_all(root).expect("test root should be removable");
 }
 
@@ -153,6 +148,15 @@ fn default_stock_export_directory_is_sibling_of_active_config() {
 
     assert_eq!(
         default_export_directory_for_config(config).expect("default export path should resolve"),
-        std::path::Path::new("profile/unixnotis/stock-theme-v2")
+        std::path::Path::new("profile/unixnotis/stock-theme")
+    );
+}
+
+#[test]
+fn bare_config_exports_beside_the_file() {
+    let config = std::path::Path::new("config.toml");
+    assert_eq!(
+        default_export_directory_for_config(config).expect("export path"),
+        std::env::current_dir().expect("cwd").join("stock-theme")
     );
 }

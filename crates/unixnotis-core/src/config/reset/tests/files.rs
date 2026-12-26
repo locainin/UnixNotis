@@ -118,10 +118,7 @@ fn reset_accepts_large_existing_files_and_backs_them_up() {
 #[test]
 fn reset_ignores_a_theme_manifest_directory() {
     let root = temp_config_dir("manifest-directory");
-    let manifest = crate::Config::default()
-        .resolve_theme_paths_from(&root)
-        .expect("theme paths")
-        .manifest_path();
+    let manifest = root.join("theme.toml");
     fs::create_dir(&manifest).expect("create manifest directory");
 
     reset_config_to_defaults(&ResetConfigOptions {
@@ -141,10 +138,7 @@ fn reset_ignores_a_theme_manifest_symlink() {
 
     let root = temp_config_dir("manifest-symlink");
     let outside = temp_config_dir("manifest-symlink-outside");
-    let manifest = crate::Config::default()
-        .resolve_theme_paths_from(&root)
-        .expect("theme paths")
-        .manifest_path();
+    let manifest = root.join("theme.toml");
     let target = outside.join("theme.toml");
     fs::write(&target, "external metadata\n").expect("write manifest target");
     symlink(&target, &manifest).expect("create manifest symlink");

@@ -34,10 +34,7 @@ pub use installer_settings::{
     ensure_installer_config, installer_config_path, load_installer_config, BackupConfig,
     InstallerConfig, DEFAULT_BACKUP_RETENTION, INSTALLER_CONFIG_FILE,
 };
-pub use io::{
-    ConfigError, ThemeContractState, ThemeIncompatibility, ThemeManifest, ThemePaths,
-    MAX_CONFIG_BYTES, THEME_API_VERSION,
-};
+pub use io::{ConfigError, ThemePaths, MAX_CONFIG_BYTES};
 pub use layout::*;
 pub use media::*;
 pub use panel::*;

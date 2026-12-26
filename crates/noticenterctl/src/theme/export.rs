@@ -11,11 +11,11 @@ use unixnotis_core::filesystem::{
     write_file_if_missing, CreateDirectoryOutcome, RenameDirectoryOutcome,
 };
 use unixnotis_core::{
-    Config, ThemeManifest, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS,
-    DEFAULT_POPUP_CSS, DEFAULT_WIDGETS_CSS, THEME_API_VERSION,
+    Config, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS,
+    DEFAULT_WIDGETS_CSS,
 };
 
-const DEFAULT_EXPORT_DIRECTORY: &str = "stock-theme-v2";
+const DEFAULT_EXPORT_DIRECTORY: &str = "stock-theme";
 const MAX_STAGING_ATTEMPTS: u8 = 16;
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -37,19 +37,10 @@ fn default_export_directory() -> Result<PathBuf> {
 }
 
 pub(super) fn default_export_directory_for_config(config_path: &Path) -> Result<PathBuf> {
-    let parent = config_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .ok_or_else(|| anyhow!("active config path has no parent directory"))?;
-    Ok(parent.join(DEFAULT_EXPORT_DIRECTORY))
+    Ok(Config::config_dir_for_path(config_path)?.join(DEFAULT_EXPORT_DIRECTORY))
 }
 
 pub(super) fn export_stock_theme(destination: &Path) -> Result<()> {
-    let manifest = toml::to_string_pretty(&ThemeManifest {
-        api_version: THEME_API_VERSION,
-        name: "UnixNotis stock export".to_string(),
-    })
-    .context("serialize stock theme manifest")?;
     export_stock_theme_files(
         destination,
         &[
@@ -58,7 +49,6 @@ pub(super) fn export_stock_theme(destination: &Path) -> Result<()> {
             ("popup.css", DEFAULT_POPUP_CSS),
             ("widgets.css", DEFAULT_WIDGETS_CSS),
             ("media.css", DEFAULT_MEDIA_CSS),
-            ("theme.toml", manifest.as_str()),
         ],
     )
 }

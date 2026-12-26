@@ -5,4 +5,3 @@ mod load;
 mod paths;
 mod scripts;
 mod support;
-mod theme_contract;
