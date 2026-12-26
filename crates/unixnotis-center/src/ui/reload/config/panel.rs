@@ -7,6 +7,7 @@ use crate::ui::{panel, UiState};
 
 impl UiState {
     pub(in crate::ui) fn apply_reloaded_panel(&mut self, config: &Config) {
+        self.clock_due = self.panel.refresh_heading(&config.panel);
         panel::motion::apply_motion(&self.panel, &config.panel);
         self.auto_close.apply(
             &config.panel,
@@ -27,12 +28,6 @@ impl UiState {
         if config.panel.widgets_collapsed != self.config.panel.widgets_collapsed {
             self.set_widgets_collapsed(config.panel.widgets_collapsed);
         }
-        self.panel.header.title.set_label(&config.panel.title);
-        self.panel.header.subtitle.set_label(&config.panel.subtitle);
-        self.panel
-            .header
-            .subtitle
-            .set_visible(!config.panel.subtitle.is_empty());
         self.panel
             .header
             .search

@@ -31,11 +31,19 @@ impl UiState {
         // UI defaults are compared against the previous config before committing the new one
         let css = self.apply_reloaded_theme(&reload);
         let height = geometry::configure_window(&self.panel, &reload.config, self.work_area);
+        let previous_clock = self.clock_due;
         self.apply_reloaded_panel(&reload.config);
         // Media depends on panel geometry, so it needs the new width before widgets rebuild
         self.apply_media_config(&reload.config);
         let previous = std::mem::replace(&mut self.config, reload.config);
+        // A format change can switch the next deadline between minutes and seconds
+        if previous_clock != self.clock_due {
+            self.stop_refresh_timer();
+        }
         self.sync_widget_sections(Some(&previous.widgets));
+        if previous_clock != self.clock_due && self.panel_visible {
+            self.start_refresh_timer();
+        }
         self.apply_list_config_after_reload();
         self.refresh_counts();
         self.finish_reload_runtime();

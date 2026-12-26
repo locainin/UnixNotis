@@ -233,3 +233,44 @@ fn fit_content_reserves_space_for_reloaded_widgets() {
     config.widgets.cards.clear();
     assert_eq!(reload(&config), empty);
 }
+
+#[gtk::test]
+fn live_heading_and_actions_reload_without_widget_polling() {
+    let (_dir, mut state) = state();
+    state.panel_visible = true;
+    let mut config = state.config.clone();
+    config.panel.clock = true;
+    config.panel.title = "%H:%M".into();
+    config.panel.subtitle = "Local 100%%".into();
+    config.panel.actions_in_header = true;
+    config.widgets.refresh_interval_ms = 0;
+    config.widgets.refresh_interval_slow_ms = 0;
+    write_config(&state.config_path, &config);
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    let header = &state.panel.header;
+    assert!(chrono::NaiveTime::parse_from_str(&header.title.text(), "%H:%M").is_ok());
+    assert_eq!(header.subtitle.text(), "Local 100%");
+    assert_eq!(
+        header.action_row.parent(),
+        Some(header.top.clone().upcast())
+    );
+    assert!(state.refresh_source.is_some());
+
+    config.panel.clock = false;
+    config.panel.title = "100%".into();
+    config.panel.subtitle.clear();
+    config.panel.actions_in_header = false;
+    write_config(&state.config_path, &config);
+    state.reload_config();
+    let header = &state.panel.header;
+    assert_eq!(header.title.text(), "100%");
+    assert!(!header.subtitle.get_visible());
+    assert_eq!(
+        header.action_row.parent(),
+        Some(header.root.clone().upcast())
+    );
+    assert!(state.refresh_source.is_none());
+}

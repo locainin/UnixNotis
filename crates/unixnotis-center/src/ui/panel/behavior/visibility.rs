@@ -50,6 +50,10 @@ impl UiState {
             format!("panel visibility set to {visible}")
         });
         if visible {
+            // Sample local time before GTK measures the first visible frame
+            if self.config.panel.clock {
+                self.clock_due = self.panel.refresh_heading(&self.config.panel);
+            }
             // Start a new probe window each time panel becomes visible
             perf_probe::on_panel_open(self.panel_visible_flag.clone());
             // Activate watches so widgets only poll while the panel is open

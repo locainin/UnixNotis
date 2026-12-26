@@ -110,6 +110,7 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
         ("widgets", "refresh_interval_slow_ms", "# Toggle, stat and card polling in milliseconds, 0 keeps only initial reads and events\n"),
         ("widgets", "grid_spacing", "# Space between toggle, stat and card rows and columns, from 0 to 64 logical pixels\n"),
         ("panel", "widgets_collapsed", "# Set to true to start with quick settings collapsed\n"),
+        ("panel", "clock", "# Format title and subtitle as local time, e.g. title = \"%H:%M\" and subtitle = \"%A, %B %-d\"\n"),
         ("panel", "actions_in_header", "# Put controls beside the heading. Icon-only actions fit best on narrow panels\n"),
         ("panel", "activity_strip", "# Click a bar to filter by arrival time, or click it again to reset\n"),
         ("panel", "fit_content", "# Let the panel shrink to fit the feed, using the height above as a ceiling\n"),

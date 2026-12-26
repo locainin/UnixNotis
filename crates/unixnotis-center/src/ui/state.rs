@@ -59,6 +59,7 @@ pub struct UiState {
     pub(super) widget_toggle_handler: gtk::glib::SignalHandlerId,
     pub(super) refresh_source: Option<gtk::glib::JoinHandle<()>>,
     pub(super) last_slow_refresh: Option<Instant>,
+    pub(super) clock_due: Option<Instant>,
     // Separate config and CSS state preserves severity priority across watcher races
     pub(super) reload_notices: reload::ReloadNoticeState,
     // Keeps the shared async runtime alive for D-Bus and media tasks

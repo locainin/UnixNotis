@@ -30,6 +30,8 @@ pub struct PanelConfig {
     pub title: String,
     /// Secondary text shown below the main heading
     pub subtitle: String,
+    /// Format the title and subtitle as local time using strftime
+    pub clock: bool,
     /// Placeholder text shown in the panel search entry
     pub search_placeholder: String,
     /// GTK icon-theme name used by the UnixNotis-owned search magnifier
@@ -131,6 +133,7 @@ impl Default for PanelConfig {
             no_matching_text: "NO MATCHING NOTIFICATIONS".to_string(),
             title: "Notifications".to_string(),
             subtitle: String::new(),
+            clock: false,
             actions_in_header: false,
             search_placeholder: "Search app, title, or message".to_string(),
             search_magnifier_icon: "system-search-symbolic".to_string(),
