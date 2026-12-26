@@ -3,21 +3,19 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use futures_util::TryStreamExt;
 use tracing::Level;
 use tracing_subscriber::filter::LevelFilter;
-use unixnotis_core::{CloseReason, Config, CONTROL_OBJECT_PATH};
-use zbus::message::Type;
+use unixnotis_core::{CloseReason, Config};
 use zbus::zvariant::{OwnedValue, Value};
-use zbus::{Connection, MatchRule, Message, MessageStream};
 
 use crate::daemon::identity::{SenderMetadata, SenderMetadataStatus};
 use crate::daemon::notifications::payload::{
     build_notification, NotificationInput, SenderVisualRole,
 };
-use crate::daemon::{DaemonState, NotificationServer};
+use crate::daemon::NotificationServer;
 use crate::expire::ExpirationScheduler;
 use crate::store::test_support::make_notification_with_sender;
+use crate::test_support::signals::{control_signal_stream, next_signal};
 use crate::test_support::{daemon_state_for_test, daemon_state_for_test_with_config};
 
 use super::super::test_support::notify_header_message;
@@ -72,37 +70,6 @@ async fn notification_server_sound_dispatch_reports_accepted_and_blocked_outcome
     // Check the denied case before an accepted play starts the cooldown
     assert!(!server.play_sound(&notification, false));
     assert!(server.play_sound(&notification, true));
-}
-
-async fn control_signal_stream(state: &DaemonState, member: &str) -> MessageStream {
-    let receiver = Connection::session().await.expect("receiver session bus");
-    let sender = state
-        .connection()
-        .unique_name()
-        .expect("daemon connection has unique name")
-        .to_string();
-    let rule = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender(sender.as_str())
-        .expect("sender")
-        .path(CONTROL_OBJECT_PATH)
-        .expect("path")
-        .interface("com.unixnotis.Control")
-        .expect("interface")
-        .member(member)
-        .expect("member")
-        .build();
-    MessageStream::for_match_rule(rule, &receiver, Some(8))
-        .await
-        .expect("signal stream")
-}
-
-async fn next_signal(stream: &mut MessageStream) -> Message {
-    tokio::time::timeout(Duration::from_millis(500), stream.try_next())
-        .await
-        .expect("signal should arrive before timeout")
-        .expect("signal stream should stay open")
-        .expect("signal message")
 }
 
 #[tokio::test]

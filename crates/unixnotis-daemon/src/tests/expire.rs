@@ -1,10 +1,8 @@
 use crate::test_support::notification;
+use crate::test_support::signals::control_signal_stream;
 use futures_util::TryStreamExt;
 use std::collections::HashMap;
 use std::time::Duration;
-use unixnotis_core::{CONTROL_INTERFACE, CONTROL_OBJECT_PATH};
-use zbus::message::Type;
-use zbus::{Connection, MatchRule, MessageStream};
 
 use super::*;
 
@@ -231,7 +229,7 @@ async fn old_timer_never_closes_or_signals_for_same_id_replacement() {
     let state = crate::test_support::daemon_state_for_test(false).await;
     let scheduler = ExpirationScheduler::start(&state);
     state.set_scheduler(scheduler.clone());
-    let mut closed_signals = control_closed_stream(&state).await;
+    let mut closed_signals = control_signal_stream(&state, "NotificationClosed").await;
     let old_deadline = Instant::now() + Duration::from_millis(30);
 
     // Holding the store lock forces the expired worker to wait at its commit point
@@ -291,31 +289,6 @@ async fn old_timer_never_closes_or_signals_for_same_id_replacement() {
         .await
         .active_notification_view(replacement.id)
         .is_none());
-}
-
-async fn control_closed_stream(state: &DaemonState) -> MessageStream {
-    let receiver = Connection::session()
-        .await
-        .expect("receiver should connect to the test session bus");
-    let sender = state
-        .connection()
-        .unique_name()
-        .expect("daemon connection should have a unique name")
-        .to_string();
-    let rule = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender(sender.as_str())
-        .expect("daemon sender should be a valid bus name")
-        .path(CONTROL_OBJECT_PATH)
-        .expect("control object path should be valid")
-        .interface(CONTROL_INTERFACE)
-        .expect("control interface should be valid")
-        .member("NotificationClosed")
-        .expect("close member should be valid")
-        .build();
-    MessageStream::for_match_rule(rule, &receiver, Some(8))
-        .await
-        .expect("close signal subscription should succeed")
 }
 
 #[tokio::test]

@@ -10,37 +10,13 @@ use super::publisher::{record_first_error, DaemonEventPublisher};
 
 const CLEAR_ALL_CONCURRENCY: usize = 64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ClearAllSignalPlan {
-    pub(super) publish_close_signals: bool,
-    pub(super) publish_snapshot_invalidated: bool,
-    pub(super) publish_state_changed: bool,
-}
-
-pub(super) const fn clear_all_signal_plan(keys: &[NotificationKey]) -> ClearAllSignalPlan {
-    ClearAllSignalPlan {
-        publish_close_signals: !keys.is_empty(),
-        // Empty clears remain a recovery path for stale materialized client views
-        publish_snapshot_invalidated: true,
-        publish_state_changed: true,
-    }
-}
-
 impl DaemonState {
     pub(crate) async fn publish_notification_closed(
         &self,
         key: NotificationKey,
         reason: CloseReason,
     ) -> zbus::Result<()> {
-        let mut first_error = self
-            .events
-            .notification_closed(key, reason, true)
-            .await
-            .err();
-        if let Err(error) = self.publish_state_changed().await {
-            record_first_error(&mut first_error, error);
-        }
-        first_error.map_or(Ok(()), Err)
+        self.publish_close_and_state(key, reason, true).await
     }
 
     pub(in crate::daemon) async fn publish_notification_dismissed(
@@ -48,15 +24,22 @@ impl DaemonState {
         key: NotificationKey,
         removed_active: bool,
     ) -> zbus::Result<()> {
-        let mut first_error = self
-            .events
-            .notification_closed(key, CloseReason::DismissedByUser, removed_active)
+        self.publish_close_and_state(key, CloseReason::DismissedByUser, removed_active)
             .await
-            .err();
-        if let Err(error) = self.publish_state_changed().await {
-            record_first_error(&mut first_error, error);
-        }
-        first_error.map_or(Ok(()), Err)
+    }
+
+    async fn publish_close_and_state(
+        &self,
+        key: NotificationKey,
+        reason: CloseReason,
+        publish_freedesktop: bool,
+    ) -> zbus::Result<()> {
+        // Refresh state even when a close signal failed, retaining the earliest error
+        let closed = self
+            .events
+            .notification_closed(key, reason, publish_freedesktop)
+            .await;
+        closed.and(self.publish_state_changed().await)
     }
 
     pub(in crate::daemon) async fn publish_notification_change(
@@ -79,8 +62,7 @@ impl DaemonState {
         &self,
         keys: Vec<NotificationKey>,
     ) {
-        let plan = clear_all_signal_plan(&keys);
-        if plan.publish_close_signals {
+        if !keys.is_empty() {
             if let Err(error) = self.events.cleared_notifications(keys).await {
                 warn!(
                     ?error,
@@ -88,21 +70,18 @@ impl DaemonState {
                 );
             }
         }
-        if plan.publish_snapshot_invalidated {
-            if let Err(error) = self.publish_snapshot_invalidated().await {
-                warn!(
-                    ?error,
-                    "notification clear committed but snapshot invalidation failed"
-                );
-            }
+        // Empty clears also refresh clients whose materialized views are stale
+        if let Err(error) = self.publish_snapshot_invalidated().await {
+            warn!(
+                ?error,
+                "notification clear committed but snapshot invalidation failed"
+            );
         }
-        if plan.publish_state_changed {
-            if let Err(error) = self.publish_state_changed().await {
-                warn!(
-                    ?error,
-                    "notification clear committed but state fanout failed"
-                );
-            }
+        if let Err(error) = self.publish_state_changed().await {
+            warn!(
+                ?error,
+                "notification clear committed but state fanout failed"
+            );
         }
     }
 }
@@ -167,75 +146,54 @@ impl DaemonEventPublisher {
         }
         let notification_context = self.notification_context()?;
         let control_context = self.control_context()?;
-        let mut first_error = None;
+        let mut result = Ok(());
         for &key in keys {
-            if let Err(error) = NotificationServer::notification_closed(
-                &notification_context,
-                key.id,
-                CloseReason::Undefined as u32,
-            )
-            .await
-            {
-                record_first_error(&mut first_error, error);
-            }
-            if let Err(error) = ControlServer::notification_closed(
-                &control_context,
-                key.id,
-                key.generation,
-                CloseReason::Undefined,
-            )
-            .await
-            {
-                record_first_error(&mut first_error, error);
-            }
+            result = result.and(
+                publish_both_closes(
+                    &notification_context,
+                    &control_context,
+                    key,
+                    CloseReason::Undefined,
+                )
+                .await,
+            );
         }
-        first_error.map_or(Ok(()), Err)
+        result
     }
 
     async fn cleared_notifications(&self, keys: Vec<NotificationKey>) -> zbus::Result<()> {
         let notification_context = self.notification_context()?;
         let control_context = self.control_context()?;
-        let first_error = std::sync::Mutex::new(None);
 
-        // Contexts are reused and concurrency remains bounded for large configured stores
-        stream::iter(keys)
-            .for_each_concurrent(CLEAR_ALL_CONCURRENCY, |key| {
-                let notification_context = notification_context.clone();
-                let control_context = control_context.clone();
-                let first_error = &first_error;
-                async move {
-                    if let Err(error) = NotificationServer::notification_closed(
-                        &notification_context,
-                        key.id,
-                        CloseReason::DismissedByUser as u32,
-                    )
-                    .await
-                    {
-                        let mut first = first_error
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        record_first_error(&mut first, error);
-                    }
-                    if let Err(error) = ControlServer::notification_closed(
-                        &control_context,
-                        key.id,
-                        key.generation,
-                        CloseReason::DismissedByUser,
-                    )
-                    .await
-                    {
-                        let mut first = first_error
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        record_first_error(&mut first, error);
-                    }
-                }
+        // Drain every close even if an earlier send failed, with bounded concurrency
+        let mut pending = stream::iter(keys)
+            .map(|key| {
+                publish_both_closes(
+                    &notification_context,
+                    &control_context,
+                    key,
+                    CloseReason::DismissedByUser,
+                )
             })
-            .await;
-
-        first_error
-            .into_inner()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .map_or(Ok(()), Err)
+            .buffer_unordered(CLEAR_ALL_CONCURRENCY);
+        let mut result = Ok(());
+        while let Some(sent) = pending.next().await {
+            result = result.and(sent);
+        }
+        result
     }
+}
+
+async fn publish_both_closes(
+    notification_context: &zbus::SignalContext<'_>,
+    control_context: &zbus::SignalContext<'_>,
+    key: NotificationKey,
+    reason: CloseReason,
+) -> zbus::Result<()> {
+    let standard =
+        NotificationServer::notification_closed(notification_context, key.id, reason as u32).await;
+    // Control clients still need the generation when the standard signal fails
+    let control =
+        ControlServer::notification_closed(control_context, key.id, key.generation, reason).await;
+    standard.and(control)
 }
