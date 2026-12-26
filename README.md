@@ -121,6 +121,68 @@ activity_strip = true
 - `fit_content` lets the panel shrink with a short feed. `activity_strip` adds
   a clickable histogram above the feed. Select a bar to filter arrivals by
   time, then click it again to reset. Text search works within the selected range.
+- With `fit_content = true`, `feed_min_height` reserves 148 logical pixels by
+  default, capped by the available height. Relay uses 48 for a compact inbox.
+
+### Mixed widget rows
+
+The [Relay preset](presets/relay/README.md) uses independent rows above the
+feed. Add `rows` inside the existing `[widgets]` table to try this with the
+stock controls.
+
+```toml
+[widgets]
+rows = [
+    [{ group = "mixer", span = 2, rows = [["volume"], ["brightness"]] }, "stat.battery"],
+    ["stat.cpu", { widget = "stat.ram", span = 2 }],
+    ["media"],
+]
+```
+
+The mixer takes two thirds of the first row. Its sliders stack vertically.
+Each row divides its own width into equal columns. A plain name takes one
+column. Spans must be positive and total at most 12 per row.
+
+- Move a section with `"media"`, `"sliders"`, `"toggles"`, `"stats"` or
+  `"cards"`. Move one slider with `"volume"` or `"brightness"`.
+- Address individual items by their enabled, unique kind, such as
+  `"toggle.wifi"`, `"stat.cpu"` or `"card.notes"`. A numeric suffix such as
+  `"stat.2"` means the second configured item, counting disabled entries.
+  The item at that position must be enabled.
+- Place each control at most once. A whole section and one of its children
+  overlap. Unplaced controls follow the custom rows in `panel.widget_order`.
+  Remove `rows` or use `rows = []` to return to the normal grids.
+- Nest up to three groups. Use 1 to 48 ASCII letters, digits, hyphens or
+  underscores in a group name. The names `row` and `group` are reserved.
+  The example creates `.unixnotis-layout-mixer`.
+  All rows expose `.unixnotis-layout-row` and groups expose `.unixnotis-layout-group`.
+  Use `grid_spacing` between cells and `section_spacing` between rows.
+- Set `meter = true` on a stat to add a `.unixnotis-stat-meter` progress bar.
+  It follows percentages such as `42%` and readings such as `8/16 GB`.
+  Other text still displays with the meter hidden.
+
+### State selectors
+
+The panel can combine several classes. For example, to light the volume
+segments only while the selected player is playing, add this to your widget CSS.
+
+```css
+.unixnotis-media-playing .unixnotis-quick-slider-volume .unixnotis-quick-slider-segment.active {
+  background: #c2f869;
+}
+```
+
+| Class on `.unixnotis-panel` | When it applies |
+| --- | --- |
+| `.unixnotis-media-playing`, `.unixnotis-media-paused` | The selected player is playing or paused. Both clear when stopped or absent. |
+| `.unixnotis-panel-empty` | No active or historical notification matches the current search and time filter. |
+| `.unixnotis-has-critical` | At least one matching notification is critical, including inside a collapsed group. |
+| `.unixnotis-focused` | Keyboard focus is inside the panel. |
+| `.unixnotis-charging`, `.unixnotis-on-battery` | An enabled `builtin:battery` stat reports charging or discharging. Full, idle, missing or conflicting directions leave both off. |
+
+Power state updates on battery samples, including when the panel opens.
+It follows the slow refresh interval and the existing backoff for stable
+readings. No extra polling process is started.
 
 ### Notification layouts
 
