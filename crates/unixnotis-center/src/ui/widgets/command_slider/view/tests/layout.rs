@@ -67,3 +67,31 @@ fn slider_stack_omits_optional_rows_when_disabled() {
     assert_eq!(stack.observe_children().n_items(), 1);
     assert!(scale.next_sibling().is_none());
 }
+
+#[gtk::test]
+fn mixer_segments_follow_the_entire_range_in_both_directions() {
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, -20.0, 20.0, 1.0);
+    scale.set_value(0.0);
+    let config = SliderWidgetConfig {
+        segments: 4,
+        ..SliderWidgetConfig::default()
+    };
+    let stack = build_slider_stack(&scale, &config);
+    let row = stack
+        .first_child()
+        .expect("scale")
+        .next_sibling()
+        .expect("segment row");
+    for (value, count) in [(0.0, 2), (20.0, 4), (-10.0, 1), (-20.0, 0)] {
+        scale.set_value(value);
+        for (i, segment) in
+            std::iter::successors(row.first_child(), WidgetExt::next_sibling).enumerate()
+        {
+            assert_eq!(
+                segment.has_css_class("active"),
+                i < count,
+                "value {value}, segment {i}"
+            );
+        }
+    }
+}
