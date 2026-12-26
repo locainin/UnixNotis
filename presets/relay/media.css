@@ -1,0 +1,21 @@
+.unixnotis-media-card {
+  background: @paper;
+  color: @ink;
+  border: 1px solid @line;
+  border-radius: 11px;
+  padding: 7px 10px;
+}
+.unixnotis-media-title { font-size: 16px; font-weight: 750; }
+.unixnotis-media-artist, .unixnotis-media-position { color: @unixnotis-muted; font-size: 13px; }
+.unixnotis-panel .unixnotis-media-button, .unixnotis-panel .unixnotis-media-nav {
+  border: none;
+  padding: 5px;
+  border-radius: 50%;
+  box-shadow: none;
+  background: transparent;
+}
+.unixnotis-panel .unixnotis-media-button.primary { background: @ink; color: @paper; }
+.unixnotis-media-playing .unixnotis-media-card { background: #e2f5bc; }
+.unixnotis-media-playing .unixnotis-media-button.primary { background: @live; color: @ink; }
+.unixnotis-media-paused .unixnotis-media-card { box-shadow: inset 4px 0 #ffbd73; }
+.unixnotis-panel .unixnotis-media-button:hover, .unixnotis-panel .unixnotis-media-nav:hover { background: @orange; color: @ink; }
