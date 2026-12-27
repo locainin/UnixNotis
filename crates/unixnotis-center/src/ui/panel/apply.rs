@@ -5,6 +5,7 @@ use unixnotis_core::{PanelConfig, PanelSection};
 use super::widgets::PanelWidgets;
 
 pub fn apply_reloaded_panel_chrome(panel: &PanelWidgets, config: &PanelConfig) {
+    panel.header.place_actions(config);
     super::header::actions::apply_panel_action_config(
         &panel.header.top,
         &panel.header.actions,

@@ -4,11 +4,43 @@ use crate::ui::entry::activation::connect_default_action;
 use gtk::prelude::*;
 use unixnotis_core::{
     Action, AttributionReason, InlineReply, InlineReplyPolicy, NotificationAttribution,
-    NotificationImage, NotificationView,
+    NotificationImage, NotificationView, PopupTransition,
 };
 
 use crate::dbus::UiCommand;
 use crate::ui::entry::presentation::PopupEntryViewModel;
+
+#[gtk::test]
+fn popup_transition_uses_configured_type_and_duration() {
+    let revealer = gtk::Revealer::new();
+
+    super::configure_popup_transition(&revealer, false, PopupTransition::SlideDown, 320);
+
+    assert_eq!(
+        revealer.transition_type(),
+        gtk::RevealerTransitionType::SlideDown
+    );
+    assert_eq!(revealer.transition_duration(), 320);
+}
+
+#[gtk::test]
+fn reduced_motion_and_none_transition_disable_popup_animation() {
+    let revealer = gtk::Revealer::new();
+
+    super::configure_popup_transition(&revealer, true, PopupTransition::SlideDown, 320);
+    assert_eq!(
+        revealer.transition_type(),
+        gtk::RevealerTransitionType::None
+    );
+    assert_eq!(revealer.transition_duration(), 0);
+
+    super::configure_popup_transition(&revealer, false, PopupTransition::None, 320);
+    assert_eq!(
+        revealer.transition_type(),
+        gtk::RevealerTransitionType::None
+    );
+    assert_eq!(revealer.transition_duration(), 0);
+}
 
 #[gtk::test]
 fn close_button_dispatches_only_the_notification_dismissal() {

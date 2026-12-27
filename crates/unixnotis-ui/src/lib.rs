@@ -10,7 +10,9 @@
 
 pub mod css;
 mod cut_corner;
+mod decoration;
 pub mod icons;
 pub mod presentation;
 
 pub use cut_corner::CutCorner;
+pub use decoration::NotificationDecoration;

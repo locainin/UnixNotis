@@ -7,6 +7,32 @@ use super::{Anchor, Margins};
 /// Longest automatic popup timer accepted by the freedesktop millisecond domain
 pub const MAX_POPUP_TIMEOUT_MS: u64 = 2_147_483_647;
 
+/// Controls where caller-supplied content images appear in a popup card
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PopupImagePlacement {
+    /// Keep the current message-first layout with media below text
+    #[default]
+    BelowBody,
+    /// Put media between the title and the message body
+    AboveBody,
+    /// Keep the image out of popup cards while retaining it for the panel
+    Hidden,
+}
+
+/// Chooses the GTK revealer animation used for popup entry and removal
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PopupTransition {
+    /// Fade the card in and out
+    #[default]
+    Fade,
+    /// Reveal the card with a downward slide
+    SlideDown,
+    /// Change visibility immediately
+    None,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PopupConfig {
@@ -20,6 +46,18 @@ pub struct PopupConfig {
     pub pause_on_hover: bool,
     pub allow_click_through: bool,
     pub output: Option<String>,
+    /// Maximum visible lines for notification summaries
+    pub title_lines: u8,
+    /// Optional global body limit; omitted keeps the kind-specific defaults
+    pub body_lines: Option<u8>,
+    /// Placement of caller-supplied content images in popup cards
+    pub image_placement: PopupImagePlacement,
+    /// Number of safe actions kept as direct buttons before the overflow menu
+    pub max_primary_actions: usize,
+    /// Animation used when popup cards enter or leave the stack
+    pub transition: PopupTransition,
+    /// Duration of the selected popup transition in milliseconds
+    pub transition_duration_ms: u32,
 }
 
 impl Default for PopupConfig {
@@ -40,6 +78,12 @@ impl Default for PopupConfig {
             pause_on_hover: true,
             allow_click_through: false,
             output: None,
+            title_lines: 2,
+            body_lines: None,
+            image_placement: PopupImagePlacement::BelowBody,
+            max_primary_actions: 2,
+            transition: PopupTransition::Fade,
+            transition_duration_ms: 200,
         }
     }
 }

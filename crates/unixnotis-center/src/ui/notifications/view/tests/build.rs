@@ -116,7 +116,12 @@ fn mapped_rows_keep_adjacent_groups_separated_and_stack_inside_allocation() {
         let Some(root) = item.first_child() else {
             continue;
         };
-        let Some(stack) = root.first_child().and_downcast::<gtk::Grid>() else {
+        let Some(stack) = root
+            .first_child()
+            .and_then(|wrapper| wrapper.first_child())
+            .and_then(|top| top.next_sibling())
+            .and_downcast::<gtk::Grid>()
+        else {
             continue;
         };
         let stack_bounds = stack
@@ -218,7 +223,12 @@ fn assert_foregrounds_fill_rows(list_view: &gtk::ListView, minimum_rows: usize) 
             child = item.next_sibling();
             continue;
         };
-        let Some(stack) = root.first_child().and_downcast::<gtk::Grid>() else {
+        let Some(stack) = root
+            .first_child()
+            .and_then(|wrapper| wrapper.first_child())
+            .and_then(|top| top.next_sibling())
+            .and_downcast::<gtk::Grid>()
+        else {
             child = item.next_sibling();
             continue;
         };
@@ -359,4 +369,47 @@ fn explicit_empty_alignment_overrides_widget_dependent_default() {
 
     assert_eq!(list.empty_overlay.valign(), Align::Start);
     assert_eq!(list.empty_overlay.margin_top(), 36);
+}
+
+#[gtk::test]
+fn decoration_and_layout_changes_refresh_existing_notification_rows() {
+    let mut list = support::make_list();
+    list.seed(vec![support::notification(1, "Terminal")], Vec::new());
+    list.flush_rebuild();
+    let mut config = support::list_config();
+    config.notification_decoration.top_height = 28;
+    config.notification_decoration.bottom_height = 10;
+
+    list.apply_config(&config);
+    list.flush_rebuild();
+
+    let row = list.entries.get(&1).expect("notification should remain");
+    assert_eq!(
+        row.item.data().presentation.decoration,
+        config.notification_decoration
+    );
+
+    config.notification_decoration = unixnotis_core::NotificationDecorationConfig::default();
+    list.apply_config(&config);
+    list.flush_rebuild();
+    let row = list
+        .entries
+        .get(&1)
+        .expect("notification should remain after reset");
+    assert_eq!(row.item.data().presentation.decoration.top_height, 0);
+    assert_eq!(row.item.data().presentation.decoration.bottom_height, 0);
+
+    // A layout-only reload must refresh the same stored notification
+    config.notification_layout.body_lines = 8;
+    config.notification_layout.image_placement = unixnotis_core::PanelImagePlacement::Right;
+    list.apply_config(&config);
+    list.flush_rebuild();
+    let row = list
+        .entries
+        .get(&1)
+        .expect("notification should remain after layout change");
+    assert_eq!(
+        row.item.data().presentation.layout,
+        config.notification_layout
+    );
 }

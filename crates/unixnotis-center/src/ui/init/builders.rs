@@ -17,6 +17,8 @@ pub(super) fn build_notification_list(
         show_notification_metadata: init.config.panel.notification_metadata_visible,
         notification_metadata: init.config.panel.notification_metadata.clone(),
         notification_corners: init.config.theme.notification_corners,
+        notification_decoration: init.config.theme.notification_decoration,
+        notification_layout: init.config.panel.notification_layout,
         show_notification_thumbnails: init.config.panel.notification_thumbnails_visible,
         show_notification_avatars: init.config.panel.notification_avatars_visible,
         reduced_motion: init.config.panel.reduced_motion,

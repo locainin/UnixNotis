@@ -159,7 +159,7 @@ pub(super) fn build_identity_header(view: &PopupEntryViewModel) -> IdentityHeade
     IdentityHeader { identity, trailing }
 }
 
-pub(super) fn build_title_label(view: &PopupEntryViewModel) -> Option<gtk::Label> {
+pub(super) fn build_title_label(view: &PopupEntryViewModel, line_limit: i32) -> Option<gtk::Label> {
     if view.title.trim().is_empty() {
         return None;
     }
@@ -169,7 +169,7 @@ pub(super) fn build_title_label(view: &PopupEntryViewModel) -> Option<gtk::Label
     title.set_wrap(true);
     title.set_wrap_mode(WrapMode::WordChar);
     title.set_ellipsize(EllipsizeMode::End);
-    title.set_lines(2);
+    title.set_lines(line_limit);
     title.add_css_class("unixnotis-popup-summary");
     Some(title)
 }
@@ -221,6 +221,7 @@ pub(in crate::ui::entry) fn build_action_row(
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
     notification: unixnotis_core::NotificationKey,
     view: &PopupEntryViewModel,
+    max_primary_actions: usize,
 ) -> Option<gtk::Box> {
     if view.primary_actions.is_empty() && view.overflow_actions.is_empty() {
         return None;
@@ -228,11 +229,14 @@ pub(in crate::ui::entry) fn build_action_row(
 
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     actions.add_css_class("unixnotis-popup-actions");
-    for action in &view.primary_actions {
+    let mut available_actions = view.primary_actions.iter().chain(&view.overflow_actions);
+    for action in available_actions.by_ref().take(max_primary_actions) {
         actions.append(&build_action_button(command_tx, notification, action, None));
     }
-    if !view.overflow_actions.is_empty() {
-        actions.append(&build_overflow_menu(command_tx, notification, view));
+    // Preserve the shared model's order and policy for every remaining action
+    let overflow = available_actions.cloned().collect::<Vec<_>>();
+    if !overflow.is_empty() {
+        actions.append(&build_overflow_menu(command_tx, notification, &overflow));
     }
     Some(actions)
 }
@@ -355,7 +359,7 @@ fn build_action_button(
 fn build_overflow_menu(
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
     notification: unixnotis_core::NotificationKey,
-    view: &PopupEntryViewModel,
+    overflow_actions: &[super::super::presentation::ActionViewModel],
 ) -> gtk::MenuButton {
     let menu = gtk::MenuButton::new();
     menu.set_icon_name("view-more-symbolic");
@@ -366,7 +370,7 @@ fn build_overflow_menu(
     let popover = gtk::Popover::new();
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
     list.add_css_class("unixnotis-popup-action-overflow-list");
-    for action in &view.overflow_actions {
+    for action in overflow_actions {
         list.append(&build_action_button(
             command_tx,
             notification,

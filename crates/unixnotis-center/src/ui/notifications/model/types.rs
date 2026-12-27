@@ -45,12 +45,16 @@ pub struct NotificationList {
     pub(in crate::ui::notifications) dirty_groups: HashSet<Rc<str>>,
     // Normalized filter query for notification search in the panel header
     pub(in crate::ui::notifications) filter_query: Option<FilterQuery>,
+    pub(in crate::ui::notifications) time_slice: Option<std::ops::Range<i64>>,
     // Local close handling needs the same transient history rule as the daemon
     pub(in crate::ui::notifications) transient_to_history: bool,
     // Optional metadata lanes stay config-owned so the stock row remains compact
     pub(in crate::ui::notifications) show_notification_metadata: bool,
     pub(in crate::ui::notifications) notification_metadata: Rc<NotificationMetadataConfig>,
     pub(in crate::ui::notifications) notification_corners: CutCorners,
+    pub(in crate::ui::notifications) notification_decoration:
+        unixnotis_core::NotificationDecorationConfig,
+    pub(in crate::ui::notifications) notification_layout: unixnotis_core::PanelNotificationLayout,
     pub(in crate::ui::notifications) show_notification_thumbnails: bool,
     pub(in crate::ui::notifications) show_notification_avatars: bool,
     pub(in crate::ui::notifications) reduced_motion: bool,
@@ -64,6 +68,8 @@ pub struct NotificationListConfig {
     pub show_notification_metadata: bool,
     pub notification_metadata: NotificationMetadataConfig,
     pub notification_corners: CutCorners,
+    pub notification_decoration: unixnotis_core::NotificationDecorationConfig,
+    pub notification_layout: unixnotis_core::PanelNotificationLayout,
     pub show_notification_thumbnails: bool,
     pub show_notification_avatars: bool,
     pub reduced_motion: bool,

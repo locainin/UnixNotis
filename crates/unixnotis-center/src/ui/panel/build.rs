@@ -39,14 +39,6 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
     }
 
     let (width, height) = super::geometry::resolve_panel_size(config, monitor.as_ref(), None);
-    // Default size guides the compositor while size request constrains GTK children
-    window.set_default_size(width, height);
-    if height > 0 {
-        window.set_size_request(width, height);
-    } else {
-        window.set_size_request(width, -1);
-    }
-
     let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
     root.add_css_class(hooks::panel_shell::ROOT);
     root.set_focusable(true);
@@ -92,6 +84,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
         reload_notice,
         action_notice,
     };
+    super::geometry::size_content(&panel, width, height, config.panel.fit_content);
     // Apply motion after construction so every long-lived revealer receives the same policy
     super::motion::apply_reduced_motion(&panel, config.panel.reduced_motion);
     panel

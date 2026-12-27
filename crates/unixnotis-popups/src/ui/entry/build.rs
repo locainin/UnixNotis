@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::Align;
-use unixnotis_core::{hooks, NotificationKey, NotificationView};
+use unixnotis_core::{hooks, NotificationKey, NotificationView, PopupTransition};
 use unixnotis_ui::CutCorner;
 
 use super::super::popups::PopupHideTimer;
@@ -92,7 +92,12 @@ impl UiState {
         if let Some(reply) = build_inline_reply(notification, &view, &self.command_tx) {
             content.append(&reply);
         }
-        if let Some(actions) = build_action_row(&self.command_tx, notification.key(), &view) {
+        if let Some(actions) = build_action_row(
+            &self.command_tx,
+            notification.key(),
+            &view,
+            self.config.popups.max_primary_actions,
+        ) {
             content.append(&actions);
         }
 
@@ -114,6 +119,34 @@ impl UiState {
         root
     }
 
+    // Creation, config reload, and payload replacement share the same card composition
+    pub(in crate::ui) fn configure_popup_revealer(
+        &self,
+        revealer: &gtk::Revealer,
+        root: &gtk::Box,
+    ) {
+        configure_popup_transition(
+            revealer,
+            self.config.panel.reduced_motion,
+            self.config.popups.transition,
+            self.config.popups.transition_duration_ms,
+        );
+        let card: gtk::Widget = if self.config.theme.notification_corners.is_active() {
+            // Clip only the card so decorative bands can extend beyond its silhouette
+            CutCorner::new(root, self.config.theme.notification_corners).upcast()
+        } else {
+            root.clone().upcast()
+        };
+        let decoration_config = self.config.theme.notification_decoration;
+        if decoration_config.top_height == 0 && decoration_config.bottom_height == 0 {
+            // The default layout keeps its existing widget tree and measurements
+            revealer.set_child(Some(&card));
+        } else {
+            let decoration = unixnotis_ui::NotificationDecoration::new(&card, decoration_config);
+            revealer.set_child(Some(decoration.widget()));
+        }
+    }
+
     fn build_popup_revealer(
         &self,
         root: &gtk::Box,
@@ -122,23 +155,7 @@ impl UiState {
         // Revealers keep entry animations out of the popup list bookkeeping
         let revealer = gtk::Revealer::new();
         revealer.add_css_class("unixnotis-popup-revealer");
-        if self.config.panel.reduced_motion {
-            // Reduced motion keeps state changes immediate without hiding content
-            revealer.set_transition_type(gtk::RevealerTransitionType::None);
-            revealer.set_transition_duration(0);
-        } else {
-            // A short fade avoids geometry-heavy card animations
-            revealer.set_transition_type(gtk::RevealerTransitionType::Crossfade);
-            revealer.set_transition_duration(200);
-        }
-        if self.config.theme.notification_corners.is_active() {
-            // Explicit diagonal cuts still use the shared clipping primitive
-            let plate = CutCorner::new(root, self.config.theme.notification_corners);
-            revealer.set_child(Some(&plate));
-        } else {
-            // The default card relies on GTK CSS rounding without a custom snapshot wrapper
-            revealer.set_child(Some(root));
-        }
+        self.configure_popup_revealer(&revealer, root);
         // Visibility is driven centrally so only rows inside max_visible animate in
         revealer.set_reveal_child(false);
 
@@ -167,6 +184,28 @@ impl UiState {
 
         (revealer, visibility)
     }
+}
+
+fn configure_popup_transition(
+    revealer: &gtk::Revealer,
+    reduced_motion: bool,
+    transition: PopupTransition,
+    duration_ms: u32,
+) {
+    if reduced_motion {
+        // Accessibility policy always removes motion, regardless of theme choice
+        revealer.set_transition_type(gtk::RevealerTransitionType::None);
+        revealer.set_transition_duration(0);
+        return;
+    }
+
+    let (transition_type, duration) = match transition {
+        PopupTransition::Fade => (gtk::RevealerTransitionType::Crossfade, duration_ms),
+        PopupTransition::SlideDown => (gtk::RevealerTransitionType::SlideDown, duration_ms),
+        PopupTransition::None => (gtk::RevealerTransitionType::None, 0),
+    };
+    revealer.set_transition_type(transition_type);
+    revealer.set_transition_duration(duration);
 }
 
 fn connect_hover_events(

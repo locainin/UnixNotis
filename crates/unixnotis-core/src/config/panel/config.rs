@@ -46,6 +46,10 @@ pub struct PanelConfig {
     pub search_visible: bool,
     /// Show the compact utility action row below the header
     pub action_row_visible: bool,
+    /// Interactive distribution of notification arrival times
+    pub activity_strip: bool,
+    /// Use the panel height as a ceiling for a content-sized notification list
+    pub fit_content: bool,
     /// Disable panel motion effects without requiring GTK 4.20 media queries
     pub reduced_motion: bool,
     /// Wrap the notification list in a titled section
@@ -56,6 +60,8 @@ pub struct PanelConfig {
     pub notification_metadata_visible: bool,
     /// Text and compact templates rendered inside notification metadata lanes
     pub notification_metadata: NotificationMetadataConfig,
+    /// Text wrapping and image position within each notification card
+    pub notification_layout: super::PanelNotificationLayout,
     /// Show optional notification image thumbnails in panel rows
     pub notification_thumbnails_visible: bool,
     /// Show bounded conversation avatars in the master-style row image slot
@@ -130,11 +136,14 @@ impl Default for PanelConfig {
             search_magnifier_icon: "system-search-symbolic".to_string(),
             search_visible: false,
             action_row_visible: true,
+            activity_strip: false,
+            fit_content: false,
             reduced_motion: false,
             notification_section_visible: false,
             notification_list_expand: true,
             notification_metadata_visible: false,
             notification_metadata: NotificationMetadataConfig::default(),
+            notification_layout: super::PanelNotificationLayout::default(),
             notification_thumbnails_visible: false,
             notification_avatars_visible: true,
             clear_button_placement: PanelClearButtonPlacement::ActionRow,

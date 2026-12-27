@@ -125,10 +125,13 @@ impl NotificationList {
             needs_rebuild: false,
             dirty_groups: std::collections::HashSet::new(),
             filter_query: None,
+            time_slice: None,
             transient_to_history: config.transient_to_history,
             show_notification_metadata: config.show_notification_metadata,
             notification_metadata: Rc::new(config.notification_metadata),
             notification_corners: config.notification_corners,
+            notification_decoration: config.notification_decoration,
+            notification_layout: config.notification_layout,
             show_notification_thumbnails: config.show_notification_thumbnails,
             show_notification_avatars: config.show_notification_avatars,
             reduced_motion: config.reduced_motion,
@@ -143,6 +146,8 @@ impl NotificationList {
             != config.show_notification_metadata
             || self.notification_metadata.as_ref() != &config.notification_metadata
             || self.notification_corners != config.notification_corners
+            || self.notification_decoration != config.notification_decoration
+            || self.notification_layout != config.notification_layout
             || self.show_notification_thumbnails != config.show_notification_thumbnails
             || self.show_notification_avatars != config.show_notification_avatars
             || self.reduced_motion != config.reduced_motion;
@@ -151,6 +156,8 @@ impl NotificationList {
             self.notification_metadata = Rc::new(config.notification_metadata.clone());
         }
         self.notification_corners = config.notification_corners;
+        self.notification_decoration = config.notification_decoration;
+        self.notification_layout = config.notification_layout;
         self.show_notification_thumbnails = config.show_notification_thumbnails;
         self.show_notification_avatars = config.show_notification_avatars;
         self.reduced_motion = config.reduced_motion;

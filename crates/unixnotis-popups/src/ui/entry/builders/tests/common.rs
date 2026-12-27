@@ -34,7 +34,7 @@ fn popup_critical_badge_uses_shared_hook_and_visibility() {
 fn title_and_body_builders_keep_text_classes_and_line_limits() {
     let mut view = view_model();
 
-    let title = build_title_label(&view).expect("visible title");
+    let title = build_title_label(&view, 2).expect("visible title");
     let body = build_body_label(&view, 5).expect("visible body");
 
     assert_eq!(title.text().as_str(), "Primary title");
@@ -46,7 +46,7 @@ fn title_and_body_builders_keep_text_classes_and_line_limits() {
 
     view.title.clear();
     view.body = None;
-    assert!(build_title_label(&view).is_none());
+    assert!(build_title_label(&view, 2).is_none());
     assert!(build_body_label(&view, 3).is_none());
 }
 
@@ -111,7 +111,7 @@ fn action_row_dispatches_the_prepared_action_identity() {
     let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(1);
     let view = view_model_with_action();
     let notification = notification();
-    let row = build_action_row(&command_tx, notification.key(), &view).expect("action row");
+    let row = build_action_row(&command_tx, notification.key(), &view, 2).expect("action row");
     let button = row
         .first_child()
         .and_downcast::<gtk::Button>()
@@ -154,7 +154,7 @@ fn confirmable_popup_action_requires_two_clicks_before_dispatch() {
         label: "Archive".to_string(),
     });
     let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
-    let row = build_action_row(&command_tx, notification.key(), &view).expect("action row");
+    let row = build_action_row(&command_tx, notification.key(), &view, 2).expect("action row");
     let button = row
         .first_child()
         .and_downcast::<gtk::Button>()
@@ -213,7 +213,7 @@ fn confirmable_popup_action_stale_timer_does_not_disarm_newer_cycle() {
         label: "Archive".to_string(),
     });
     let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
-    let row = build_action_row(&command_tx, notification.key(), &view).expect("action row");
+    let row = build_action_row(&command_tx, notification.key(), &view, 2).expect("action row");
     let button = row
         .first_child()
         .and_downcast::<gtk::Button>()
@@ -288,9 +288,13 @@ fn extra_safe_action_builds_a_compact_overflow_menu() {
             key: "mute".to_string(),
             label: "Mute".to_string(),
         },
+        Action {
+            key: "mute".to_string(),
+            label: "Mute".to_string(),
+        },
     ];
     let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
-    let row = build_action_row(&command_tx, notification.key(), &view).expect("action row");
+    let row = build_action_row(&command_tx, notification.key(), &view, 2).expect("action row");
     let menu = row
         .last_child()
         .and_downcast::<gtk::MenuButton>()
@@ -301,9 +305,89 @@ fn extra_safe_action_builds_a_compact_overflow_menu() {
 }
 
 #[gtk::test]
+fn configured_primary_action_limit_moves_extra_actions_to_overflow() {
+    let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(1);
+    let mut notification = notification();
+    notification.actions = vec![
+        Action {
+            key: "default".to_string(),
+            label: "Open".to_string(),
+        },
+        Action {
+            key: "folder".to_string(),
+            label: "Open folder".to_string(),
+        },
+        Action {
+            key: "archive".to_string(),
+            label: "Archive".to_string(),
+        },
+        Action {
+            key: "mute".to_string(),
+            label: "Mute".to_string(),
+        },
+    ];
+    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+    let row =
+        build_action_row(&command_tx, notification.key(), &view, 1).expect("configured action row");
+
+    assert!(row
+        .first_child()
+        .is_some_and(|child| { child.downcast_ref::<gtk::Button>().is_some() }));
+    assert!(row
+        .last_child()
+        .is_some_and(|child| { child.downcast_ref::<gtk::MenuButton>().is_some() }));
+    let menu = row
+        .last_child()
+        .and_downcast::<gtk::MenuButton>()
+        .expect("configured overflow menu");
+    let list = menu
+        .popover()
+        .and_then(|popover| popover.child())
+        .and_downcast::<gtk::Box>()
+        .expect("configured overflow actions");
+    assert_eq!(list.observe_children().n_items(), 3);
+
+    let expanded =
+        build_action_row(&command_tx, notification.key(), &view, 3).expect("expanded action row");
+    assert_eq!(expanded.observe_children().n_items(), 4);
+    let expanded_menu = expanded
+        .last_child()
+        .and_downcast::<gtk::MenuButton>()
+        .expect("expanded overflow menu");
+    let expanded_list = expanded_menu
+        .popover()
+        .and_then(|popover| popover.child())
+        .and_downcast::<gtk::Box>()
+        .expect("expanded overflow actions");
+    assert_eq!(expanded_list.observe_children().n_items(), 1);
+    let promoted = expanded_menu
+        .prev_sibling()
+        .and_downcast::<gtk::Button>()
+        .expect("third direct action");
+    promoted.emit_clicked();
+    assert!(
+        matches!(command_rx.try_recv(), Ok(UiCommand::InvokeAction { action_key, confirmed: false, .. }) if action_key == "archive"),
+        "a promoted action must retain its original dispatch key and policy"
+    );
+
+    let menu_only =
+        build_action_row(&command_tx, notification.key(), &view, 0).expect("menu-only row");
+    assert_eq!(menu_only.observe_children().n_items(), 1);
+    assert!(menu_only
+        .first_child()
+        .is_some_and(|child| child.is::<gtk::MenuButton>()));
+    let all_direct =
+        build_action_row(&command_tx, notification.key(), &view, 4).expect("all-direct row");
+    assert_eq!(all_direct.observe_children().n_items(), 4);
+    assert!(all_direct
+        .last_child()
+        .is_some_and(|child| child.is::<gtk::Button>()));
+}
+
+#[gtk::test]
 fn empty_action_model_does_not_build_an_action_row() {
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    assert!(build_action_row(&command_tx, notification().key(), &view_model()).is_none());
+    assert!(build_action_row(&command_tx, notification().key(), &view_model(), 2).is_none());
 }
 
 #[gtk::test]

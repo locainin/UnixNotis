@@ -69,3 +69,24 @@ fn subtitle_visibility_matches_whether_configured_copy_is_present() {
     });
     assert!(!hidden_header.subtitle.is_visible());
 }
+
+#[gtk::test]
+fn activity_header_keeps_icon_controls_beside_title() {
+    let mut config = PanelConfig::default();
+    config.activity_strip = true;
+    config.focus_action.icon_only = true;
+    config.dnd_action.icon_only = true;
+    config.clear_action.icon_only = true;
+    config.width = 520;
+    let header = build_panel_header(&config);
+    assert_eq!(
+        header.action_row.parent(),
+        Some(header.top.clone().upcast())
+    );
+    config.width = 300;
+    header.place_actions(&config);
+    assert_eq!(
+        header.action_row.parent(),
+        Some(header.root.clone().upcast())
+    );
+}

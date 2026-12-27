@@ -2,7 +2,9 @@ use super::{build_popup_grid, popup_accessible_label, PopupLayout};
 use crate::ui::entry::presentation::{PopupEntryViewModel, PopupKind, ReplyPresentation};
 use crate::ui::UiState;
 use gtk::prelude::*;
-use unixnotis_core::{Config, NotificationImage, NotificationView, ThemePaths};
+use unixnotis_core::{
+    Config, ImageData, NotificationImage, NotificationView, PopupImagePlacement, ThemePaths,
+};
 use unixnotis_ui::css::CssManager;
 use unixnotis_ui::presentation::{
     BadgePresentation, SenderVisualPresentation, ThumbnailKind, TrustLevel, TrustPresentation,
@@ -104,6 +106,113 @@ fn popup_separates_application_identity_from_conversation_avatar() {
     assert!(header_row.has_css_class("unixnotis-popup-header-row"));
     assert!(message_row.has_css_class("unixnotis-popup-message-row"));
 }
+
+#[gtk::test]
+fn popup_composition_settings_control_text_and_content_image_order() {
+    let app = gtk::Application::builder()
+        .application_id("org.unixnotis.PopupCompositionSettings")
+        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk::gio::Cancellable>)
+        .expect("register composition settings application");
+    let mut config = Config::default();
+    config.popups.title_lines = 1;
+    config.popups.body_lines = Some(2);
+    config.popups.image_placement = PopupImagePlacement::AboveBody;
+    let root = std::env::temp_dir().join("unixnotis-popup-composition-settings");
+    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
+    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
+    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut notification = conversation_notification();
+    notification.image.content_image = ImageData {
+        width: 1,
+        height: 1,
+        rowstride: 4,
+        has_alpha: true,
+        bits_per_sample: 8,
+        channels: 4,
+        data: vec![1, 2, 3, 255],
+    };
+    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+
+    let rendered = build_popup_grid(
+        &mut state,
+        &notification,
+        &view,
+        PopupLayout {
+            css_class: "unixnotis-popup-communication-content",
+            body_lines: 5,
+            show_reply_note: false,
+        },
+    );
+    let message_row = rendered
+        .widget
+        .child_at(0, 1)
+        .and_downcast::<gtk::Box>()
+        .expect("message row");
+    let message = message_row
+        .last_child()
+        .and_downcast::<gtk::Box>()
+        .expect("message column");
+    let title = message
+        .first_child()
+        .and_downcast::<gtk::Label>()
+        .expect("title before above-body image");
+    let image = title
+        .next_sibling()
+        .and_downcast::<gtk::Image>()
+        .expect("above-body image");
+    let body = image
+        .next_sibling()
+        .and_downcast::<gtk::Label>()
+        .expect("body after title");
+
+    assert!(image.has_css_class("unixnotis-popup-content-image"));
+    assert_eq!(title.lines(), 1);
+    assert_eq!(body.lines(), 2);
+    assert!(rendered.has_image);
+}
+
+#[gtk::test]
+fn hidden_content_image_setting_removes_only_the_popup_image() {
+    let app = gtk::Application::builder()
+        .application_id("org.unixnotis.PopupHiddenContentImage")
+        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk::gio::Cancellable>)
+        .expect("register hidden image application");
+    let mut config = Config::default();
+    config.popups.image_placement = PopupImagePlacement::Hidden;
+    let root = std::env::temp_dir().join("unixnotis-popup-hidden-content-image");
+    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
+    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
+    let mut state = UiState::new(&app, config, root.join("config.toml"), command_tx, css);
+    let mut notification = conversation_notification();
+    notification.image.content_image = ImageData {
+        width: 1,
+        height: 1,
+        rowstride: 4,
+        has_alpha: true,
+        bits_per_sample: 8,
+        channels: 4,
+        data: vec![1, 2, 3, 255],
+    };
+    let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
+
+    let rendered = build_popup_grid(
+        &mut state,
+        &notification,
+        &view,
+        PopupLayout {
+            css_class: "unixnotis-popup-communication-content",
+            body_lines: 5,
+            show_reply_note: false,
+        },
+    );
+
+    assert!(!rendered.has_image);
+}
+
 fn view_model() -> PopupEntryViewModel {
     PopupEntryViewModel {
         kind: PopupKind::Communication,

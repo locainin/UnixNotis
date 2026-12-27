@@ -15,8 +15,9 @@ mod types;
 mod validation;
 mod widgets;
 
-pub(in crate::config) use appearance::{corners, icon_assets, theme};
+pub(in crate::config) use appearance::{corners, decorations, icon_assets, theme};
 pub use corners::CutCorners;
+pub use decorations::NotificationDecorationConfig;
 pub use diagnostics::{
     log_config_diagnostics, ConfigDiagnostic, ConfigDiagnosticKind, ConfigLoadReport,
 };

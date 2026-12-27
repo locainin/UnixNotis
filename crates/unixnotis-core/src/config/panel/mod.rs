@@ -5,6 +5,7 @@ mod config;
 mod dnd;
 mod empty;
 mod metadata;
+mod notification;
 mod sections;
 
 pub use self::actions::{
@@ -16,6 +17,7 @@ pub use self::dnd::{
 };
 pub use self::empty::EmptyStateAlignment;
 pub use self::metadata::NotificationMetadataConfig;
+pub use self::notification::{PanelImagePlacement, PanelNotificationLayout};
 pub use self::sections::{
     default_panel_section_order, default_panel_widget_order, PanelSection, PanelWidgetSection,
 };

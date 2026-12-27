@@ -66,6 +66,12 @@ impl UiState {
             // Counts are refreshed on the next open to keep the header accurate
             return;
         }
+        if self.config.panel.activity_strip {
+            self.panel
+                .header
+                .activity
+                .refresh(self.list.arrival_times());
+        }
         let counts = self.list.notification_counts();
         if self.last_count == Some(counts) {
             return;

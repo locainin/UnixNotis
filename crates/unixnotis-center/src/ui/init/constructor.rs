@@ -64,6 +64,7 @@ impl UiState {
             &panel.sections.widget_revealer,
             init.event_tx.clone(),
         );
+        panel.header.activity.connect(&init.event_tx);
         panel::header::search::connect_filter_entry(
             &panel.header.search.entry,
             init.event_tx.clone(),
@@ -105,6 +106,7 @@ impl UiState {
             panel_visible: false,
             notifications_changed_while_hidden: false,
             notification_rebuild_generation: Rc::new(Cell::new(0)),
+            reset_scroll_on_rebuild: false,
             scroll_user_generation,
             panel_visible_flag,
             work_area: None,

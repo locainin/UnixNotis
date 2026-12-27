@@ -68,7 +68,7 @@ impl NotificationList {
             && !group_changed
             && was_in_active
             && !ordering_changed
-            && self.filter_query.is_none()
+            && !self.filter_active()
             && !self.needs_rebuild
         {
             if let Some(entry) = self.entries.get(&id) {
@@ -98,6 +98,8 @@ impl NotificationList {
                     reduced_motion: self.reduced_motion,
                     metadata: self.notification_metadata.clone(),
                     card_corners: self.notification_corners,
+                    decoration: self.notification_decoration,
+                    layout: self.notification_layout,
                 };
                 // Update the row object in-place when the visible span stays identical
                 let row = super::item::RowData::notification(
@@ -221,6 +223,12 @@ impl NotificationList {
 
     pub fn total_count(&self) -> usize {
         self.active_order.len() + self.history_order.len()
+    }
+
+    pub(in crate::ui) fn set_time_slice(&mut self, slice: Option<std::ops::Range<i64>>) {
+        self.time_slice = slice;
+        self.group_ranges.clear();
+        self.request_rebuild();
     }
 
     pub fn set_filter_query(&mut self, query: &str) -> bool {

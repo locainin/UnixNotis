@@ -1,6 +1,7 @@
 //! Panel header component wiring
 
 pub(in crate::ui) mod actions;
+mod activity;
 mod build;
 pub(in crate::ui) mod dnd;
 pub(in crate::ui) mod search;

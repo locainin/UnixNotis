@@ -140,3 +140,31 @@ fn ignorable_group_chars_cover_controls_and_zero_width_marks() {
     assert!(is_ignorable_group_char('\u{FEFF}'));
     assert!(!is_ignorable_group_char('a'));
 }
+
+#[gtk::test]
+fn time_slice_intersects_search_and_restores_groups() {
+    let mut list = support::make_list();
+    let mut notes = vec![
+        support::notification(1, "Mail"),
+        support::notification(2, "Mail"),
+        support::notification(3, "Chat"),
+    ];
+    for (note, time) in notes.iter_mut().zip([100, 200, 199]) {
+        note.received_at_unix_seconds = time;
+    }
+    list.seed(notes, Vec::new());
+    list.flush_rebuild();
+    list.set_time_slice(Some(100..200));
+    list.flush_rebuild();
+    assert_eq!(list.notification_counts().matching, 2);
+    assert_eq!(list.expected_list_len(), 4);
+    list.set_filter_query("Mail");
+    list.flush_rebuild();
+    assert_eq!(list.notification_counts().matching, 1);
+    assert_eq!(list.expected_list_len(), 2);
+    list.set_time_slice(None);
+    list.flush_rebuild();
+    assert_eq!(list.notification_counts().matching, 2);
+    list.set_filter_query("");
+    assert!(!list.notification_counts().filter_active);
+}
