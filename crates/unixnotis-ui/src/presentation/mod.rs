@@ -12,7 +12,7 @@ mod text;
 mod types;
 
 pub use badges::{apply_semantic_badge, build_semantic_badge, register_semantic_badges};
-pub use build::NotificationPresentation;
+pub use build::{reusable_content, NotificationPresentation};
 pub use confirmation::connect_action_button;
 pub use interaction::{action_activation, ActionActivation};
 pub use text::{
