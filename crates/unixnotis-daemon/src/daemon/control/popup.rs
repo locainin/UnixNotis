@@ -36,14 +36,11 @@ impl ControlServer {
             .lock()
             .await
             .record_popup_delivery_stage(key, stage);
-        match update {
-            crate::store::DeliveryStageUpdate::Advanced
-            | crate::store::DeliveryStageUpdate::AlreadyAtOrBeyond => Ok(()),
-            crate::store::DeliveryStageUpdate::MissingGeneration => {
-                Err(zbus::fdo::Error::InvalidArgs(
-                    "notification generation is no longer retained".to_string(),
-                ))
-            }
+        // A close or replacement can win the race with the renderer callback
+        // The store checks the generation, so this cannot advance a newer popup
+        if update == crate::store::DeliveryStageUpdate::MissingGeneration {
+            tracing::trace!(?key, ?stage, "ignored late popup acknowledgement");
         }
+        Ok(())
     }
 }
