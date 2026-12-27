@@ -22,6 +22,23 @@ awk '
             follow(child[file, i])
     }
 
+    # Match relative #[path] components against the filenames collected by the shell
+    function normalize(path, parts, i, n, depth, result) {
+        if (path ~ /^\//) return path
+        n = split(path, parts, "/")
+        depth = 0
+        for (i = 1; i <= n; ++i) {
+            if (parts[i] == "" || parts[i] == ".") continue
+            if (parts[i] == ".." && depth && parts[depth] != "..")
+                --depth
+            else
+                parts[++depth] = parts[i]
+        }
+        result = parts[1]
+        for (i = 2; i <= depth; ++i) result = result "/" parts[i]
+        return depth ? result : "."
+    }
+
     function link_module(file) {
         if (file in sources)
             child[FILENAME, ++count[FILENAME]] = file
@@ -54,7 +71,7 @@ awk '
 
     /^[[:space:]]*#\[path[[:space:]]*=[[:space:]]*"/ {
         split($0, quoted, "\"")
-        explicit_path = quoted[2]
+        explicit_path = normalize(quoted[2])
         if (explicit_path ~ /^(\.\.\/)+tests\//)
             report(current, FNR, "test module must use its source directory tests tree")
         next
@@ -62,7 +79,7 @@ awk '
 
     /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+(r#)?[[:alnum:]_]+[[:space:]]*;/ {
         if (explicit_path != "") {
-            link_module(directory explicit_path)
+            link_module(normalize(directory explicit_path))
         } else {
             name = $0
             sub(/^.*mod[[:space:]]+(r#)?/, "", name)
