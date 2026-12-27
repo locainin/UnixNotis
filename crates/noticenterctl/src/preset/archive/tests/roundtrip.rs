@@ -1,39 +1,22 @@
 use super::super::write::{validate_export_manifest_size, validate_export_payload_sizes};
 use super::super::{read_bundle, write_bundle};
-use super::support::TempDirGuard;
 use crate::preset::config_root::{CollectedConfigFiles, PresetFileSource};
 use crate::preset::manifest::{PresetManifest, PresetManifestFile};
+use crate::preset::tests::make_source;
+use crate::test_support::TempDirGuard;
 use std::path::PathBuf;
 
 #[test]
 fn archive_round_trip_keeps_manifest_and_payload() {
     // Bundle reads should return the same file list that export wrote
     let root = TempDirGuard::new("roundtrip");
-    let config_path = root.write("config.toml", "demo = true");
-    let css_path = root.write("base.css", ".a { color: red; }");
     let bundle_path = root.path.join("demo.unixnotis");
-
+    let mut script = make_source(&root, "scripts/status", b"#!/bin/sh\n");
+    script.mode = 0o755;
+    let config = make_source(&root, "config.toml", b"demo = true");
     let collected = CollectedConfigFiles {
-        files: vec![
-            PresetFileSource {
-                relative_path: PathBuf::from("base.css"),
-                source_path: css_path,
-                size: 18,
-                mode: 0o644,
-                source_contents: b".a { color: red; }".to_vec(),
-                contents_override: None,
-            },
-            PresetFileSource {
-                relative_path: PathBuf::from("config.toml"),
-                source_path: config_path,
-                size: 11,
-                mode: 0o644,
-                source_contents: b"demo = true".to_vec(),
-                contents_override: None,
-            },
-        ],
-        skipped_symlinks: Vec::new(),
-        skipped_non_regular: Vec::new(),
+        files: vec![script, config],
+        ..Default::default()
     };
     let manifest = PresetManifest::new(
         "demo".to_string(),
@@ -41,8 +24,8 @@ fn archive_round_trip_keeps_manifest_and_payload() {
         "0.1.0".to_string(),
         vec![
             PresetManifestFile {
-                path: "base.css".to_string(),
-                size: 18,
+                path: "scripts/status".to_string(),
+                size: 10,
             },
             PresetManifestFile {
                 path: "config.toml".to_string(),
@@ -56,25 +39,24 @@ fn archive_round_trip_keeps_manifest_and_payload() {
 
     assert_eq!(bundle.manifest.bundle_name, "demo");
     assert_eq!(bundle.files.len(), 2);
+    assert_eq!(bundle.files[0].contents, b"demo = true");
+    assert_eq!(
+        bundle.files[1].relative_path,
+        PathBuf::from("scripts/status")
+    );
+    assert_eq!(bundle.files[1].mode, 0o755);
+    assert_eq!(bundle.files[1].contents, b"#!/bin/sh\n");
 }
 
 #[test]
 fn archive_round_trip_uses_overridden_file_bytes() {
     let root = TempDirGuard::new("override");
-    let config_path = root.write("config.toml", "demo = true");
     let bundle_path = root.path.join("demo.unixnotis");
-
+    let mut config = make_source(&root, "config.toml", b"demo = true");
+    config.contents_override = Some(b"demo = false\n".to_vec());
     let collected = CollectedConfigFiles {
-        files: vec![PresetFileSource {
-            relative_path: PathBuf::from("config.toml"),
-            source_path: config_path,
-            size: 12,
-            mode: 0o644,
-            source_contents: b"demo = true".to_vec(),
-            contents_override: Some(b"demo = false\n".to_vec()),
-        }],
-        skipped_symlinks: Vec::new(),
-        skipped_non_regular: Vec::new(),
+        files: vec![config],
+        ..Default::default()
     };
     let manifest = PresetManifest::new(
         "demo".to_string(),

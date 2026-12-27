@@ -3,37 +3,9 @@ use super::super::ensure_dir_fd_matches_live_path;
 use super::super::{ensure_no_symlink_ancestors, ensure_safe_target_path};
 #[cfg(target_os = "linux")]
 use crate::preset::filesystem::open_secure_dir_all;
+use crate::test_support::TempDirGuard;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(name: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "unixnotis-preset-filesystem-checks-{name}-{stamp}-{serial}"
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+use std::path::Path;
 
 #[cfg(unix)]
 #[test]

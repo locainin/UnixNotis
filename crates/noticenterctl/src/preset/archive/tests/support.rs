@@ -2,47 +2,8 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
 use tar::{EntryType, Header};
-
-static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-pub(super) struct TempDirGuard {
-    pub(super) path: PathBuf,
-}
-
-impl TempDirGuard {
-    pub(super) fn new(name: &str) -> Self {
-        // Unique temp roots keep tests isolated even when cargo runs them in parallel
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let serial = TEST_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("unixnotis-preset-archive-{name}-{stamp}-{serial}"));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    pub(super) fn write(&self, relative_path: &str, contents: &str) -> PathBuf {
-        // Test helpers build small fake config trees without touching the real config root
-        let path = self.path.join(relative_path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(&path, contents).expect("write file");
-        path
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 pub(super) fn write_raw_gzip_tar(
     bundle_path: &Path,

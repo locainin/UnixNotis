@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Cursor;
 
 use super::super::reset::{confirm_reset, run_reset_config};
-use crate::test_support::{test_env_lock, EnvGuard};
+use crate::test_support::{test_env_lock, EnvGuard, TempDirGuard};
 
 #[test]
 fn confirmation_accepts_yes_and_defaults_to_no() {
@@ -19,17 +19,9 @@ fn noninteractive_confirmation_fails_closed() {
 #[test]
 fn yes_mode_executes_reset_and_creates_shared_settings() {
     let _lock = test_env_lock();
-    let root = std::env::temp_dir().join(format!(
-        "unixnotis-cli-reset-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos()
-    ));
-    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root);
-    let config_dir = root.join("unixnotis");
-    fs::create_dir_all(&config_dir).expect("create config fixture");
+    let root = TempDirGuard::new("reset");
+    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root.path);
+    let config_dir = root.create_dir("unixnotis");
     fs::write(config_dir.join("config.toml"), "custom = true\n").expect("seed config");
 
     run_reset_config(true).expect("--yes reset should execute");
@@ -54,79 +46,44 @@ fn yes_mode_executes_reset_and_creates_shared_settings() {
         .expect("read reset directory")
         .filter_map(Result::ok)
         .any(|entry| entry.file_name().to_string_lossy().starts_with("Backup-")));
-    let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn yes_mode_rejects_invalid_settings_without_changes() {
+    assert_reset_refused(|root| {
+        root.write("unixnotis/installer.toml", "[backups\n");
+    });
+}
+
+#[test]
+fn yes_mode_rejects_non_file_settings_without_changes() {
+    assert_reset_refused(|root| {
+        root.create_dir("unixnotis/installer.toml");
+    });
+}
+
+fn assert_reset_refused(seed_settings: impl FnOnce(&TempDirGuard)) {
     let _lock = test_env_lock();
-    let root = std::env::temp_dir().join(format!(
-        "unixnotis-cli-invalid-settings-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos()
-    ));
-    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root);
-    let config_dir = root.join("unixnotis");
-    fs::create_dir_all(&config_dir).expect("create config fixture");
-    fs::write(config_dir.join("config.toml"), "custom config\n").expect("seed config");
-    fs::write(config_dir.join("installer.toml"), "[backups\n").expect("corrupt settings");
-    let before = fs::read(config_dir.join("config.toml")).expect("read config before reset");
+    let root = TempDirGuard::new("invalid-settings");
+    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root.path);
+    let config = root.write("unixnotis/config.toml", "custom config\n");
+    seed_settings(&root);
 
     let error = run_reset_config(true).expect_err("invalid settings must fail");
 
     assert!(error.to_string().contains("installer settings"));
     assert_eq!(
-        fs::read(config_dir.join("config.toml")).expect("read config after reset"),
-        before
+        fs::read(config).expect("read config after reset"),
+        b"custom config\n"
     );
-    assert_eq!(
-        fs::read_dir(&config_dir)
+    assert!(
+        !fs::read_dir(root.path.join("unixnotis"))
             .expect("read reset directory")
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with("Backup-"))
-            .count(),
-        0,
+            .any(|entry| entry
+                .expect("read directory entry")
+                .file_name()
+                .to_string_lossy()
+                .starts_with("Backup-")),
         "invalid settings must not create a backup"
     );
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn yes_mode_rejects_non_file_settings_without_changes() {
-    let _lock = test_env_lock();
-    let root = std::env::temp_dir().join(format!(
-        "unixnotis-cli-directory-settings-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos()
-    ));
-    let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &root);
-    let config_dir = root.join("unixnotis");
-    fs::create_dir_all(&config_dir).expect("create config fixture");
-    fs::write(config_dir.join("config.toml"), "custom config\n").expect("seed config");
-    fs::create_dir(config_dir.join("installer.toml")).expect("create settings directory");
-    let before = fs::read(config_dir.join("config.toml")).expect("read config before reset");
-
-    let error = run_reset_config(true).expect_err("directory settings must fail");
-
-    assert!(error.to_string().contains("installer settings"));
-    assert_eq!(
-        fs::read(config_dir.join("config.toml")).expect("read config after reset"),
-        before
-    );
-    assert_eq!(
-        fs::read_dir(&config_dir)
-            .expect("read reset directory")
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with("Backup-"))
-            .count(),
-        0,
-        "non-file settings must not create a backup"
-    );
-    let _ = fs::remove_dir_all(root);
 }

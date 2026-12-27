@@ -2,10 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::super::flow::export_preset_from;
-use super::support::TempDirGuard;
 use crate::preset::archive::read_bundle;
 use crate::preset::config_root::collect_selected_config_files_from_root;
 use crate::preset::filesystem::open_secure_dir_all;
+use crate::test_support::TempDirGuard;
 
 use super::super::script_dependencies::{
     collect_script_dependency_closure_from_root, normalize_relative_path, resolve_source_operand,
@@ -189,7 +189,7 @@ fn exact_scan_limit_still_discovers_a_required_helper() {
 fn oversized_entry_script_fails_closed_instead_of_omitting_helpers() {
     let root = TempDirGuard::new("oversized-script-entry");
     let script_size = usize::try_from(MAX_SCANNED_SCRIPT_BYTES + 1).expect("limit fits usize");
-    root.write("scripts/probe", &"#".repeat(script_size));
+    root.write("scripts/probe", "#".repeat(script_size));
 
     let error = collect_script_dependency_closure(&root.path, &[PathBuf::from("scripts/probe")])
         .err()

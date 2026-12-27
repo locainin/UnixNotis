@@ -1,3 +1,4 @@
+use crate::test_support::TempDirGuard;
 use std::path::Path;
 
 use super::{asset_path_reason, has_css_extension, read_css_file_bounded, MAX_CSS_FILE_BYTES};
@@ -21,21 +22,12 @@ fn asset_path_reason_rejects_only_lexical_root_escapes() {
 
 #[test]
 fn bounded_css_reader_accepts_the_exact_file_size_limit() {
-    let path = std::env::temp_dir().join(format!(
-        "unixnotis-exact-css-{}-{}.css",
-        std::process::id(),
-        std::thread::current().name().unwrap_or("test")
-    ));
-    std::fs::write(
-        &path,
+    let root = TempDirGuard::new("exact-css");
+    let path = root.write(
+        "base.css",
         vec![b' '; usize::try_from(MAX_CSS_FILE_BYTES).expect("limit fits usize")],
-    )
-    .expect("write exact-size CSS");
-
-    let result = read_css_file_bounded(&path);
-    let _ = std::fs::remove_file(&path);
-
-    let (bytes, metadata) = result.expect("exact-size CSS must be valid");
+    );
+    let (bytes, metadata) = read_css_file_bounded(&path).expect("exact-size CSS must be valid");
     assert_eq!(bytes.len() as u64, MAX_CSS_FILE_BYTES);
     assert_eq!(metadata.len(), MAX_CSS_FILE_BYTES);
 }

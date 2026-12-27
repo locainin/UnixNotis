@@ -1,18 +1,19 @@
 use super::super::flow::{export_preset_from, export_preset_from_with_confirm};
 use super::super::model::ExportConfirmers;
-use super::support::TempDirGuard;
 use crate::preset::archive::read_bundle;
+use crate::test_support::TempDirGuard;
 use anyhow::anyhow;
 use std::fs;
 use std::path::Path;
 use url::Url;
 
-fn confirm_external_css_refs_ok(
-    _refs: &[crate::preset::css_asset_refs::ExternalCssAssetRef],
-) -> anyhow::Result<()> {
-    // Test helper that always allows export to continue
-    Ok(())
-}
+// Tests override only the prompt whose response matters to the case
+const KEEP_PATHS: ExportConfirmers = ExportConfirmers {
+    confirm_external_css_refs: |_| Ok(()),
+    prompt_fix_host_specific_command_paths: |_| Ok(false),
+    prompt_fix_host_specific_css_asset_refs: |_| Ok(false),
+    prompt_fix_host_specific_script_paths: |_| Ok(false),
+};
 
 fn confirm_external_css_refs_err(
     _refs: &[crate::preset::css_asset_refs::ExternalCssAssetRef],
@@ -21,48 +22,6 @@ fn confirm_external_css_refs_err(
     Err(anyhow!(
         "preset export found CSS asset references that leave the UnixNotis config directory or use remote URLs"
     ))
-}
-
-fn prompt_fix_host_specific_command_paths_no(
-    _leaks: &[crate::preset::command_rules::HostSpecificCommandPath],
-) -> anyhow::Result<bool> {
-    // Decline rewrite for command path cases
-    Ok(false)
-}
-
-fn prompt_fix_host_specific_command_paths_yes(
-    _leaks: &[crate::preset::command_rules::HostSpecificCommandPath],
-) -> anyhow::Result<bool> {
-    // Accept rewrite for command path cases
-    Ok(true)
-}
-
-fn prompt_fix_host_specific_css_asset_refs_no(
-    _leaks: &[crate::preset::css_asset_refs::HostSpecificCssAssetRef],
-) -> anyhow::Result<bool> {
-    // Decline rewrite for CSS asset cases
-    Ok(false)
-}
-
-fn prompt_fix_host_specific_css_asset_refs_yes(
-    _leaks: &[crate::preset::css_asset_refs::HostSpecificCssAssetRef],
-) -> anyhow::Result<bool> {
-    // Accept rewrite for CSS asset cases
-    Ok(true)
-}
-
-fn prompt_fix_host_specific_script_paths_no(
-    _leaks: &[crate::preset::export::checks::HostSpecificScriptLeak],
-) -> anyhow::Result<bool> {
-    // Decline rewrite for script path cases
-    Ok(false)
-}
-
-fn prompt_fix_host_specific_script_paths_yes(
-    _leaks: &[crate::preset::export::checks::HostSpecificScriptLeak],
-) -> anyhow::Result<bool> {
-    // Accept rewrite for script path cases
-    Ok(true)
 }
 
 fn prompt_fix_host_specific_script_paths_err(
@@ -241,7 +200,7 @@ fn export_rejects_script_path_leaks_in_noninteractive_runs() {
     root.write("base.css", ".panel { color: red; }");
     root.write(
         "scripts/demo-widget",
-        &format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
+        format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
     );
 
     let bundle_path = root.path.join("demo.unixnotis");
@@ -251,10 +210,8 @@ fn export_rejects_script_path_leaks_in_noninteractive_runs() {
         &[],
         false,
         ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
             prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_err,
+            ..KEEP_PATHS
         },
     )
     .expect_err("reject script leak");
@@ -311,9 +268,7 @@ fn export_rejects_outside_css_asset_refs_in_noninteractive_runs() {
         false,
         ExportConfirmers {
             confirm_external_css_refs: confirm_external_css_refs_err,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_no,
+            ..KEEP_PATHS
         },
     )
     .expect_err("reject outside css asset refs without confirmation");
@@ -331,7 +286,7 @@ fn export_can_rewrite_host_specific_command_paths_in_bundle_config() {
     let script_path = root.path.join("scripts/unixnotis-thermal-stat");
     root.write(
         "config.toml",
-        &format!(
+        format!(
             "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),
@@ -346,10 +301,8 @@ fn export_can_rewrite_host_specific_command_paths_in_bundle_config() {
         &[],
         false,
         ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_yes,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_no,
+            prompt_fix_host_specific_command_paths: |_| Ok(true),
+            ..KEEP_PATHS
         },
     )
     .expect("export with rewrite");
@@ -376,7 +329,7 @@ fn export_can_keep_host_specific_command_paths_when_fix_is_declined() {
     let script_path = root.path.join("scripts/unixnotis-thermal-stat");
     root.write(
         "config.toml",
-        &format!(
+        format!(
             "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),
@@ -385,19 +338,8 @@ fn export_can_keep_host_specific_command_paths_when_fix_is_declined() {
     root.write("scripts/unixnotis-thermal-stat", "#!/bin/sh\necho 42\n");
 
     let bundle_path = root.path.join("demo.unixnotis");
-    export_preset_from_with_confirm(
-        &root.path,
-        &bundle_path,
-        &[],
-        false,
-        ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_no,
-        },
-    )
-    .expect("export without rewrite");
+    export_preset_from_with_confirm(&root.path, &bundle_path, &[], false, KEEP_PATHS)
+        .expect("export without rewrite");
 
     let bundle = read_bundle(&bundle_path).expect("read bundle");
     let config_file = bundle
@@ -424,7 +366,7 @@ fn export_can_rewrite_host_specific_css_asset_refs_to_css_relative_paths() {
     );
     root.write(
         stylesheet_relative,
-        &format!(".card {{ background-image: url(\"{asset_url}\"); }}\n"),
+        format!(".card {{ background-image: url(\"{asset_url}\"); }}\n"),
     );
     root.write("panel.css", ".panel { color: red; }");
     root.write("popup.css", ".popup { color: red; }");
@@ -438,10 +380,8 @@ fn export_can_rewrite_host_specific_css_asset_refs_to_css_relative_paths() {
         &[],
         false,
         ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_yes,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_no,
+            prompt_fix_host_specific_css_asset_refs: |_| Ok(true),
+            ..KEEP_PATHS
         },
     )
     .expect("export with css rewrite");
@@ -474,7 +414,7 @@ fn export_can_rewrite_host_specific_script_paths_in_bundle_scripts() {
     root.write("base.css", ".panel { color: red; }");
     root.write(
         "scripts/demo-widget",
-        &format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
+        format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
     );
 
     let bundle_path = root.path.join("demo.unixnotis");
@@ -484,10 +424,8 @@ fn export_can_rewrite_host_specific_script_paths_in_bundle_scripts() {
         &[],
         false,
         ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_yes,
+            prompt_fix_host_specific_script_paths: |_| Ok(true),
+            ..KEEP_PATHS
         },
     )
     .expect("export with script rewrite");
@@ -519,23 +457,12 @@ fn export_can_keep_host_specific_script_paths_when_fix_is_declined() {
     root.write("base.css", ".panel { color: red; }");
     root.write(
         "scripts/demo-widget",
-        &format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
+        format!("#!/bin/sh\necho \"{config_root_text}/assets/bg.png\"\n"),
     );
 
     let bundle_path = root.path.join("demo.unixnotis");
-    export_preset_from_with_confirm(
-        &root.path,
-        &bundle_path,
-        &[],
-        false,
-        ExportConfirmers {
-            confirm_external_css_refs: confirm_external_css_refs_ok,
-            prompt_fix_host_specific_command_paths: prompt_fix_host_specific_command_paths_no,
-            prompt_fix_host_specific_css_asset_refs: prompt_fix_host_specific_css_asset_refs_no,
-            prompt_fix_host_specific_script_paths: prompt_fix_host_specific_script_paths_no,
-        },
-    )
-    .expect("export without script rewrite");
+    export_preset_from_with_confirm(&root.path, &bundle_path, &[], false, KEEP_PATHS)
+        .expect("export without script rewrite");
 
     let bundle = read_bundle(&bundle_path).expect("read bundle");
     let script_file = bundle
