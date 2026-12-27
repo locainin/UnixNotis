@@ -48,8 +48,7 @@ fn package_launcher_target_verifies_with_matching_runtime_and_ordered_contract()
     record.desktop_provenance = package.clone();
     record.declared_executable_provenance = package.clone();
     record.runtime_executable_provenance = package;
-    let mut index = DesktopIdentityIndex::default();
-    index.index_record(record);
+    let index = DesktopIdentityIndex::from_finalized_records([record]);
     let indexed = index
         .records_for_id("org.example.Chat")
         .into_iter()
@@ -97,8 +96,7 @@ fn package_launcher_target_requires_current_binding_and_structured_arguments() {
     };
     let mut record = record_for_spec("org.example.Chat", &spec);
     record.declared_executable_identity = Some(launcher.identity);
-    let mut index = DesktopIdentityIndex::default();
-    index.index_record(record);
+    let index = DesktopIdentityIndex::from_finalized_records([record]);
     let indexed = index
         .records_for_id("org.example.Chat")
         .into_iter()
@@ -155,9 +153,7 @@ fn shared_launcher_target_does_not_merge_incompatible_application_families() {
         record.declared_executable_provenance = package.clone();
         record.runtime_executable_provenance = package.clone();
     }
-    let mut index = DesktopIdentityIndex::default();
-    index.index_record(first);
-    index.index_record(second);
+    let index = DesktopIdentityIndex::from_finalized_records([first, second]);
     let indexed = index
         .records_for_id("org.example.First")
         .into_iter()
@@ -226,8 +222,7 @@ fn launch_verification_enforces_wrapper_and_environment_limits_at_the_boundary()
             launch_spec: Some(spec),
             names: HashSet::new(),
         };
-        let mut index = DesktopIdentityIndex::default();
-        index.index_record(record);
+        let index = DesktopIdentityIndex::from_finalized_records([record]);
         let indexed = index
             .records_for_id("org.example.True")
             .into_iter()

@@ -133,7 +133,6 @@ impl DesktopRecord {
 #[derive(Debug, Clone)]
 pub(in crate::daemon::identity) struct DesktopApplicationFamily {
     pub(in crate::daemon::identity) canonical_id: String,
-    pub(in crate::daemon::identity) executable_identity: FileIdentity,
     pub(in crate::daemon::identity) records: Vec<usize>,
     pub(in crate::daemon::identity) names: HashSet<String>,
     pub(in crate::daemon::identity) system_origin: bool,

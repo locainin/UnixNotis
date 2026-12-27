@@ -56,7 +56,7 @@ impl DesktopIdentityIndex {
             .map_or_else(|| id.clone(), |value| value.to_string());
         let names = association_aliases(&desktop, &id, &display_name);
 
-        self.index_record(DesktopRecord {
+        self.index_desktop_record(DesktopRecord {
             id,
             display_name,
             badge_icon,
@@ -89,8 +89,7 @@ impl DesktopIdentityIndex {
                     .chain(record.declared_executable_path.iter())
                     .chain(record.runtime_executable_path.iter())
                     .cloned()
-            })
-            .collect::<Vec<_>>();
+            });
         let ownership = self.package_ownership.resolve_many(paths);
 
         for record in &mut self.records {
@@ -150,8 +149,7 @@ impl DesktopIdentityIndex {
                     record.runtime_executable_identity,
                 );
         }
-        self.rebuild_executable_index();
-        self.rebuild_application_families();
+        self.build_runtime_indexes();
     }
 }
 
