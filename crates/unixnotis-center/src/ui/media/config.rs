@@ -46,13 +46,26 @@ impl UiState {
             media.inherit_selection(&previous);
         }
         self.media = Some(media);
+        self.apply_pending_media();
+    }
+
+    pub(in crate::ui) fn apply_pending_media(&mut self) {
+        // Opening the panel while media is disabled must leave the snapshot available
+        if let Some(media) = self.media.as_ref().filter(|_| self.panel_visible) {
+            if let Some(infos) = self.pending_media.take() {
+                media.update(infos);
+            }
+        }
     }
 
     fn disable_media_widget(&mut self) {
         self.panel.sections.media_container.set_visible(false);
         self.clear_media_container();
-        self.media = None;
-        self.pending_media = None;
+        if let Some(media) = self.media.take() {
+            // The runtime only sends changes, and hidden updates supersede the displayed players
+            self.pending_media
+                .get_or_insert_with(|| media.into_players());
+        }
         debug!("media disabled");
     }
 

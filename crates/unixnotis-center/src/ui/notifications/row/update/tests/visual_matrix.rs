@@ -269,8 +269,9 @@ fn malformed_conversation_avatar_falls_back_to_valid_content_media() {
         channels: 4,
         data: vec![9, 8, 7, 255],
     };
+    let notification = Rc::new(notification);
     let mut data = row_data(
-        Rc::new(notification),
+        notification.clone(),
         RowFlags {
             show_avatar: true,
             show_thumbnail: true,
@@ -300,38 +301,14 @@ fn malformed_conversation_avatar_falls_back_to_valid_content_media() {
     assert!(row.card.has_css_class(hooks::panel_card::HAS_THUMBNAIL));
 
     // Disabling content thumbnails must not turn the malformed avatar into a fallback lane
-    let mut hidden_content = sample_notification();
-    hidden_content.image.sender_visual_role =
-        unixnotis_core::NotificationVisualRole::ConversationAvatar;
-    hidden_content.image.sender_visual = ImageData {
-        width: 0,
-        height: 0,
-        data: vec![1, 2, 3, 255],
-        ..ImageData::default()
-    };
-    hidden_content.image.content_image = ImageData {
-        width: 1,
-        height: 1,
-        rowstride: 4,
-        has_alpha: true,
-        bits_per_sample: 8,
-        channels: 4,
-        data: vec![9, 8, 7, 255],
-    };
     let hidden_data = row_data(
-        Rc::new(hidden_content),
+        notification,
         RowFlags {
             show_avatar: true,
             show_thumbnail: false,
             ..Default::default()
         },
     );
-    data.presentation.layout = unixnotis_core::Config::parse(
-        "[panel.notification_layout]\navatar_size = 24\nthumbnail_size = 80",
-    )
-    .expect("thumbnail size")
-    .panel
-    .notification_layout;
     update_notification_row(&row, &hidden_data, &IconResolver::new(), &command_tx);
     assert!(row.thumbnail.paintable().is_none());
     assert!(!row.thumbnail.get_visible());

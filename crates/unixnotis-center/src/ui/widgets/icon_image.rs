@@ -37,6 +37,11 @@ pub(super) fn image_from_icon_config(
             Some(image)
         }
         IconSource::Theme(icon_name) => {
+            // Optional icons should collapse instead of showing GTK's missing-image glyph
+            let display = gtk::gdk::Display::default()?;
+            if !gtk::IconTheme::for_display(&display).has_icon(&icon_name) {
+                return None;
+            }
             let image = gtk::Image::from_icon_name(&icon_name);
             image.set_pixel_size(render_size as i32);
             Some(image)

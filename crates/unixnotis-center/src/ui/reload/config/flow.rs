@@ -5,6 +5,7 @@ use unixnotis_core::{Config, ConfigDiagnostic, ThemePaths};
 use unixnotis_ui::css::CssReloadReport;
 
 use super::outcome::{ConfigReloadOutcome, ReloadFailure};
+use crate::ui::panel::geometry;
 use crate::ui::reload::notices::ReloadNoticeKind;
 use crate::ui::UiState;
 
@@ -29,6 +30,7 @@ impl UiState {
 
         // UI defaults are compared against the previous config before committing the new one
         let css = self.apply_reloaded_theme(&reload);
+        let height = geometry::configure_window(&self.panel, &reload.config, self.work_area);
         self.apply_reloaded_panel(&reload.config);
         // Media depends on panel geometry, so it needs the new width before widgets rebuild
         self.apply_media_config(&reload.config);
@@ -41,6 +43,8 @@ impl UiState {
         // Any accepted config replaces a prior rejection before CSS reports its own result
         self.clear_reload_notice(ReloadNoticeKind::Config);
         self.apply_css_reload_notice(&css);
+        // The feed receives only the space left by the new header, notices and widget sections
+        geometry::size_content(&self.panel, height, self.config.panel.fit_content);
         ConfigReloadOutcome::Applied {
             diagnostics: reload.diagnostics,
             css,

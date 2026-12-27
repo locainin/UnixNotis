@@ -38,15 +38,16 @@ async fn initial_seed_uses_candidates_only() {
     let source = Source {
         fail: Some("ListActive"),
     };
-    seed_state(&source, &tx, SeedKind::Initial)
+    let (commands, _rx) = tokio::sync::mpsc::channel(1);
+    seed_state(&source, &tx, SeedKind::Initial(commands.clone()))
         .await
         .expect("initial seed");
     assert!(matches!(
         rx.try_recv(),
         Ok(UiEvent::Seed {
-            active_order: None,
+            commands: installed,
             ..
-        })
+        }) if installed.same_channel(&commands)
     ));
 }
 

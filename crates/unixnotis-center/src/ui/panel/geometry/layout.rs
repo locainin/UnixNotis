@@ -92,6 +92,15 @@ pub(in crate::ui::panel) fn apply_anchor(
 }
 
 pub fn apply_panel_config(panel: &PanelWidgets, config: &Config, reserved: Option<Margins>) {
+    let height = configure_window(panel, config, reserved);
+    size_content(panel, height, config.panel.fit_content);
+}
+
+pub(in crate::ui) fn configure_window(
+    panel: &PanelWidgets,
+    config: &Config,
+    reserved: Option<Margins>,
+) -> i32 {
     let monitor = if let Some(output) = config.panel.output.as_ref() {
         monitor::find_monitor(output).or_else(monitor::default_monitor)
     } else {
@@ -107,7 +116,9 @@ pub fn apply_panel_config(panel: &PanelWidgets, config: &Config, reserved: Optio
     apply_anchor(&panel.window, config.panel.anchor, config.panel.margin);
 
     let (width, height) = resolve_panel_size(config, monitor.as_ref(), reserved);
-    size_content(panel, width, height, config.panel.fit_content);
+    // Media and wrapping labels need the new width before measuring vertical space
+    panel.root.set_size_request(width, -1);
+    height
 }
 
 fn feed_limits(height: i32, chrome: i32) -> (i32, i32) {
@@ -115,7 +126,8 @@ fn feed_limits(height: i32, chrome: i32) -> (i32, i32) {
     (available.min(148), available)
 }
 
-pub(in crate::ui::panel) fn size_content(panel: &PanelWidgets, width: i32, height: i32, fit: bool) {
+pub(in crate::ui) fn size_content(panel: &PanelWidgets, height: i32, fit: bool) {
+    let width = requested_panel_width(&panel.root);
     let scroller = &panel.sections.scroller;
     let fit = fit && height > 0;
     let policy = if fit {
@@ -144,7 +156,6 @@ pub(in crate::ui::panel) fn size_content(panel: &PanelWidgets, width: i32, heigh
     // request as the panel root so decorative overlay hooks cannot let wide
     // children renegotiate the layer surface
     panel.surface.set_size_request(width, -1);
-    panel.root.set_size_request(width, -1);
     // Child content sits inside theme-controlled padding and optional section
     // margins, so only the outer shell receives an exact width request
 }

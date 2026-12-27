@@ -21,15 +21,8 @@ fn popup_entry_uses_the_configured_cut_corner_primitive() {
     };
     let corners = config.theme.notification_corners;
     let config_root = std::env::temp_dir().join("unixnotis-popup-corners");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let notification = NotificationView {
         id: 1,
         generation: 1,
@@ -71,15 +64,8 @@ fn default_popup_entry_uses_the_native_rounded_card_without_a_clipper() {
         .expect("register popup rounded-card test application");
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-rounded-card");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let notification = NotificationView {
         id: 1,
         generation: 1,
@@ -120,10 +106,9 @@ fn constructor_keeps_config_path_and_starts_with_empty_runtime_collections() {
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-state");
     let config_path = config_root.join("config.toml");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
 
-    let state = UiState::new(&app, config, config_path.clone(), command_tx, css);
+    let state = UiState::new(&app, config, config_path.clone(), css);
 
     assert_eq!(state.config_path, config_path);
     assert!(state.popups.is_empty());
@@ -150,15 +135,8 @@ fn critical_popup_probe_builds_the_root_class_and_badge() {
         .expect("register popup critical probe application");
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-critical-probe");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let notification = NotificationView {
         id: 2,
         generation: 2,
@@ -210,15 +188,8 @@ fn unknown_attribution_uses_a_short_chip_without_showing_raw_provenance() {
         .expect("register popup unverified probe application");
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-unverified-probe");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let notification = NotificationView {
         id: 3,
         generation: 3,
@@ -268,15 +239,8 @@ fn conflicting_attribution_keeps_message_layout_and_uses_suspicious_chip() {
         .expect("register popup suspicious probe application");
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-suspicious-probe");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let notification = NotificationView {
         id: 4,
         generation: 4,
@@ -327,15 +291,8 @@ fn notify_send_claim_uses_one_command_line_avatar_without_app_branding() {
         .expect("register popup relay probe application");
     let config = Config::default();
     let config_root = std::env::temp_dir().join("unixnotis-popup-relay-probe");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
     let css = CssManager::new_popup(theme_paths(&config_root), config.theme.clone());
-    let mut state = UiState::new(
-        &app,
-        config,
-        config_root.join("config.toml"),
-        command_tx,
-        css,
-    );
+    let mut state = UiState::new(&app, config, config_root.join("config.toml"), css);
     let mut notification = NotificationView {
         id: 5,
         generation: 5,

@@ -45,3 +45,44 @@ fn empty_graph_collapses_without_stranding_a_filter() {
     strip.refresh(std::iter::empty());
     assert!(strip.reset.get_visible() && strip.root.get_visible());
 }
+
+#[gtk::test]
+fn stock_strip_fits_the_panel_and_paints_bars() {
+    let strip = Activity::new();
+    strip.refresh(std::iter::once(300));
+    let css = gtk::CssProvider::new();
+    css.load_from_string(
+        &[
+            unixnotis_core::DEFAULT_BASE_CSS,
+            unixnotis_core::DEFAULT_PANEL_CSS,
+        ]
+        .join("\n"),
+    );
+    let display = strip.root.display();
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let window = gtk::Window::new();
+    window.set_child(Some(&strip.root));
+    window.present();
+    let context = gtk::glib::MainContext::default();
+    while context.pending() {
+        context.iteration(false);
+    }
+    let (button, bar) = &strip.bars[BINS - 1];
+    let snapshot = gtk::Snapshot::new();
+    button.snapshot_child(bar, &snapshot);
+    let width = strip.root.measure(gtk::Orientation::Horizontal, -1).0;
+    gtk::style_context_remove_provider_for_display(&display, &css);
+    window.close();
+    assert!(
+        snapshot.to_node().is_some(),
+        "the filled bar has no visible content"
+    );
+    assert!(
+        width <= unixnotis_core::PanelConfig::default().width - 64,
+        "activity needs {width}px"
+    );
+}

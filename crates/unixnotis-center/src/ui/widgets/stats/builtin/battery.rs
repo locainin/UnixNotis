@@ -10,95 +10,61 @@ pub(super) fn read_battery() -> Option<String> {
     read_battery_from(Path::new("/sys/class/power_supply"))
 }
 
-pub(in crate::ui::widgets::stats) fn read_battery_from(root: &Path) -> Option<String> {
-    let entries = fs::read_dir(root).ok()?;
-    let mut energy_now_total = 0u64;
-    let mut energy_full_total = 0u64;
-    let mut charge_now_total = 0u64;
-    let mut charge_full_total = 0u64;
-    let mut energy_count = 0u64;
-    let mut charge_count = 0u64;
-    let mut capacity_sum = 0u64;
-    let mut capacity_count = 0u64;
-    for entry in entries.flatten() {
+fn read_battery_from(root: &Path) -> Option<String> {
+    // Accumulate in a wider type so scaling a full u64 reading by 100 stays exact
+    let mut totals = [(0_u128, 0_u128); 2];
+    let mut capacity_sum = 0;
+    let mut count = 0;
+    let mut capacity_only = false;
+
+    for entry in fs::read_dir(root).ok()?.flatten() {
         let path = entry.path();
-        let device_type = match fs::read_to_string(path.join("type")) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if device_type.trim() != "Battery" {
+        // A Bluetooth mouse can also appear here, but it cannot power the host
+        let text = |key| fs::read_to_string(path.join(key)).ok();
+        let value = |key| text(key)?.trim().parse::<u64>().ok().map(u128::from);
+        if text("type").is_none_or(|v| v.trim() != "Battery")
+            || text("scope").is_some_and(|v| v.trim() == "Device")
+            || value("present") == Some(0)
+        {
             continue;
         }
-        // Skip batteries that report not present to avoid mixing placeholder devices
-        if let Some(present) = read_power_supply_value(&path.join("present")) {
-            if present == 0 {
-                continue;
-            }
+
+        // Prefer energy and keep charge separate since their units cannot be added
+        let sample = [("energy_now", "energy_full"), ("charge_now", "charge_full")]
+            .into_iter()
+            .enumerate()
+            .find_map(|(unit, (current, max))| {
+                let now = value(current)?;
+                let full = value(max)?;
+                (full > 0).then_some((unit, now.min(full), full))
+            });
+        let capacity = value("capacity");
+        if let Some((unit, now, full)) = sample {
+            totals[unit].0 += now;
+            totals[unit].1 += full;
+            capacity_sum += capacity.unwrap_or_else(|| percent(now, full)).min(100);
+        } else if let Some(capacity) = capacity {
+            capacity_only = true;
+            capacity_sum += capacity.min(100);
+        } else {
+            continue;
         }
-        // Capture capacity regardless of unit family to support mixed-unit fallback
-        let capacity = read_power_supply_value(&path.join("capacity"));
-        // Prefer energy_* or charge_* pairs so multi-battery systems aggregate correctly
-        // Capacity alone is a last-resort fallback because it is not weighted by size
-        if let (Some(now), Some(full)) = (
-            read_power_supply_value(&path.join("energy_now")),
-            read_power_supply_value(&path.join("energy_full")),
-        ) {
-            if full > 0 {
-                energy_now_total = energy_now_total.saturating_add(now);
-                energy_full_total = energy_full_total.saturating_add(full);
-                energy_count = energy_count.saturating_add(1);
-                if let Some(capacity) = capacity {
-                    capacity_sum = capacity_sum.saturating_add(capacity);
-                    capacity_count = capacity_count.saturating_add(1);
-                }
-                continue;
-            }
-        }
-        if let (Some(now), Some(full)) = (
-            read_power_supply_value(&path.join("charge_now")),
-            read_power_supply_value(&path.join("charge_full")),
-        ) {
-            if full > 0 {
-                charge_now_total = charge_now_total.saturating_add(now);
-                charge_full_total = charge_full_total.saturating_add(full);
-                charge_count = charge_count.saturating_add(1);
-                if let Some(capacity) = capacity {
-                    capacity_sum = capacity_sum.saturating_add(capacity);
-                    capacity_count = capacity_count.saturating_add(1);
-                }
-                continue;
-            }
-        }
-        if let Some(capacity) = capacity {
-            capacity_sum = capacity_sum.saturating_add(capacity);
-            capacity_count = capacity_count.saturating_add(1);
-        }
+        count += 1;
     }
-    // Do not mix energy and charge units; fall back to capacity if mixed
-    // If both unit families are present, capacity averaging is the only safe fallback
-    if energy_full_total > 0 && charge_count == 0 {
-        // Rounded integer percent avoids floating-point drift for repeated reads
-        let percent =
-            (energy_now_total.saturating_mul(100) + energy_full_total / 2) / energy_full_total;
-        return Some(percent.to_string());
+
+    if count == 0 {
+        return None;
     }
-    if charge_full_total > 0 && energy_count == 0 {
-        // Charge-based values use the same arithmetic when energy data is absent
-        let percent =
-            (charge_now_total.saturating_mul(100) + charge_full_total / 2) / charge_full_total;
-        return Some(percent.to_string());
-    }
-    if let Some(avg) = (capacity_sum + capacity_count / 2).checked_div(capacity_count) {
-        // Average capacity is less accurate but avoids returning nothing on minimal systems
-        return Some(avg.to_string());
-    }
-    None
+    // Weight comparable packs by size, otherwise give each readable pack one vote
+    let level = match totals {
+        [(now, full), (_, 0)] | [(_, 0), (now, full)] if !capacity_only => percent(now, full),
+        _ => (capacity_sum + count / 2) / count,
+    };
+    Some(format!("{level}%"))
 }
 
-fn read_power_supply_value(path: &Path) -> Option<u64> {
-    // Simple helper that trims and parses numeric power_supply values
-    let contents = fs::read_to_string(path).ok()?;
-    contents.trim().parse::<u64>().ok()
+const fn percent(now: u128, full: u128) -> u128 {
+    (now * 100 + full / 2) / full
 }
 
 #[cfg(test)]

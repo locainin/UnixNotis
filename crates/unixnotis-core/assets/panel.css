@@ -32,6 +32,47 @@
   min-height: 32px;
 }
 
+/* The graph uses narrow buttons with full-height targets, even for an empty bin */
+.arrival-strip {
+  color: @unixnotis-muted;
+  font-size: 12px;
+}
+
+.arrival-strip button {
+  min-width: 0;
+  padding: 0 2px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: @unixnotis-accent;
+}
+
+.arrival-bin {
+  min-height: 34px;
+  border-radius: 4px;
+}
+
+.arrival-fill {
+  background: @unixnotis-accent;
+  border-radius: 3px;
+}
+
+.arrival-bin:disabled .arrival-fill {
+  background: alpha(@unixnotis-accent, 0.25);
+}
+
+.arrival-bin.selected, .arrival-bin:hover {
+  background: alpha(@unixnotis-accent, 0.2);
+}
+
+.arrival-reset:hover {
+  color: @unixnotis-text;
+}
+
+.arrival-bin.selected .arrival-fill, .arrival-bin:hover .arrival-fill {
+  background: @unixnotis-text;
+}
+
 .unixnotis-reload-notice,
 .unixnotis-action-notice {
   margin: 0 2px;

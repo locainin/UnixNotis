@@ -3,8 +3,7 @@
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use tokio::sync::{mpsc, watch};
-use tracing::warn;
+use tokio::sync::watch;
 use unixnotis_core::{
     ensure_control_api_version, log_session_bus_identity, ControlProxy, CONTROL_BUS_NAME,
     INTERNAL_DBUS_CALL_TIMEOUT,
@@ -18,12 +17,10 @@ use super::generation::{run_owner_generation, GenerationExit, PopupGenerationCon
 use crate::dbus::backoff::{
     Backoff, RetryLog, BACKOFF_BASE_MS, BACKOFF_MAX_MS, RETRY_WARN_INTERVAL_SECS,
 };
-use crate::dbus::commands::drain_offline_commands;
-use crate::dbus::{UiCommand, UiEvent};
+use crate::dbus::UiEvent;
 
 pub(super) async fn run_dbus_loop(
     sender: async_channel::Sender<UiEvent>,
-    mut command_rx: mpsc::Receiver<UiCommand>,
     mut gtk_ready_rx: watch::Receiver<bool>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
@@ -45,7 +42,6 @@ pub(super) async fn run_dbus_loop(
         let retry_delay = run_connection_once(
             &connection,
             &sender,
-            &mut command_rx,
             &mut subscribe_backoff,
             &mut subscribe_log,
             &mut gtk_ready_rx,
@@ -112,7 +108,6 @@ async fn connect_session_bus(
 async fn run_connection_once(
     connection: &Connection,
     sender: &async_channel::Sender<UiEvent>,
-    command_rx: &mut mpsc::Receiver<UiCommand>,
     subscribe_backoff: &mut Backoff,
     subscribe_log: &mut RetryLog,
     gtk_ready_rx: &mut watch::Receiver<bool>,
@@ -123,7 +118,6 @@ async fn run_connection_once(
         Ok(proxy) => proxy,
         Err(error) => {
             subscribe_log.warn_or_debug(&error, "control interface unavailable; retrying");
-            drain_offline_commands(command_rx);
             return Some(subscribe_backoff.next_sleep());
         }
     };
@@ -144,15 +138,7 @@ async fn run_connection_once(
 
     loop {
         // Wait for an owner before creating generation-scoped subscriptions
-        let owner = match wait_for_control_owner(
-            &dbus,
-            &mut owner_changes,
-            sender,
-            command_rx,
-            shutdown_rx,
-        )
-        .await
-        {
+        let owner = match wait_for_control_owner(&dbus, &mut owner_changes, shutdown_rx).await {
             OwnerWait::Ready(owner) => owner,
             OwnerWait::Disconnected => return Some(subscribe_backoff.next_sleep()),
             OwnerWait::Shutdown => return None,
@@ -169,7 +155,6 @@ async fn run_connection_once(
         let context = PopupGenerationContext::new(
             &mut owner_changes,
             sender,
-            command_rx,
             subscribe_backoff,
             subscribe_log,
             gtk_ready_rx,
@@ -216,8 +201,6 @@ enum OwnerWait {
 async fn wait_for_control_owner(
     dbus: &DBusProxy<'_>,
     owner_changes: &mut OwnerChangedStream<'_>,
-    sender: &async_channel::Sender<UiEvent>,
-    command_rx: &mut mpsc::Receiver<UiCommand>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> OwnerWait {
     let control_name =
@@ -232,18 +215,10 @@ async fn wait_for_control_owner(
     }
 
     // An unowned name is a quiet state and must not trigger seed or readiness calls
-    let _ = sender.send(UiEvent::Disconnected).await;
-    drain_offline_commands(command_rx);
     loop {
         tokio::select! {
             changed = shutdown_rx.changed() => {
                 if changed.is_ok() && *shutdown_rx.borrow() { return OwnerWait::Shutdown; }
-            }
-            command = command_rx.recv() => {
-                match command {
-                    Some(_) => warn!("dropping popup command while control has no owner"),
-                    None => return OwnerWait::Shutdown,
-                }
             }
             update = owner_changes.next() => {
                 match update {

@@ -7,8 +7,6 @@ use crate::ui::{panel, UiState};
 
 impl UiState {
     pub(in crate::ui) fn apply_reloaded_panel(&mut self, config: &Config) {
-        // Geometry goes first so later sections can size themselves from the final panel width
-        panel::geometry::apply_panel_config(&self.panel, config, self.work_area);
         panel::motion::apply_motion(&self.panel, &config.panel);
         self.auto_close.apply(
             &config.panel,

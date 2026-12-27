@@ -68,6 +68,10 @@ impl MediaWidget {
         self.parts.render_selection(&self.selection.borrow());
     }
 
+    pub(in crate::ui::media) fn into_players(self) -> Vec<MediaInfo> {
+        self.selection.take().players
+    }
+
     pub(in crate::ui::media) fn inherit_selection(&self, previous: &Self) {
         // The old shell is detached. Move both the players and the current index as one value
         self.selection.replace(previous.selection.take());

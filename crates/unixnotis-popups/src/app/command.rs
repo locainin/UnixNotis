@@ -23,7 +23,7 @@ pub struct Args {
     pub(super) config: Option<PathBuf>,
 }
 
-pub fn run(args: Args) -> Result<()> {
+pub fn run(args: Args) -> Result<glib::ExitCode> {
     register_semantic_badges().map_err(anyhow::Error::msg)?;
     let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
 
@@ -42,7 +42,6 @@ pub fn run(args: Args) -> Result<()> {
         // Bound the queue so a stalled UI cannot grow memory forever
         let (event_tx, event_rx) = async_channel::bounded(UI_EVENT_QUEUE_CAPACITY);
         let dbus_runtime = dbus::start_dbus_runtime(event_tx.clone());
-        let command_tx = dbus_runtime.command_sender();
         let shutdown = dbus_runtime.clone();
         app.connect_shutdown(move |_| {
             shutdown.request_shutdown();
@@ -59,13 +58,7 @@ pub fn run(args: Args) -> Result<()> {
         let report = css_manager.reload(css::DEFAULT_CSS);
         ui::css_reload::log_reload_failures(&report, "startup");
 
-        let mut ui = ui::UiState::new(
-            app,
-            config.clone(),
-            config_path.clone(),
-            command_tx,
-            css_manager,
-        );
+        let mut ui = ui::UiState::new(app, config.clone(), config_path.clone(), css_manager);
         ui.set_popup_event_sender(event_tx);
         // Composite readiness requires GTK state and a successful D-Bus seed
         dbus_runtime.mark_gtk_ready();
@@ -77,9 +70,8 @@ pub fn run(args: Args) -> Result<()> {
         info!("unixnotis-popups running");
     });
 
-    app.run();
-    // GTK returning means every application-owned window and main-loop source has stopped
-    Ok(())
+    // Clap already consumed --config, so GTK only needs the program name
+    Ok(app.run_with_args(&[env!("CARGO_BIN_NAME")]))
 }
 
 #[cfg(test)]

@@ -9,7 +9,6 @@
     clippy::future_not_send,
     clippy::needless_pass_by_value,
     clippy::option_if_let_else,
-    clippy::struct_field_names,
     clippy::too_many_lines,
     reason = "reviewed GTK pixel math, main-thread futures, and popup state boundaries retain stable compositor-facing behavior"
 )]
@@ -26,7 +25,7 @@ mod ui;
 #[path = "tests/support.rs"]
 mod support;
 
-fn main() -> Result<()> {
+fn main() -> Result<glib::ExitCode> {
     let args = app::Args::parse();
     app::run(args)
 }

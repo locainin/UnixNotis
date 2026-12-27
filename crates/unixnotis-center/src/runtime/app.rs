@@ -16,7 +16,7 @@ use crate::{control, media, ui};
 
 const UI_EVENT_QUEUE_CAPACITY: usize = 512;
 
-pub fn run_center(config: Config, config_path: PathBuf, theme_paths: ThemePaths) {
+pub fn run_center(config: Config, config_path: PathBuf, theme_paths: ThemePaths) -> glib::ExitCode {
     let app = gtk::Application::new(Some("com.unixnotis.Center"), Default::default());
     // Activation can fire more than once in one process
     let activation_started = Rc::new(Cell::new(false));
@@ -66,8 +66,8 @@ pub fn run_center(config: Config, config_path: PathBuf, theme_paths: ThemePaths)
         info!("unixnotis-center running");
     });
 
-    // GTK receives process arguments while daemon-provided config paths travel through the env
-    app.run();
+    // Clap already consumed --config, so GTK only needs the program name
+    app.run_with_args(&[env!("CARGO_BIN_NAME")])
 }
 
 fn build_runtime() -> Option<tokio::runtime::Runtime> {
