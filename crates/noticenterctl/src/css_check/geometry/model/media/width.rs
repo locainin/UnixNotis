@@ -42,7 +42,7 @@ impl GeometryModel {
         ))
     }
 
-    fn media_minimum_panel_width_px(&self, config: &Config) -> i64 {
+    pub(in super::super) fn media_minimum_panel_width_px(&self, config: &Config) -> i64 {
         let pressure = self.media_minimum_pressure_px(config);
         let stock = stock_geometry_model();
         let stock_config = stock_config();

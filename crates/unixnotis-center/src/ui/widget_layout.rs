@@ -168,7 +168,7 @@ impl UiState {
                     stack.upcast()
                 }
                 WidgetCell::Name(name) | WidgetCell::Spanned { widget: name, .. } => {
-                    let Some(target) = self.config.widgets.widget_target(name) else {
+                    let Ok(target) = self.config.widgets.widget_target(name) else {
                         continue;
                     };
                     let Some(child) = self.take_widget(target) else {

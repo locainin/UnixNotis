@@ -60,8 +60,28 @@ fn adjustment_diagnostics_report_safe_scalar_changes_and_hide_commands() {
 }
 
 #[test]
+fn typo_hints_only_offer_unique_sibling_fields() {
+    let fields = toml::toml! {
+        [panel]
+        width = 420
+        title = "custom"
+        [other]
+        title = "text"
+        tiles = 4
+    };
+    let schema = Value::Table(fields);
+    assert_eq!(
+        nearby_field("panel.wdith", &schema).as_deref(),
+        Some("panel.width")
+    );
+    assert_eq!(nearby_field("other.tile", &schema), None);
+    assert_eq!(nearby_field("other.wdith", &schema), None);
+    assert_eq!(nearby_field("panel.custm", &schema), None);
+}
+
+#[test]
 fn unknown_key_diagnostic_uses_stable_code_and_warning_kind() {
-    let diagnostic = unknown_key_diagnostic("panel.search_visble".to_string());
+    let diagnostic = unknown_key_diagnostic("panel.search_visble".to_string(), None);
 
     assert_eq!(diagnostic.code, "config.unknown-key");
     assert_eq!(diagnostic.kind, ConfigDiagnosticKind::Warning);
@@ -214,8 +234,8 @@ fn capture_logs(action: impl FnOnce()) -> String {
 #[test]
 fn diagnostic_logger_emits_each_current_diagnostic() {
     let diagnostics = vec![
-        unknown_key_diagnostic("panel.unknown".to_string()),
-        unknown_key_diagnostic("media.unknown".to_string()),
+        unknown_key_diagnostic("panel.unknown".to_string(), None),
+        unknown_key_diagnostic("media.unknown".to_string(), None),
     ];
 
     let rendered = capture_logs(|| log_config_diagnostics(&diagnostics));

@@ -24,6 +24,20 @@ pub struct ThemePaths {
     pub media_css: PathBuf,
 }
 
+impl ThemePaths {
+    /// Pair each configured file with its matching embedded fallback in load order
+    #[must_use]
+    pub fn into_layers(self) -> [(PathBuf, &'static str); 5] {
+        [
+            (self.base_css, crate::DEFAULT_BASE_CSS),
+            (self.panel_css, crate::DEFAULT_PANEL_CSS),
+            (self.popup_css, crate::DEFAULT_POPUP_CSS),
+            (self.widgets_css, crate::DEFAULT_WIDGETS_CSS),
+            (self.media_css, crate::DEFAULT_MEDIA_CSS),
+        ]
+    }
+}
+
 impl Config {
     /// Resolve the config directory that should anchor relative theme paths
     ///

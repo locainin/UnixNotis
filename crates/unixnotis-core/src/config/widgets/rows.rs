@@ -46,7 +46,9 @@ pub enum WidgetTarget {
 }
 
 impl WidgetTarget {
-    const fn section(self) -> PanelWidgetSection {
+    /// Grid that owns this target when it is outside a custom row
+    #[must_use]
+    pub const fn section(self) -> PanelWidgetSection {
         match self {
             Self::Section(section) => section,
             Self::Volume | Self::Brightness => PanelWidgetSection::Sliders,
@@ -65,40 +67,50 @@ impl WidgetTarget {
 
 impl WidgetsConfig {
     /// Resolve a kind or one-based config position to a zero-based visible grid slot
-    #[must_use]
-    pub fn widget_target(&self, name: &str) -> Option<WidgetTarget> {
+    ///
+    /// # Errors
+    ///
+    /// Reports disabled, missing and ambiguous targets with their configuration positions
+    pub fn widget_target(&self, name: &str) -> Result<WidgetTarget, String> {
         use PanelWidgetSection as Section;
         use WidgetTarget as Target;
         match name {
-            "media" => Some(Target::Section(Section::Media)),
-            "sliders" => Some(Target::Section(Section::Sliders)),
-            "stats" => Some(Target::Section(Section::Stats)),
-            "toggles" => Some(Target::Section(Section::Toggles)),
-            "cards" => Some(Target::Section(Section::Cards)),
-            "volume" if self.volume.enabled => Some(Target::Volume),
-            "brightness" if self.brightness.enabled => Some(Target::Brightness),
-            _ => {
-                let (family, key) = name.split_once('.')?;
-                match family {
-                    "stat" => slot(
-                        key,
-                        self.stats.iter().map(|s| (s.enabled, s.kind.as_deref())),
-                    )
-                    .map(Target::Stat),
-                    "toggle" => slot(
-                        key,
-                        self.toggles.iter().map(|t| (t.enabled, t.kind.as_deref())),
-                    )
-                    .map(Target::Toggle),
-                    "card" => slot(
-                        key,
-                        self.cards.iter().map(|c| (c.enabled, c.kind.as_deref())),
-                    )
-                    .map(Target::Card),
-                    _ => None,
-                }
+            "media" => Ok(Target::Section(Section::Media)),
+            "sliders" => Ok(Target::Section(Section::Sliders)),
+            "stats" => Ok(Target::Section(Section::Stats)),
+            "toggles" => Ok(Target::Section(Section::Toggles)),
+            "cards" => Ok(Target::Section(Section::Cards)),
+            "volume" if self.volume.enabled => Ok(Target::Volume),
+            "brightness" if self.brightness.enabled => Ok(Target::Brightness),
+            "volume" | "brightness" => {
+                Err(format!("is disabled. Set widgets.{name}.enabled = true"))
             }
+            _ => match name.split_once('.') {
+                Some(("stat", key)) => slot(
+                    "stat",
+                    key,
+                    self.stats.iter().map(|s| (s.enabled, s.kind.as_deref())),
+                )
+                .map(Target::Stat),
+                Some(("toggle", key)) => slot(
+                    "toggle",
+                    key,
+                    self.toggles.iter().map(|t| (t.enabled, t.kind.as_deref())),
+                )
+                .map(Target::Toggle),
+                Some(("card", key)) => slot(
+                    "card",
+                    key,
+                    self.cards.iter().map(|c| (c.enabled, c.kind.as_deref())),
+                )
+                .map(Target::Card),
+                _ => Err(
+                    "is unknown. Use a section, volume, brightness, stat.*, toggle.* or card.*"
+                        .into(),
+                ),
+            },
         }
+        .map_err(|reason| format!("widgets.rows target '{name}' {reason}"))
     }
 
     pub(in crate::config) fn validate_rows(&self) -> Result<(), String> {
@@ -147,7 +159,7 @@ impl WidgetsConfig {
                         self.check_group(rows, depth + 1, used)?;
                     }
                     WidgetCell::Name(name) | WidgetCell::Spanned { widget: name, .. } => {
-                        let target = self.widget_target(name).ok_or_else(|| format!("widgets.rows target '{name}' is unknown, disabled or ambiguous. Use an enabled kind or a one-based position such as stat.2"))?;
+                        let target = self.widget_target(name)?;
                         if used.iter().any(|item| item.overlaps(target)) {
                             return Err(format!(
                                 "widgets.rows target '{name}' overlaps an earlier placement"
@@ -162,23 +174,65 @@ impl WidgetsConfig {
     }
 }
 
-fn slot<'a>(key: &str, items: impl Iterator<Item = (bool, Option<&'a str>)>) -> Option<i32> {
-    // Disabled entries keep their configuration position but have no FlowBox child
+fn slot<'a>(
+    family: &str,
+    key: &str,
+    items: impl ExactSizeIterator<Item = (bool, Option<&'a str>)> + Clone,
+) -> Result<i32, String> {
+    // Disabled entries keep their config position but have no FlowBox child
     let position = key.parse::<usize>().ok();
     let mut found = None;
-    let visible = items.enumerate().filter(|(_, (enabled, _))| *enabled);
-    for (index, (original, (_, kind))) in visible.enumerate() {
-        let matches = match position {
-            Some(number) => number == original + 1,
-            None => !key.is_empty() && kind == Some(key),
-        };
-        if matches {
-            // Repeated kinds require an explicit position
-            if found.is_some() {
-                return None;
+    let mut disabled = None;
+    let mut visible = 0;
+    for (index, (enabled, kind)) in items.clone().enumerate() {
+        let number = index + 1;
+        let matches = position.map_or(!key.is_empty() && kind == Some(key), |n| n == number);
+        if enabled {
+            if matches {
+                if let Some((first, _)) = found {
+                    return Err(format!(
+                        "is ambiguous. Use {family}.{first} or {family}.{number}"
+                    ));
+                }
+                found = Some((number, visible));
             }
-            found = i32::try_from(index).ok();
+            visible += 1;
+        } else if matches {
+            disabled = Some(number);
         }
     }
-    found
+    if let Some((_, slot)) = found {
+        return Ok(slot);
+    }
+    if let Some(number) = disabled {
+        return Err(format!(
+            "is disabled. Set enabled = true on entry {number} in widgets.{family}s"
+        ));
+    }
+    if position.is_some() {
+        return Err(format!(
+            "is out of range. Positions start at 1 and widgets.{family}s has only {} entries",
+            items.len()
+        ));
+    }
+
+    // Build examples only for errors, using positions even when kinds are repeated
+    let options = items
+        .enumerate()
+        .filter(|(_, (enabled, _))| *enabled)
+        .map(|(index, (_, kind))| {
+            let number = index + 1;
+            match kind {
+                Some(kind) => format!("{family}.{number} ({family}.{kind})"),
+                None => format!("{family}.{number}"),
+            }
+        })
+        .collect::<Vec<_>>();
+    if options.is_empty() {
+        return Err(format!("has no enabled entries in widgets.{family}s"));
+    }
+    Err(format!(
+        "is unknown. Enabled entries include {}",
+        options.join(", ")
+    ))
 }

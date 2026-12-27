@@ -117,7 +117,8 @@ impl<'de> Deserialize<'de> for RuleUrgency {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
-#[serde(default)]
+// Ignoring a misspelled filter would broaden the remaining actions to unrelated notifications
+#[serde(default, deny_unknown_fields)]
 pub struct RuleConfig {
     /// Optional rule name for logging or debugging
     pub name: Option<String>,

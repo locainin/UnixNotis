@@ -5,6 +5,9 @@ impl GeometryModel {
         // Layout and button aliases refer to the same widget on both axes
         Some(match class_name {
             ".unixnotis-panel" => &mut self.panel,
+            ".unixnotis-layout-row" => &mut self.layout_row,
+            ".unixnotis-layout-group" => &mut self.layout_group,
+            ".unixnotis-quick-slider" => &mut self.slider,
             ".unixnotis-toggle-section" => &mut self.toggle_section,
             ".unixnotis-toggle-grid" => &mut self.toggle_grid,
             ".unixnotis-toggle" => &mut self.toggle_item,

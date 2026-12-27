@@ -25,7 +25,7 @@ pub(in crate::preset) fn run_import(
     let config_dir = Config::default_config_dir().context("resolve config directory")?;
     // CLI import accepts a missing extension and can append it after confirmation
     let input_path = resolve_cli_bundle_path(input_path)?;
-    let prepared = prepare_import(
+    let plan = prepare_import(
         &config_dir,
         &input_path,
         except,
@@ -38,15 +38,14 @@ pub(in crate::preset) fn run_import(
     )?;
 
     if dry_run {
-        let summary = build_summary(&prepared.plan, None, true);
+        let summary = build_summary(&plan, None, true);
         print_summary(&summary)?;
         return Ok(());
     }
 
-    let (backup_dir, css_check_result) = commit_import_plan(&config_dir, &prepared.plan, || {
-        post_import_css_check(&config_dir)
-    })?;
-    let summary = build_summary(&prepared.plan, backup_dir, false);
+    let (backup_dir, css_check_result) =
+        commit_import_plan(&config_dir, &plan, || post_import_css_check(&config_dir))?;
+    let summary = build_summary(&plan, backup_dir, false);
     print_summary(&summary)?;
 
     if let Err(err) = css_check_result {

@@ -118,7 +118,7 @@ where
     G: FnOnce(&ImportedExecContent, bool) -> Result<()>,
 {
     // Tests inject a fixed answer here so the import plan can be checked without terminal prompts
-    let prepared = prepare_import(
+    let plan = prepare_import(
         config_dir,
         input_path,
         except,
@@ -129,13 +129,13 @@ where
 
     if dry_run {
         // Dry-run reports the exact write plan without creating backups or files
-        return Ok(build_summary(&prepared.plan, None, true));
+        return Ok(build_summary(&plan, None, true));
     }
 
     // Test helpers do not run css-check, but they still use the same staged apply and commit flow
-    let transaction = apply_import_plan(config_dir, &prepared.plan)?;
+    let transaction = apply_import_plan(config_dir, &plan)?;
     let backup_dir = finalize_import_transaction(transaction)?;
-    Ok(build_summary(&prepared.plan, backup_dir, false))
+    Ok(build_summary(&plan, backup_dir, false))
 }
 
 fn confirm_import_external_css_refs_for_tests(external_refs: &[ExternalCssAssetRef]) -> Result<()> {

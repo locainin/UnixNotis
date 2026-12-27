@@ -1,6 +1,6 @@
 //! Collected geometry state and final panel budget warnings
 
-use unixnotis_core::Config;
+use unixnotis_core::{Config, PanelWidgetSection, WidgetTarget};
 
 use super::box_metrics::BoxMetrics;
 use super::constants::WIDTH_WARNING_TOLERANCE_PX;
@@ -10,6 +10,9 @@ use super::fixed_grid::Grid;
 pub(in crate::css_check) struct GeometryModel {
     // Panel chrome is the first width budget every child must fit inside
     pub(super) panel: BoxMetrics,
+    pub(super) layout_row: BoxMetrics,
+    pub(super) layout_group: BoxMetrics,
+    pub(super) slider: BoxMetrics,
     // Toggle widths are tracked as section, grid, and item layers
     pub(super) toggle_section: BoxMetrics,
     pub(super) toggle_grid: BoxMetrics,
@@ -49,18 +52,39 @@ pub(in crate::css_check) struct GeometryModel {
 
 impl GeometryModel {
     pub(in crate::css_check) fn finalize_warnings(&self, config: &Config) -> Vec<String> {
-        // Keep warnings in panel order, independent of stylesheet rule order
-        [
-            Grid::Toggles.warning(self, config),
-            Grid::Stats.warning(self, config),
-            Grid::Cards.warning(self, config),
-            self.media_width_warning(config),
-            self.media_height_warning(config),
-            self.media_art_target_warning(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        let mut warnings = Vec::new();
+        let mut placed = Vec::new();
+        for (index, cells) in config.widgets.rows.iter().enumerate() {
+            let Some(width) = self.row_width(config, cells, &mut placed) else {
+                continue;
+            };
+            if let Some(warning) = width_warning(
+                &format!("widget row {}", index + 1),
+                width + self.panel.inner_insets_px(),
+                config.panel.width,
+                "adjust column spans, gaps or widget minimum widths",
+            ) {
+                warnings.push(warning);
+            }
+        }
+        // A moved control no longer consumes space in its original grid
+        for grid in [Grid::Toggles, Grid::Stats, Grid::Cards] {
+            warnings.extend(grid.warning(self, config, &placed));
+        }
+        if !placed.contains(&WidgetTarget::Section(PanelWidgetSection::Media)) {
+            warnings.extend(self.media_width_warning(config));
+        }
+        if Self::has_remaining_slider(config, &placed) {
+            warnings.extend(width_warning(
+                "slider",
+                self.slider.outer_width_px(0) + self.panel.inner_insets_px(),
+                config.panel.width,
+                "reduce the slider minimum width or its horizontal insets",
+            ));
+        }
+        warnings.extend(self.media_height_warning(config));
+        warnings.extend(self.media_art_target_warning());
+        warnings
     }
 }
 

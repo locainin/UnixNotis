@@ -61,7 +61,7 @@ fn import_skips_css_asset_warning_for_excluded_stylesheet() {
         ],
     );
 
-    let import_root = TempDirGuard::new("excluded-css-warning-import");
+    let import_root = profile_with_theme("excluded-css-warning-import");
     let summary = import_preset_into_with_confirm(
         &import_root.path,
         &bundle_path,
@@ -128,7 +128,7 @@ fn external_css_override_still_routes_findings_through_confirmation() {
         "2026-07-18T00:00:00Z",
         &[("config.toml", "config.toml"), ("base.css", "base.css")],
     );
-    let import_root = TempDirGuard::new("external-css-override-import");
+    let import_root = profile_with_theme("external-css-override-import");
 
     let summary = import_preset_into_with_policy_and_confirm(
         &import_root.path,
@@ -171,7 +171,7 @@ fn import_materializes_data_images_before_publishing_stylesheets() {
         "2026-07-18T00:00:00Z",
         &[("config.toml", "config.toml"), ("base.css", "base.css")],
     );
-    let import_root = TempDirGuard::new("data-css-image-import");
+    let import_root = profile_with_theme("data-css-image-import");
 
     let summary = import_preset_into(&import_root.path, &bundle_path, &[], false)
         .expect("import bounded data image");

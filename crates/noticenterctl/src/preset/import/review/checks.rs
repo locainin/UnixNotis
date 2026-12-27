@@ -37,13 +37,13 @@ pub(in crate::preset::import) fn review_import_config<'a>(
     config_dir: &Path,
     config_bytes: &[u8],
     mut files: Vec<&'a BundleFile>,
-) -> Result<ImportedExecContent<'a>> {
+) -> Result<(ImportedExecContent<'a>, ThemePaths)> {
     let config_text =
         std::str::from_utf8(config_bytes).context("preset config.toml is not valid UTF-8")?;
     // Apply runtime limits before inspecting explicit fields from the same bounded input
     let config =
         Config::parse(config_text).context("parse bundled config.toml for import validation")?;
-    validate_import_config_paths(config_dir, &config)?;
+    let paths = validate_import_config_paths(config_dir, &config)?;
 
     // Only the original document distinguishes explicitly supplied commands from defaults
     let document: Value =
@@ -54,7 +54,7 @@ pub(in crate::preset::import) fn review_import_config<'a>(
     if commands.is_empty() && !files.iter().any(|file| import_file_looks_executable(file)) {
         files.clear();
     }
-    Ok(ImportedExecContent { commands, files })
+    Ok((ImportedExecContent { commands, files }, paths))
 }
 
 fn validate_imported_icon_assets(document: &Value, bundle_files: &[&BundleFile]) -> Result<()> {
@@ -84,11 +84,12 @@ fn validate_imported_icon_assets(document: &Value, bundle_files: &[&BundleFile])
 pub(in crate::preset::import) fn validate_import_config_paths(
     config_dir: &Path,
     config: &Config,
-) -> Result<()> {
+) -> Result<ThemePaths> {
     // Use the same containment rules before review and after reading back the live config
     let theme_paths = config.resolve_theme_paths_from(config_dir);
     validate_resolved_theme_paths_stay_in_root(config_dir, &theme_paths)?;
-    validate_config_command_paths_stay_in_root(config_dir, config, "preset import blocked")
+    validate_config_command_paths_stay_in_root(config_dir, config, "preset import blocked")?;
+    Ok(theme_paths)
 }
 
 fn validate_resolved_theme_paths_stay_in_root(
