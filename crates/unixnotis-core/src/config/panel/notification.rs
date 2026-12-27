@@ -35,6 +35,10 @@ pub struct PanelNotificationLayout {
     pub row_spacing: u8,
     /// Side of the conversation avatar slot in logical pixels
     pub avatar_size: u8,
+    /// Gap between message rows in logical pixels
+    pub text_spacing: u8,
+    /// Gap between the lead visual and message in logical pixels
+    pub image_spacing: u8,
     /// Side of the content image or decorative sender slot in logical pixels
     pub thumbnail_size: u8,
     pub title_lines: u8,
@@ -53,6 +57,8 @@ impl Default for PanelNotificationLayout {
             row_spacing: 8,
             avatar_size: 56,
             thumbnail_size: 56,
+            text_spacing: 2,
+            image_spacing: 8,
             title_lines: 2,
             body_lines: 5,
             inline_actions: false,
