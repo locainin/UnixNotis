@@ -36,7 +36,7 @@ fn active_startup_line(line: &str) -> Option<&str> {
 }
 
 fn lua_string(value: &str) -> String {
-    // Commands are static today, but escaping keeps this helper safe if inputs grow later
+    // Escape the shell command a second time for the enclosing Lua string
     let mut quoted = String::from("\"");
     for character in value.chars() {
         match character {

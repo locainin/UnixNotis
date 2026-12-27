@@ -20,7 +20,7 @@ pub(in crate::service_manager) fn is_safe_env_name(name: &str) -> bool {
         && chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric())
 }
 
-pub(in crate::service_manager) fn shell_quote_path(path: &Path) -> String {
+pub fn shell_quote_path(path: &Path) -> String {
     shell_quote(&path.display().to_string())
 }
 

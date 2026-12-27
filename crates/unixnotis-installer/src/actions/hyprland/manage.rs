@@ -11,6 +11,7 @@ use super::paths::{
 };
 use super::write_target::resolve_hyprland_write_path;
 use crate::paths::format_with_home;
+use crate::service_manager::contract::shell_quote_path;
 use crate::write_target::reject_unsafe_write_target;
 use unixnotis_core::filesystem::write_file_atomic_preserving_mode;
 
@@ -48,7 +49,12 @@ pub(in crate::actions) fn ensure_hyprland_autostart(ctx: &mut ActionContext) {
         if has_startup_command(&stripped, &command) {
             continue;
         }
-        additions.push(hyprland_startup_line(target.syntax, &command));
+        // Match manual commands first, then anchor the managed helper outside the shell PATH
+        let bin = shell_quote_path(&ctx.paths.bin_dir);
+        additions.push(hyprland_startup_line(
+            target.syntax,
+            &format!("{bin}/{command}"),
+        ));
     }
 
     if additions.is_empty() {
