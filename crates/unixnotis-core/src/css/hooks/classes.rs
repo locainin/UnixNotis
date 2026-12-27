@@ -206,6 +206,8 @@ pub mod info_card {
 }
 
 pub mod popup_card {
+    pub const PROGRESS: &str = "unixnotis-popup-progress";
+    pub const CUSTOM_ROW: &str = "unixnotis-popup-custom-row";
     pub const HAS_ACTIONS: &str = "unixnotis-popup-card-has-actions";
     pub const HAS_BODY: &str = "unixnotis-popup-card-has-body";
     pub const HAS_ICON: &str = "unixnotis-popup-card-has-icon";

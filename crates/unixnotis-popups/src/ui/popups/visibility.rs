@@ -153,7 +153,8 @@ impl UiState {
 fn card_settings_changed(previous: &Config, current: &Config) -> bool {
     let old = &previous.popups;
     let new = &current.popups;
-    old.title_lines != new.title_lines
+    old.layout != new.layout
+        || old.title_lines != new.title_lines
         || old.body_lines != new.body_lines
         || old.timestamp_visible != new.timestamp_visible
         || old.avatar_size != new.avatar_size
