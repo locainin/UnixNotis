@@ -1,0 +1,95 @@
+# Relay • A compact control panel with independent mixer and status columns
+[panel]
+anchor = "left"
+width = 560
+height = 88
+fit_content = true
+feed_min_height = 48
+clock = true
+title = "%H:%M"
+subtitle = "RELAY   /   %a  %d %b"
+count_visible = false
+actions_in_header = true
+action_order = ["search", "widgets", "dnd", "clear", "close"]
+focus_action = { label = "Mixer", icon = "view-grid-symbolic" }
+dnd_action = { label = "Quiet" }
+clear_action = { label = "Clear", icon = "user-trash-symbolic" }
+clear_button_placement = "notification-header"
+notification_section_visible = true
+recent_notifications_label = "INBOX"
+section_order = ["widgets", "notifications"]
+empty_text = "✓   All caught up"
+empty_alignment = "center"
+empty_offset_top = 0
+no_matching_text = "No matches"
+search_placeholder = "Find in inbox"
+reveal_duration_ms = 140
+dnd_menu_triggers = ["right-click", "long-press", "keyboard"]
+dnd_menu_choices = [
+    { mode = "duration", label = "25 minutes", minutes = 25 },
+    { mode = "duration", label = "90 minutes", minutes = 90 },
+    { mode = "tomorrow", label = "Until 8 tomorrow", hour = 8, minute = 0 },
+    { mode = "indefinite", label = "Until I turn it off" },
+]
+
+[panel.margin]
+top = 18
+left = 18
+bottom = 18
+
+[panel.notification_layout]
+grouping = "flat"
+row_spacing = 5
+avatar_size = 34
+body_lines = 3
+inline_actions = true
+
+[popups]
+anchor = "bottom-left"
+width = 380
+max_visible = 3
+body_lines = 3
+avatar_size = 34
+transition = "slide_up"
+transition_duration_ms = 160
+
+[widgets]
+rows = [
+    [{ group = "mixer", span = 2, rows = [["volume"], ["brightness"]] }, "stat.battery"],
+    ["stat.cpu", { widget = "stat.ram", span = 2 }],
+    ["media"],
+]
+grid_spacing = 7
+section_spacing = 7
+refresh_interval_ms = 2000
+refresh_interval_slow_ms = 3500
+toggles = []
+stats = [
+    { enabled = true, kind = "cpu", label = "CPU", min_height = 0, meter = true, cmd = { mode = "direct", program = "builtin:cpu" } },
+    { enabled = true, kind = "ram", label = "MEMORY", min_height = 0, meter = true, cmd = { mode = "direct", program = "builtin:memory" } },
+    { enabled = true, kind = "battery", label = "BATTERY", min_height = 0, meter = true, cmd = { mode = "direct", program = "builtin:battery" } },
+]
+
+[widgets.volume]
+segments = 28
+show_sublabels = false
+
+[widgets.brightness]
+segments = 28
+show_sublabels = false
+
+[media]
+layout = "showcase"
+art_size_px = 44
+art_position = "start"
+card_height_px = 70
+show_source = false
+collapse_missing_art = true
+collapse_missing_artist = true
+controls_position = "side"
+
+[theme]
+card_radius = 10
+border_width = 0
+surface_alpha = 1.0
+card_alpha = 1.0

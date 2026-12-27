@@ -1,0 +1,13 @@
+.unixnotis-stat-card, .unixnotis-info-card {
+  background: @unixnotis-card-base;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+.unixnotis-stat-header { color: @unixnotis-muted; font-size: 13px; font-weight: bold; }
+.unixnotis-stat-value { color: @foam; font-size: 18px; font-weight: bold; }
+.unixnotis-stat-kind-battery .unixnotis-stat-value { color: @unixnotis-accent; }
+.unixnotis-info-title { color: @unixnotis-accent; font: bold 12px "JetBrains Mono", monospace; letter-spacing: 1px; }
+.unixnotis-info-body { color: @unixnotis-text; font-size: 14px; }
+.unixnotis-panel .unixnotis-toggle { padding: 8px; }
+.unixnotis-panel .unixnotis-toggle-kind-return { background: @foam; color: @unixnotis-surface-base; }
+.unixnotis-panel .unixnotis-toggle-kind-return:hover { background: @unixnotis-accent; }

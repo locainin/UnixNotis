@@ -1,0 +1,51 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="512" height="180" viewBox="0 0 512 180" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#79c2b3"/><stop offset="1" stop-color="#1f6672"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#08252d" stop-opacity=".8"/><stop offset="1" stop-color="#08252d" stop-opacity="0"/>
+    </linearGradient>
+    <path id="pine" d="M0 0L-2 8H-1L-5 15L-3 14L-7 21L-4 20L-9 28L-5 27L-11 36L-2 34V41H2V34L10 36L5 27L8 28L4 19L7 21L3 14L5 15L1 8H2Z"/>
+  </defs>
+  <!-- Ridges across the bay -->
+  <path fill="#4b8082" opacity=".44" d="M0 72L96 59L156 74L195 69L218 80L230 79L254 93L263 91L280 97L289 95L310 105L334 106L360 100L377 93L395 94L412 84L444 81L491 64L512 67V121H0Z"/>
+  <path fill="#2a7075" opacity=".8" d="M0 74L130 81L156 88L167 86L190 95L230 99L243 105L262 105L280 111L327 115L370 112L398 105L415 103L479 78L512 80V126H0Z"/>
+  <path fill="url(#sea)" d="M0 114H512V180H0Z"/>
+  <path fill="#d4e4cc" d="M200 116h160l-23 1h-95zm5 17h79l-51 1zm56 8h52l-13 1zm-50 11h42l-17 1zm118-16h30l-13 1zm-21 23h18l-7 1z"/>
+  <path fill="#ffdfaa" opacity=".9" d="M291 114h53l-9 1h-36zm7 5h31l-12 2h-15zm0 5h38l-31 2zm-8 5h33l-6 1h-18zm20 4h22l-15 1zm-14 4h19l-12 1zm12 6h29l-5 1h-21zm-17 7h21l-9 1zm-6 6h37l-22 1zm16 9h13l-4 1z"/>
+  <path fill="#23535c" d="M0 80L97 87L148 102L180 103L199 112L221 114L241 122L264 126H0Z"/>
+  <!-- Keeper's cottage and the striped tower -->
+  <path fill="#082632" d="M401 100V82H425L433 89V100Z"/>
+  <path fill="#ffd69d" d="M395 99V87L403 80L411 88V99Z"/>
+  <path fill="#df6749" d="M392 88L402 78H424L433 88H411L402 81L396 88Z"/>
+  <path fill="#174052" d="M400 89H404V97H400Z"/>
+  <path fill="#e9a96d" d="M414 90H417V94H414ZM421 90H424V94H421Z"/>
+  <path fill="#f8efd0" d="M375 52H388L395 101H367Z"/>
+  <path fill="#e95e3b" d="M374 60H389L391 71H372ZM371 82H392L394 93H369Z"/>
+  <path fill="#193b49" opacity=".46" d="M384 52H388L395 101H385Z"/>
+  <path fill="#102c38" d="M369 49H394V53H369ZM373 37H390V50H373ZM371 37L381 30L392 37ZM381 25H382V32H381ZM378 55H381V59H378ZM377 75H380V79H377ZM375 95H380V101H375Z"/>
+  <path fill="#ffe693" d="M375 39H388V46H375Z"/>
+  <path stroke="#0d2b35" stroke-width="1" fill="none" d="M370 50V45H393V50M379 38V47M385 38V47"/>
+  <path fill="#fd784d" d="M372 36L381 30L391 36Z"/>
+  <!-- Rocky promontory and pine forest -->
+  <path fill="#133842" d="M512 85L469 86L448 92L410 98L394 96L369 96L357 103L354 114L341 120L337 128L322 132H512Z"/>
+  <path fill="#417872" d="M349 113L358 104L369 96L395 96L405 99L376 100L365 108L370 102L360 106Z"/>
+  <path fill="#eb9966" d="M358 103L368 95L391 95L404 98L370 98Z"/>
+  <path fill="#0c2732" d="M512 99L475 109L458 105L429 112L412 112L390 118L371 127L345 131L338 137L351 137L364 133L363 140L340 146L333 152L303 161L300 167L280 172L267 180H512Z"/>
+  <path fill="#235355" d="M512 118L452 120L429 125L404 124L396 130L384 135L421 131L432 124L474 124ZM366 152L391 146L417 141L428 137L420 147L384 151L379 156Z"/>
+  <path fill="#0e3039" d="M0 115L116 118L144 126L170 127L185 134L197 145L223 149L231 155L235 155L244 160L194 160L216 166L245 172L253 180H0Z"/>
+  <g fill="#10313a">
+    <use xlink:href="#pine" transform="translate(430 70) scale(.8)"/><use xlink:href="#pine" transform="translate(440 60)"/><use xlink:href="#pine" transform="translate(452 39) scale(1.6)"/>
+    <use xlink:href="#pine" transform="translate(464 67) scale(.9)"/><use xlink:href="#pine" transform="translate(475 47) scale(1.8)"/><use xlink:href="#pine" transform="translate(492 29) scale(2)"/><use xlink:href="#pine" transform="translate(509 45) scale(1.8)"/>
+    <use xlink:href="#pine" transform="translate(157 84) scale(1.4)"/><use xlink:href="#pine" transform="translate(175 105) scale(.9)"/><use xlink:href="#pine" transform="translate(190 122) scale(.6)"/>
+  </g>
+  <g fill="#071f29">
+    <use xlink:href="#pine" transform="translate(508 58) scale(3.5)"/><use xlink:href="#pine" transform="translate(470 85) scale(2.5)"/><use xlink:href="#pine" transform="translate(441 120) scale(1.7)"/>
+    <use xlink:href="#pine" transform="translate(418 133) scale(1.3)"/><use xlink:href="#pine" transform="translate(400 147) scale(1.2)"/>
+    <use xlink:href="#pine" transform="translate(18 78) scale(2.7)"/><use xlink:href="#pine" transform="translate(63 106) scale(2.1)"/><use xlink:href="#pine" transform="translate(110 107) scale(2)"/><use xlink:href="#pine" transform="translate(137 114) scale(1.9)"/>
+    <use xlink:href="#pine" transform="translate(184 136) scale(1.2)"/>
+    <path d="M0 144L142 150L172 159L187 168L204 169L225 180H0ZM512 137L426 155L406 154L385 164L361 165L322 180H512Z"/>
+  </g>
+  <path fill="url(#shade)" d="M0 0H266V180H0Z"/>
+</svg>

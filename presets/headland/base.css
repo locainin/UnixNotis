@@ -1,0 +1,45 @@
+@define-color unixnotis-surface-base #0f2125;
+@define-color unixnotis-surface-strong-base #213a3e;
+@define-color unixnotis-card-base #192f33;
+@define-color unixnotis-text #fff6e7;
+@define-color unixnotis-muted #a6bfbe;
+@define-color unixnotis-accent #ffb681;
+@define-color foam #91ddce;
+@define-color alert #ff9183;
+@define-color line #32494c;
+
+.unixnotis-panel-window, .unixnotis-popup-window {
+  background: transparent;
+  font: 14px "Bear Sans UI", "Adwaita Sans", sans-serif;
+  color: @unixnotis-text;
+}
+
+.unixnotis-panel button, .unixnotis-popup-card button {
+  color: @unixnotis-text;
+  background: @unixnotis-surface-strong-base;
+  border: none;
+  box-shadow: none;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+
+.unixnotis-panel button:hover, .unixnotis-popup-card button:hover {
+  background: @foam;
+  color: @unixnotis-surface-base;
+}
+
+.unixnotis-panel button:focus-visible, .unixnotis-panel-list row:focus-visible,
+.unixnotis-popup-card button:focus-visible {
+  outline: 2px solid @foam;
+  outline-offset: -2px;
+}
+
+.unixnotis-urgency-badge, .conflict .unixnotis-panel-trust-chip,
+.conflict .unixnotis-popup-trust-chip { color: @alert; font-weight: bold; }
+.unixnotis-inline-reply-entry, .unixnotis-action-notice, .unixnotis-reload-notice {
+  background: @unixnotis-surface-strong-base;
+  color: @unixnotis-text;
+  border-radius: 10px;
+  padding: 9px;
+}

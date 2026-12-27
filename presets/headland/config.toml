@@ -1,0 +1,87 @@
+# Headland changes its sky with local time. DND switches the lighthouse to night
+[panel]
+clock = true
+title = "%H:%M"
+subtitle = "%A, %B %-d"
+anchor = "left"
+width = 540
+height = 88
+fit_content = true
+count_visible = false
+activity_strip = true
+empty_text = "All caught up"
+empty_alignment = "center"
+empty_offset_top = 0
+no_matching_text = "No matching notifications"
+search_placeholder = "Search notifications"
+reveal_duration_ms = 160
+action_order = ["search", "dnd", "widgets", "clear", "close"]
+search_action = { icon_only = false }
+dnd_action = { label = "Quiet" }
+focus_action = { label = "Controls", icon = "view-grid-symbolic" }
+clear_action = { label = "Clear", icon = "user-trash-symbolic" }
+quick_actions_label = ""
+system_status_label = ""
+widget_order = ["media", "stats", "cards", "toggles", "sliders"]
+dnd_menu_triggers = ["right-click", "long-press", "keyboard"]
+dnd_menu_choices = [
+    { mode = "duration", label = "Focus for 25 minutes", minutes = 25 },
+    { mode = "duration", label = "Focus for 90 minutes", minutes = 90 },
+    { mode = "tomorrow", label = "Until tomorrow at 8", hour = 8, minute = 0 },
+    { mode = "indefinite", label = "Until I turn it off" },
+]
+
+[panel.margin]
+top = 18
+left = 18
+bottom = 18
+
+[panel.notification_layout]
+grouping = "flat"
+row_spacing = 6
+avatar_size = 36
+body_lines = 3
+inline_actions = true
+
+[popups]
+anchor = "bottom-left"
+width = 390
+max_visible = 3
+body_lines = 3
+avatar_size = 34
+transition = "slide_up"
+transition_duration_ms = 170
+
+[widgets]
+toggles = []
+stats = [
+    { enabled = true, label = "CPU", icon = "computer-symbolic", kind = "cpu", cmd = { mode = "direct", program = "builtin:cpu" } },
+    { enabled = true, label = "Memory", icon = "drive-harddisk-symbolic", kind = "ram", cmd = { mode = "direct", program = "builtin:memory" } },
+    { enabled = true, label = "Battery", icon = "battery-full-symbolic", kind = "battery", cmd = { mode = "direct", program = "builtin:battery" } },
+]
+grid_spacing = 6
+section_spacing = 8
+refresh_interval_ms = 0
+refresh_interval_slow_ms = 5000
+
+[widgets.volume]
+enabled = false
+
+[widgets.brightness]
+enabled = false
+
+[media]
+layout = "showcase"
+art_size_px = 54
+art_position = "start"
+card_height_px = 64
+show_source = false
+collapse_missing_art = true
+collapse_missing_artist = true
+controls_position = "side"
+
+[theme]
+card_radius = 14
+border_width = 0
+surface_alpha = 1.0
+card_alpha = 1.0

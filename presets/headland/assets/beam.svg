@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="180" viewBox="0 0 512 180" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="light" x1="1" x2="0">
+      <stop stop-color="#ffedae" stop-opacity=".72"/><stop offset="1" stop-color="#ffedae" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lamp"><stop stop-color="#fffceb"/><stop offset=".2" stop-color="#ffe394"/><stop offset="1" stop-color="#ffae4e" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="M381 41L126 78V148L381 44Z" fill="url(#light)"/>
+  <circle cx="381" cy="42" r="17" fill="url(#lamp)"/>
+</svg>
