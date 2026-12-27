@@ -194,24 +194,3 @@ pub(in crate::ui::notifications) fn update_notification_row(
     set_widget_visible_if_changed(&row.card_plate, true);
     set_widget_visible_if_changed(&row.card, true);
 }
-
-impl NotificationRowWidgets {
-    pub(in crate::ui::notifications) fn refresh_message(
-        &self,
-        item: &std::rc::Rc<unixnotis_core::NotificationView>,
-    ) {
-        let view = NotificationPresentation::from_view(item);
-        // The dismissal handler must follow the replacement even for identical text
-        self.notify_key.set(item.key());
-        update_notification_text(
-            self,
-            &view.identity.primary_label,
-            &view.title,
-            view.body.as_deref().unwrap_or_default(),
-            view.popup_status.as_deref(),
-        );
-        if self.thumbnail.get_visible() {
-            self.thumbnail_source.replace(std::rc::Rc::downgrade(item));
-        }
-    }
-}
