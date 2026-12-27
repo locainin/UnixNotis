@@ -10,17 +10,9 @@ use super::{
     PanelClearButtonPlacement, PanelSection, PanelWidgetSection,
 };
 
-// Conversation photos are useful context and stay enabled unless explicitly hidden
-const fn default_notification_avatars_visible() -> bool {
-    true
-}
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PanelConfig {
-    // `Default` describes a newly generated installation, while field-level Serde defaults below
-    // describe configs written before those fields existed
-    // Keeping these paths separate prevents a default-theme refresh from rearranging old presets
     pub anchor: Anchor,
     pub margin: Margins,
     pub width: i32,
@@ -65,7 +57,6 @@ pub struct PanelConfig {
     /// Show optional notification image thumbnails in panel rows
     pub notification_thumbnails_visible: bool,
     /// Show bounded conversation avatars in the master-style row image slot
-    #[serde(default = "default_notification_avatars_visible")]
     pub notification_avatars_visible: bool,
     /// Where the "clear all" action is rendered
     pub clear_button_placement: PanelClearButtonPlacement,
@@ -75,8 +66,6 @@ pub struct PanelConfig {
     pub system_status_label: String,
     /// Heading shown above the notification list
     pub recent_notifications_label: String,
-    /// Text shown on the notification clear action
-    pub clear_label: String,
     /// Optional passive footer label. Empty hides the footer
     pub footer_label: String,
     /// Top-to-bottom panel body section order
@@ -150,7 +139,6 @@ impl Default for PanelConfig {
             quick_actions_label: "Quick settings".to_string(),
             system_status_label: "System health".to_string(),
             recent_notifications_label: "Notifications".to_string(),
-            clear_label: "Clear".to_string(),
             footer_label: String::new(),
             section_order: default_panel_section_order(),
             widget_order: default_panel_widget_order(),

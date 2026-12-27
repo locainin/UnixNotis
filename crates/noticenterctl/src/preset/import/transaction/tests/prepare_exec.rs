@@ -9,7 +9,7 @@ fn import_rejects_command_bearing_bundle_by_default() {
 base_css = "base.css"
 [[widgets.stats]]
 label = "Probe"
-cmd = "scripts/probe.sh"
+cmd = { mode = "direct", program = "scripts/probe.sh" }
 "#,
     );
     export_root.write("base.css", ".probe { color: red; }");
@@ -66,7 +66,7 @@ fn import_allows_command_bearing_bundle_when_explicitly_trusted() {
 base_css = "base.css"
 [[widgets.stats]]
 label = "Probe"
-cmd = "scripts/probe.sh"
+cmd = { mode = "direct", program = "scripts/probe.sh" }
 "#,
     );
     export_root.write("base.css", ".probe { color: red; }");
@@ -99,7 +99,7 @@ fn import_exec_review_receives_every_included_file_before_confirmation() {
 base_css = "base.css"
 [[widgets.stats]]
 label = "Probe"
-cmd = "scripts/probe.sh"
+cmd = { mode = "direct", program = "scripts/probe.sh" }
 "#,
     );
     export_root.write("base.css", ".probe { color: red; }");
@@ -139,7 +139,7 @@ fn import_review_ignores_unknown_command_decoys_and_includes_plain_payload() {
     for index in 0..64 {
         config.push_str(&format!("[aaa{index:02}]\ncmd = \"true\"\n"));
     }
-    config.push_str("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"sh assets/payload.dat\"\n");
+    config.push_str("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"sh\", args = [\"assets/payload.dat\"] }\n");
     export_root.write("config.toml", &config);
     export_root.write("base.css", ".probe { color: red; }");
     export_root.write("assets/payload.dat", "printf '%s\\n' ok\n");

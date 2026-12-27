@@ -27,7 +27,7 @@
     reason = "reviewed GTK ownership, pixel conversion, callback, and state-container boundaries require stable signatures and main-thread futures"
 )]
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result};
 use clap::Parser;
 use tracing::info;
 use unixnotis_core::Config;
@@ -36,43 +36,25 @@ mod control;
 mod diagnostics;
 mod media;
 mod runtime;
-mod startup;
 #[cfg(test)]
 #[path = "tests/support/mod.rs"]
 mod test_support;
 mod ui;
 
+#[derive(Parser, Debug)]
+#[command(author, version, about)]
+struct Args {
+    /// Path to config.toml
+    #[arg(long)]
+    config: Option<std::path::PathBuf>,
+}
+
 fn main() -> Result<()> {
-    let args = startup::Args::parse();
-    let (config, config_path, config_source) =
-        startup::load_config(&args).context("load config")?;
-    startup::init_tracing(&config);
-    let config_source = match config_source {
-        startup::ConfigSource::Custom => "custom",
-        startup::ConfigSource::Default => "default",
-        startup::ConfigSource::Builtin => "builtin",
-    };
-    info!(config_source, "center configuration loaded");
-    if unixnotis_core::util::diagnostic_mode() {
-        info!(
-            limit = unixnotis_core::util::log_limit(),
-            "diagnostic logging enabled (snippets capped; newlines stripped)"
-        );
-    }
-
-    if !startup::is_wayland_session() {
-        return Err(anyhow!(
-            "Wayland session not detected; panel UI requires Wayland"
-        ));
-    }
-
-    let theme_base = Config::config_dir_for_path(&config_path).context("resolve config dir")?;
-    let theme_paths = config
-        .resolve_theme_paths_from(&theme_base)
-        .context("resolve theme paths")?;
+    let args = Args::parse();
+    let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
     // Theme paths are read-only at startup; missing files use the embedded layer fallback
     // Built-in defaults can run without the installer, so helper scripts are owned here too
-    Config::ensure_default_scripts_in(&theme_base).context("ensure default scripts")?;
+    Config::ensure_default_scripts_in(&theme_paths.base_dir).context("ensure default scripts")?;
 
     info!("center startup checks passed");
     runtime::run_center(config, config_path, theme_paths);

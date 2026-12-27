@@ -118,10 +118,7 @@ fn reset_accepts_large_existing_files_and_backs_them_up() {
 #[test]
 fn reset_ignores_a_theme_manifest_directory() {
     let root = temp_config_dir("manifest-directory");
-    let manifest = crate::Config::default()
-        .resolve_theme_paths_from(&root)
-        .expect("theme paths")
-        .manifest_path();
+    let manifest = root.join("theme.toml");
     fs::create_dir(&manifest).expect("create manifest directory");
 
     reset_config_to_defaults(&ResetConfigOptions {
@@ -141,10 +138,7 @@ fn reset_ignores_a_theme_manifest_symlink() {
 
     let root = temp_config_dir("manifest-symlink");
     let outside = temp_config_dir("manifest-symlink-outside");
-    let manifest = crate::Config::default()
-        .resolve_theme_paths_from(&root)
-        .expect("theme paths")
-        .manifest_path();
+    let manifest = root.join("theme.toml");
     let target = outside.join("theme.toml");
     fs::write(&target, "external metadata\n").expect("write manifest target");
     symlink(&target, &manifest).expect("create manifest symlink");
@@ -174,4 +168,21 @@ fn snapshot_reports_errors_other_than_missing_files() {
         .expect_err("a non-directory parent must not look like a missing file");
     assert!(error.to_string().contains("inspect"), "{error}");
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn reset_publishes_private_config_after_its_assets() {
+    let root = temp_config_dir("publish-last");
+    let report = reset_config_to_defaults(&ResetConfigOptions {
+        config_dir: root.clone(),
+        backup_retention: 1,
+    })
+    .expect("reset");
+    let config = root.join("config.toml");
+    assert_eq!(report.written_files.last(), Some(&config));
+    assert_eq!(
+        fs::metadata(config).expect("config").permissions().mode() & 0o777,
+        0o600
+    );
+    fs::remove_dir_all(root).expect("clean up");
 }

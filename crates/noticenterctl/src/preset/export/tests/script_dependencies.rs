@@ -27,7 +27,7 @@ fn export_includes_recursive_script_dir_source_dependencies() {
     let root = TempDirGuard::new("recursive-script-dependencies");
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"scripts/probe\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"scripts/probe\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(
@@ -112,7 +112,7 @@ fn export_rejects_a_missing_direct_script_dependency() {
     let root = TempDirGuard::new("missing-script-dependency");
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"scripts/probe\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"scripts/probe\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(
@@ -135,7 +135,7 @@ fn export_ignores_dynamic_and_absolute_source_operands() {
     let root = TempDirGuard::new("external-script-dependencies");
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"scripts/probe\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"scripts/probe\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(
@@ -157,7 +157,7 @@ fn exact_scan_limit_still_discovers_a_required_helper() {
     assert_eq!(MAX_SCANNED_SCRIPT_BYTES, 1_048_576);
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"scripts/probe\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"scripts/probe\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     let source_line = "#!/bin/sh\n. \"$script_dir/probe-lib\"\n";
@@ -321,7 +321,7 @@ fn utf8_python_entry_with_source_assignment_is_bundled_without_shell_scanning() 
     let root = TempDirGuard::new("python-source-assignment");
     root.write(
         "config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"scripts/probe.py\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"scripts/probe.py\" }\n",
     );
     root.write("base.css", ".panel { color: red; }");
     root.write(

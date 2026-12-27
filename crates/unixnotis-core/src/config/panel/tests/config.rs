@@ -139,24 +139,21 @@ fn panel_config_defaults_are_filled_for_partial_toml() {
 
 #[test]
 fn notification_layout_omissions_preserve_defaults_and_bounds() {
-    let config = crate::Config::parse(
-        "config_version = 5\n[panel.notification_layout]\nimage_placement = \"right\"\n",
-    )
-    .expect("valid layout");
+    let config = crate::Config::parse("[panel.notification_layout]\nimage_placement = \"right\"\n")
+        .expect("valid layout");
     assert_eq!(config.panel.notification_layout.title_lines, 2);
     assert_eq!(config.panel.notification_layout.body_lines, 5);
     assert_eq!(
         config.panel.notification_layout.image_placement,
         crate::PanelImagePlacement::Right
     );
-    let clamped = crate::Config::parse(
-        "config_version = 5\n[panel.notification_layout]\ntitle_lines = 0\nbody_lines = 255\n",
-    )
-    .expect("bounded layout");
+    let clamped =
+        crate::Config::parse("[panel.notification_layout]\ntitle_lines = 0\nbody_lines = 255\n")
+            .expect("bounded layout");
     assert_eq!(clamped.panel.notification_layout.title_lines, 1);
     assert_eq!(clamped.panel.notification_layout.body_lines, 12);
-    assert!(crate::Config::parse(
-        "config_version = 5\n[panel.notification_layout]\nimage_placement = \"diagonal\"\n"
-    )
-    .is_err());
+    assert!(
+        crate::Config::parse("[panel.notification_layout]\nimage_placement = \"diagonal\"\n")
+            .is_err()
+    );
 }

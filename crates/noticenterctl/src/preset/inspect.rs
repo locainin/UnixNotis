@@ -247,14 +247,7 @@ fn safe_report_path(path: &Path) -> String {
 fn collect_theme_path_warnings(config: &Config) -> Vec<String> {
     let config_root = Path::new("$XDG_CONFIG_HOME/unixnotis");
     let normalized_root = normalize_lexical_path(config_root);
-    let theme_paths = match config.resolve_theme_paths_from(config_root) {
-        Ok(paths) => paths,
-        Err(err) => {
-            return vec![format!(
-                "unable to resolve theme paths from config.toml: {err}"
-            )];
-        }
-    };
+    let theme_paths = config.resolve_theme_paths_from(config_root);
 
     let mut warnings = Vec::new();
     for (slot, path) in [

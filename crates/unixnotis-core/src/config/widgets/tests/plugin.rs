@@ -4,7 +4,6 @@ use crate::{CommandSpec, WidgetPluginConfig};
 fn widget_plugin_defaults_keep_contract_limits() {
     let plugin = WidgetPluginConfig::default();
 
-    assert_eq!(plugin.api_version, WidgetPluginConfig::API_VERSION_V1);
     assert!(plugin.command.is_empty());
     assert_eq!(plugin.timeout_ms, 2_000);
     assert_eq!(plugin.max_output_bytes, 16 * 1024);
@@ -19,7 +18,6 @@ fn widget_plugin_partial_toml_uses_default_limits() {
     )
     .expect("plugin should parse");
 
-    assert_eq!(plugin.api_version, WidgetPluginConfig::API_VERSION_V1);
     assert_eq!(
         plugin.command,
         CommandSpec::direct("scripts/widget", std::iter::empty::<&str>())
@@ -29,4 +27,10 @@ fn widget_plugin_partial_toml_uses_default_limits() {
         plugin.max_output_bytes,
         WidgetPluginConfig::default().max_output_bytes
     );
+}
+
+#[test]
+fn unknown_plugin_options_do_not_enable_a_command() {
+    let plugin = "command = { mode = 'direct', program = 'probe' }\nunsupported = 1";
+    assert!(toml::from_str::<WidgetPluginConfig>(plugin).is_err());
 }

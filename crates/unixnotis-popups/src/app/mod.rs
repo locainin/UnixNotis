@@ -3,7 +3,6 @@
 mod command;
 mod reload;
 mod runtime;
-mod startup;
 
 pub use command::{run, Args};
 

@@ -5,12 +5,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::Result;
 use clap::Parser;
 use glib::MainContext;
 use gtk::prelude::*;
 use tracing::{info, warn};
-use unixnotis_core::Config;
 use unixnotis_ui::{
     css::{self, CssKind},
     presentation::register_semantic_badges,
@@ -20,7 +19,6 @@ use crate::{dbus, ui};
 
 use super::reload::{start_reload_timer, ReloadGate};
 use super::runtime::handle_ui_event;
-use super::startup::{init_tracing, is_wayland_session, load_config, ConfigSource};
 
 const UI_EVENT_QUEUE_CAPACITY: usize = 512;
 
@@ -34,31 +32,7 @@ pub struct Args {
 
 pub fn run(args: Args) -> Result<()> {
     register_semantic_badges().map_err(anyhow::Error::msg)?;
-    // Load and validate config before GTK starts so startup failures stay clear
-    let (config, config_path, config_source) = load_config(&args).context("load config")?;
-    init_tracing(&config);
-    let config_source = match config_source {
-        ConfigSource::Custom => "custom",
-        ConfigSource::Default => "default",
-        ConfigSource::Builtin => "builtin",
-    };
-    info!(config_source, "popup configuration loaded");
-    if unixnotis_core::util::diagnostic_mode() {
-        info!(
-            limit = unixnotis_core::util::log_limit(),
-            "diagnostic logging enabled (snippets capped; newlines stripped)"
-        );
-    }
-
-    if !is_wayland_session() {
-        return Err(anyhow!("Wayland session not detected; UI requires Wayland"));
-    }
-
-    let theme_base = Config::config_dir_for_path(&config_path).context("resolve config dir")?;
-    let theme_paths = config
-        .resolve_theme_paths_from(&theme_base)
-        .context("resolve theme paths")?;
-    // Popup startup never creates or migrates user-editable theme files
+    let (config, config_path, theme_paths) = unixnotis_ui::prepare_ui(args.config.as_deref())?;
 
     let app = gtk::Application::new(Some("com.unixnotis.Popups"), Default::default());
     // Activation can happen more than once in one process, so runtime setup

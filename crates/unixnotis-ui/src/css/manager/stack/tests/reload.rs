@@ -136,29 +136,6 @@ fn configured_css_loads_without_a_theme_manifest() {
 }
 
 #[test]
-fn incompatible_theme_manifest_does_not_block_configured_css() {
-    let root = unique_theme_root("incompatible-theme");
-    let paths = theme_paths(&root);
-    let loaded = Rc::new(RefCell::new(Vec::new()));
-    write_theme(&paths, "magenta");
-    fs::write(paths.manifest_path(), "api_version = 1\nname = \"Old\"\n").expect("old manifest");
-    let manager = panel_manager(paths, Rc::clone(&loaded));
-
-    let report = manager.reload(".fallback { color: red; }");
-
-    assert!(report
-        .layers
-        .iter()
-        .all(|layer| layer.source == CssLayerSource::Custom));
-    assert!(loaded
-        .borrow()
-        .iter()
-        .filter(|(label, _)| matches!(*label, "base" | "panel" | "widgets" | "media"))
-        .all(|(_, css)| css.contains("magenta")));
-    fs::remove_dir_all(root).expect("remove incompatible theme test root");
-}
-
-#[test]
 fn panel_reload_loads_base_panel_widgets_and_media_layers() {
     let root = unique_theme_root("reload-panel");
     let paths = theme_paths(&root);

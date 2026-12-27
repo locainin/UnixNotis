@@ -1,14 +1,18 @@
-//! Runtime config adjustments and sanitization
-//!
-//! Keeps runtime-only config shaping in one tree so loaded config is safe
-//! before the UI and workers read it
+//! Runtime sanitization and validation for configuration values
 
-mod sanitize;
+mod media;
+mod panel;
+mod pipeline;
+mod plugins;
+mod shell;
+mod theme;
 mod widgets;
 
-// Keep config loading as the only caller of runtime shaping
-pub(super) use self::sanitize::sanitize_config;
-pub use self::sanitize::{
-    MAX_CARD_WIDGETS, MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS, MAX_TOTAL_WIDGETS,
+pub(super) use pipeline::sanitize_config;
+use pipeline::{
+    MAX_BORDER_WIDTH, MAX_CARD_HEIGHT, MAX_CARD_RADIUS, MAX_CORNER_CUT, MAX_DECORATION_HEIGHT,
+    MAX_MEDIA_ART_SIZE, MAX_MEDIA_TEXT_WIDTH_FLOOR, MAX_MEDIA_TITLE_CHAR_LIMIT, MAX_SPACING,
+    MAX_WIDGET_COLUMNS, MIN_MEDIA_TEXT_WIDTH_FLOOR, MIN_MEDIA_TITLE_CHAR_LIMIT, MIN_WIDGET_COLUMNS,
 };
-pub(super) use self::widgets::{apply_brightness_backend, apply_volume_backend};
+pub use plugins::{MAX_CARD_WIDGETS, MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS, MAX_TOTAL_WIDGETS};
+pub(super) use widgets::apply_volume_backend;

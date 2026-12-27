@@ -96,13 +96,7 @@ impl UiState {
                 return;
             }
         };
-        let theme_paths = match config.resolve_theme_paths_from(&theme_base) {
-            Ok(paths) => paths,
-            Err(_error) => {
-                super::super::config_reload::log_theme_resolution_failure("theme-paths");
-                return;
-            }
-        };
+        let theme_paths = config.resolve_theme_paths_from(&theme_base);
 
         // Config, generated CSS, and geometry move forward as one accepted snapshot
         self.config = config.clone();

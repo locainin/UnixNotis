@@ -8,7 +8,6 @@ use super::decorations::NotificationDecorationConfig;
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ThemeConfig {
-    #[serde(alias = "style_css")]
     pub base_css: String,
     pub popup_css: String,
     pub panel_css: String,

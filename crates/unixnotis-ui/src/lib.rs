@@ -13,6 +13,8 @@ mod cut_corner;
 mod decoration;
 pub mod icons;
 pub mod presentation;
+mod startup;
+pub use startup::prepare_ui;
 
 pub use cut_corner::CutCorner;
 pub use decoration::NotificationDecoration;

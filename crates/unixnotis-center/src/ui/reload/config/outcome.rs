@@ -11,7 +11,6 @@ pub(in crate::ui) enum ReloadFailure {
     // Parser and path stages stay distinct for stable diagnostics
     Config(ConfigError),
     ThemeBase(String),
-    ThemePaths(String),
 }
 
 #[derive(Debug)]
@@ -32,7 +31,6 @@ impl ReloadFailure {
         match self {
             Self::Config(_) => "config",
             Self::ThemeBase(_) => "theme-base",
-            Self::ThemePaths(_) => "theme-paths",
         }
     }
 

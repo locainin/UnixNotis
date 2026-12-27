@@ -4,16 +4,16 @@ use super::super::{
     collect_command_references_from_config, collect_host_specific_command_paths,
     collect_outside_command_paths, rewrite_host_specific_command_paths,
 };
-use super::support::{parse_current_config, temp_root, validate_command_paths_in_config_bytes};
+use super::support::{temp_root, validate_command_paths_in_config_bytes};
 
 #[test]
 fn collects_widget_command_references() {
-    let config = parse_current_config(
+    let config = unixnotis_core::Config::parse(
         "\
 [theme]\nbase_css = \"base.css\"\n\
-[[widgets.toggles]]\nlabel = \"Action\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = \"scripts/action.sh\"\n\
+[[widgets.toggles]]\nlabel = \"Action\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = { mode = \"direct\", program = \"scripts/action.sh\" }\n\
 [[widgets.stats]]\nlabel = \"Probe\"\n\
-[widgets.stats.plugin]\napi_version = 1\ncommand = \"scripts/fetch.sh\"\n",
+[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"scripts/fetch.sh\" }\n",
     )
     .expect("parse config");
 
@@ -33,9 +33,9 @@ fn outside_command_paths_include_absolute_plugin_command() {
     let config = "\
 [theme]\nbase_css = \"base.css\"\n\
 [[widgets.stats]]\nlabel = \"Probe\"\n\
-[widgets.stats.plugin]\napi_version = 1\ncommand = \"/tmp/outside-plugin\"\n";
+[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n";
 
-    let parsed = parse_current_config(config).expect("parse config");
+    let parsed = unixnotis_core::Config::parse(config).expect("parse config");
     let outside = collect_outside_command_paths(&config_dir, &parsed);
 
     assert_eq!(outside.len(), 1);
@@ -45,7 +45,7 @@ fn outside_command_paths_include_absolute_plugin_command() {
 #[test]
 fn validation_rejects_relative_command_path_that_leaves_root() {
     let config_dir = temp_root("relative-command");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = \"../outside-watch\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = { mode = \"direct\", program = \"../outside-watch\" }\n";
 
     let error =
         validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
@@ -59,7 +59,7 @@ fn validation_rejects_relative_command_path_that_leaves_root() {
 #[test]
 fn validation_error_does_not_echo_rejected_command_text() {
     let config_dir = temp_root("redacted-command");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = \"../outside-watch --token private-value\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\nwatch_cmd = { mode = \"direct\", program = \"../outside-watch\", args = [\"--token\", \"private-value\"] }\n";
 
     let error =
         validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
@@ -75,7 +75,7 @@ fn validation_error_does_not_echo_rejected_command_text() {
 #[test]
 fn validation_rejects_absolute_command_path_with_equals_that_leaves_root() {
     let config_dir = temp_root("equals-command-path");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = \"/tmp/tool=evil --run\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = { mode = \"direct\", program = \"/tmp/tool=evil\", args = [\"--run\"] }\n";
 
     let error =
         validate_command_paths_in_config_bytes(&config_dir, config, "preset import blocked")
@@ -94,11 +94,11 @@ fn host_specific_command_paths_include_absolute_path_inside_root() {
         "\
 [theme]\nbase_css = \"base.css\"\n\
 [[widgets.stats]]\nlabel = \"Probe\"\n\
-[widgets.stats.plugin]\napi_version = 1\ncommand = {:?}\n",
+[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
         script_path.display().to_string()
     );
 
-    let parsed = parse_current_config(&config).expect("parse config");
+    let parsed = unixnotis_core::Config::parse(&config).expect("parse config");
     let leaks = collect_host_specific_command_paths(&config_dir, &parsed);
 
     assert_eq!(leaks.len(), 1);
@@ -113,11 +113,11 @@ fn rewrite_host_specific_command_paths_makes_commands_config_relative() {
         "\
 [theme]\nbase_css = \"base.css\"\n\
 [[widgets.stats]]\nlabel = \"Probe\"\n\
-[widgets.stats.plugin]\napi_version = 1\ncommand = {:?}\n",
-        format!("{} --json", script_path.display())
+[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?}, args = [\"--json\"] }}\n",
+        script_path.display().to_string()
     );
 
-    let mut parsed = parse_current_config(&config).expect("parse config");
+    let mut parsed = unixnotis_core::Config::parse(&config).expect("parse config");
     let rewritten = rewrite_host_specific_command_paths(&config_dir, &mut parsed);
 
     assert_eq!(rewritten.len(), 1);
@@ -136,10 +136,10 @@ fn rewrite_host_specific_command_inside_env_wrapper_preserves_assignments() {
     let config_dir = temp_root("rewrite-env-wrapper");
     let script_path = config_dir.join("scripts/probe tool");
     let config = format!(
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {:?}\n",
-        format!("env MODE='two words' '{}' --json", script_path.display())
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {{ mode = \"direct\", program = \"env\", args = [\"MODE=two words\", {:?}, \"--json\"] }}\n",
+        script_path.display().to_string()
     );
-    let mut parsed = parse_current_config(&config).expect("parse config");
+    let mut parsed = unixnotis_core::Config::parse(&config).expect("parse config");
 
     let rewritten = rewrite_host_specific_command_paths(&config_dir, &mut parsed);
 
@@ -158,10 +158,10 @@ fn rewrite_host_specific_command_inside_env_wrapper_preserves_options() {
     let config_dir = temp_root("rewrite-env-options");
     let script_path = config_dir.join("scripts/probe");
     let config = format!(
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {:?}\n",
-        format!("env -u HOME MODE=safe {} --json", script_path.display())
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {{ mode = \"direct\", program = \"env\", args = [\"-u\", \"HOME\", \"MODE=safe\", {:?}, \"--json\"] }}\n",
+        script_path.display().to_string()
     );
-    let mut parsed = parse_current_config(&config).expect("parse config");
+    let mut parsed = unixnotis_core::Config::parse(&config).expect("parse config");
 
     let rewritten = rewrite_host_specific_command_paths(&config_dir, &mut parsed);
 
@@ -182,11 +182,11 @@ fn rewrite_host_specific_toggle_command_paths_makes_commands_config_relative() {
     let config = format!(
         "\
 [theme]\nbase_css = \"base.css\"\n\
-[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = {:?}\n",
-        format!("{} --json", script_path.display())
+[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = {{ mode = \"direct\", program = {:?}, args = [\"--json\"] }}\n",
+        script_path.display().to_string()
     );
 
-    let mut parsed = parse_current_config(&config).expect("parse config");
+    let mut parsed = unixnotis_core::Config::parse(&config).expect("parse config");
     let rewritten = rewrite_host_specific_command_paths(&config_dir, &mut parsed);
 
     assert_eq!(rewritten.len(), 1);
@@ -206,11 +206,11 @@ fn host_specific_command_paths_include_toggle_command() {
     let config = format!(
         "\
 [theme]\nbase_css = \"base.css\"\n\
-[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = {:?}\n",
+[[widgets.toggles]]\nlabel = \"Probe\"\nicon = \"applications-system-symbolic\"\ntoggle_cmd = {{ mode = \"direct\", program = {:?} }}\n",
         script_path.display().to_string()
     );
 
-    let parsed = parse_current_config(&config).expect("parse config");
+    let parsed = unixnotis_core::Config::parse(&config).expect("parse config");
     let leaks = collect_host_specific_command_paths(&config_dir, &parsed);
 
     assert_eq!(leaks.len(), 1);

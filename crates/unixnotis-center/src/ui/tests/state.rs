@@ -35,9 +35,7 @@ pub(in crate::ui) fn state() -> UiState {
     ));
     let config_path = config_dir.join("config.toml");
     fs::create_dir_all(&config_dir).expect("test config directory should exist");
-    let theme_paths = config
-        .resolve_theme_paths_from(&config_dir)
-        .expect("test theme paths should resolve");
+    let theme_paths = config.resolve_theme_paths_from(&config_dir);
     let css = CssManager::new_panel(theme_paths, config.theme.clone());
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel::<UiCommand>(8);
     let (event_tx, _event_rx) = async_channel::bounded::<UiEvent>(8);

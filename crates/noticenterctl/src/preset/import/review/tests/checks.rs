@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::test_support::current_config_bytes;
-
 static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 fn temp_root(name: &str) -> PathBuf {
@@ -30,9 +28,8 @@ fn imported_theme_checks_reject_parent_traversal_targets() {
     let config_dir = temp_root("relative-escape");
     let config = b"[theme]\nbase_css = \"../escaped-base.css\"\npanel_css = \"panel.css\"\npopup_css = \"popup.css\"\nwidgets_css = \"widgets.css\"\nmedia_css = \"media.css\"\n";
 
-    let error =
-        validate_imported_theme_paths_stay_in_root(&config_dir, &current_config_bytes(config))
-            .expect_err("reject relative theme escape");
+    let error = validate_imported_theme_paths_stay_in_root(&config_dir, config)
+        .expect_err("reject relative theme escape");
 
     assert!(error
         .to_string()
@@ -43,11 +40,10 @@ fn imported_theme_checks_reject_parent_traversal_targets() {
 fn imported_command_checks_reject_absolute_plugin_command() {
     // Shared presets should not carry explicit command paths that leave the config root
     let config_dir = temp_root("outside-command");
-    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = \"/tmp/outside-plugin\"\n";
+    let config = b"[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n";
 
-    let error =
-        validate_imported_command_paths_stay_in_root(&config_dir, &current_config_bytes(config))
-            .expect_err("reject outside command path");
+    let error = validate_imported_command_paths_stay_in_root(&config_dir, config)
+        .expect_err("reject outside command path");
 
     assert!(error
         .to_string()
@@ -167,11 +163,10 @@ fn imported_exec_collection_finds_command_bearing_config() {
 base_css = "base.css"
 [[widgets.stats]]
 label = "Probe"
-cmd = "scripts/check.sh"
+cmd = { mode = "direct", program = "scripts/check.sh" }
 "#;
 
-    let content = collect_imported_exec_content(&current_config_bytes(config), &[])
-        .expect("collect exec content");
+    let content = collect_imported_exec_content(config, &[]).expect("collect exec content");
 
     assert_eq!(content.commands.len(), 1);
     assert_eq!(content.commands[0].slot, "widgets.stats[0].cmd");
@@ -184,9 +179,9 @@ fn imported_exec_collection_ignores_unknown_command_keys_and_keeps_real_command(
     for index in 0..64 {
         config.push_str(&format!("[aaa{index:02}]\ncmd = \"true\"\n"));
     }
-    config.push_str("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = \"sh assets/payload.dat\"\n");
+    config.push_str("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = { mode = \"direct\", program = \"sh\", args = [\"assets/payload.dat\"] }\n");
 
-    let content = collect_imported_exec_content(&current_config_bytes(config.as_bytes()), &[])
+    let content = collect_imported_exec_content(config.as_bytes(), &[])
         .expect("collect only typed command fields");
 
     assert_eq!(content.commands.len(), 1);
@@ -198,39 +193,36 @@ fn imported_exec_collection_ignores_unknown_command_keys_and_keeps_real_command(
 fn imported_exec_collection_covers_every_known_explicit_command_field() {
     let config = br#"
 [widgets.volume]
-get_cmd = "volume-get"
-set_cmd = "volume-set"
-toggle_cmd = "volume-toggle"
-watch_cmd = "volume-watch"
+get_cmd = { mode = "direct", program = "volume-get" }
+set_cmd = { mode = "direct", program = "volume-set" }
+toggle_cmd = { mode = "direct", program = "volume-toggle" }
+watch_cmd = { mode = "direct", program = "volume-watch" }
 
 [widgets.brightness]
-get_cmd = "brightness-get"
-set_cmd = "brightness-set"
-toggle_cmd = "brightness-toggle"
-watch_cmd = "brightness-watch"
+get_cmd = { mode = "direct", program = "brightness-get" }
+set_cmd = { mode = "direct", program = "brightness-set" }
+toggle_cmd = { mode = "direct", program = "brightness-toggle" }
+watch_cmd = { mode = "direct", program = "brightness-watch" }
 
 [[widgets.toggles]]
-state_cmd = "toggle-state"
-toggle_cmd = "toggle-action"
-on_cmd = "toggle-on"
-off_cmd = "toggle-off"
-watch_cmd = "toggle-watch"
+state_cmd = { mode = "direct", program = "toggle-state" }
+toggle_cmd = { mode = "direct", program = "toggle-action" }
+on_cmd = { mode = "direct", program = "toggle-on" }
+off_cmd = { mode = "direct", program = "toggle-off" }
+watch_cmd = { mode = "direct", program = "toggle-watch" }
 
 [[widgets.stats]]
-cmd = "stat-command"
+cmd = { mode = "direct", program = "stat-command" }
 [widgets.stats.plugin]
-api_version = 1
-command = "stat-plugin"
+command = { mode = "direct", program = "stat-plugin" }
 
 [[widgets.cards]]
-cmd = "card-command"
+cmd = { mode = "direct", program = "card-command" }
 [widgets.cards.plugin]
-api_version = 1
-command = "card-plugin"
+command = { mode = "direct", program = "card-plugin" }
 "#;
 
-    let content = collect_imported_exec_content(&current_config_bytes(config), &[])
-        .expect("collect known commands");
+    let content = collect_imported_exec_content(config, &[]).expect("collect known commands");
     let slots = content
         .commands
         .iter()
@@ -263,8 +255,7 @@ command = "card-plugin"
 
 #[test]
 fn imported_exec_collection_does_not_include_runtime_defaults() {
-    let content = collect_imported_exec_content(&current_config_bytes(b""), &[])
-        .expect("parse data-only config");
+    let content = collect_imported_exec_content(b"", &[]).expect("parse data-only config");
 
     assert!(content.commands.is_empty());
     assert!(content.files.is_empty());
@@ -289,8 +280,8 @@ base_css = "base.css"
         },
     ];
 
-    let content = collect_imported_exec_content(&current_config_bytes(config), &bundle_files)
-        .expect("collect script payload");
+    let content =
+        collect_imported_exec_content(config, &bundle_files).expect("collect script payload");
 
     assert!(content.commands.is_empty());
     assert_eq!(content.files.len(), 2);
@@ -311,7 +302,7 @@ fn imported_exec_collection_keeps_command_and_script_details() {
 base_css = "base.css"
 [[widgets.stats]]
 label = "Probe"
-cmd = "scripts/check.sh"
+cmd = { mode = "direct", program = "scripts/check.sh" }
 "#;
     let bundle_files = vec![
         BundleFile {
@@ -331,8 +322,8 @@ cmd = "scripts/check.sh"
         },
     ];
 
-    let content = collect_imported_exec_content(&current_config_bytes(config), &bundle_files)
-        .expect("collect trusted exec");
+    let content =
+        collect_imported_exec_content(config, &bundle_files).expect("collect trusted exec");
 
     assert_eq!(content.commands.len(), 1);
     assert_eq!(content.files.len(), 3);
@@ -355,16 +346,19 @@ fn imported_exec_collection_inventories_plain_payloads_for_each_command_form() {
     ];
 
     for (command, payload_path) in cases {
-        let config = format!("[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {command:?}\n");
+        let config = format!(
+            "[[widgets.stats]]\nlabel = \"Probe\"\ncmd = {}\n",
+            toml::Value::try_from(crate::test_support::direct_command(command))
+                .expect("typed command")
+        );
         let files = [BundleFile {
             relative_path: PathBuf::from(payload_path),
             contents: b"plain file payload\n".to_vec(),
             mode: 0o644,
         }];
 
-        let content =
-            collect_imported_exec_content(&current_config_bytes(config.as_bytes()), &files)
-                .expect("collect command-backed plain payload");
+        let content = collect_imported_exec_content(config.as_bytes(), &files)
+            .expect("collect command-backed plain payload");
 
         assert_eq!(content.commands.len(), 1);
         assert_eq!(content.files.len(), 1);
@@ -380,8 +374,7 @@ fn imported_exec_collection_ignores_plain_assets_without_commands() {
         mode: 0o644,
     }];
 
-    let content = collect_imported_exec_content(&current_config_bytes(b""), &files)
-        .expect("collect data-only bundle");
+    let content = collect_imported_exec_content(b"", &files).expect("collect data-only bundle");
 
     assert!(content.commands.is_empty());
     assert!(content.files.is_empty());

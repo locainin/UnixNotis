@@ -61,6 +61,8 @@ fn reset_restores_replaced_files_after_a_later_write_fails() {
 fn rollback_attempts_every_written_path_and_reports_all_failures() {
     let root = temp_config_dir("rollback-all");
     let config_path = root.join("config.toml");
+    let base = root.join("base.css");
+    fs::write(&base, "original CSS").expect("seed CSS");
     let first_script = root.join("scripts/unixnotis-blue-light-state");
     let second_script = root.join("scripts/unixnotis-blue-light-on");
     fs::write(&config_path, "original config\n").expect("seed config");
@@ -84,12 +86,16 @@ fn rollback_attempts_every_written_path_and_reports_all_failures() {
     )
     .expect_err("the injected failure must be returned");
 
+    assert_eq!(
+        fs::read_to_string(base).expect("restored stylesheet"),
+        "original CSS"
+    );
     let message = error.to_string();
     assert!(message.contains("injected publication failure"));
     assert!(message.contains("rollback failed"), "{message}");
     assert!(message.contains("injected rollback failure"), "{message}");
     assert_eq!(
-        fs::read_to_string(config_path).expect("config rollback should be attempted"),
+        fs::read_to_string(config_path).expect("config should remain unchanged"),
         "original config\n"
     );
     let _ = fs::remove_dir_all(root);

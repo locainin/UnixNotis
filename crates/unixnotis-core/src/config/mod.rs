@@ -3,16 +3,19 @@
 //! Keeps config types, I/O, and runtime cleanup in separate files
 
 mod appearance;
+mod diagnostics;
 mod icon_assets;
 mod installer_settings;
+mod io;
 mod layout;
-mod loading;
 mod media;
 mod panel;
 mod reset;
+mod rules;
 mod runtime;
+mod schema;
+mod template;
 mod types;
-mod validation;
 mod widgets;
 
 pub(in crate::config) use appearance::{corners, decorations, theme};
@@ -32,20 +35,14 @@ pub use installer_settings::{
     ensure_installer_config, installer_config_path, load_installer_config, BackupConfig,
     InstallerConfig, DEFAULT_BACKUP_RETENTION, INSTALLER_CONFIG_FILE,
 };
-pub use io::{
-    ConfigError, ThemeContractState, ThemeIncompatibility, ThemeManifest, ThemePaths,
-    MAX_CONFIG_BYTES, THEME_API_VERSION,
-};
+pub use io::{ConfigError, StartupConfig, ThemePaths, MAX_CONFIG_BYTES};
 pub use layout::*;
-pub(in crate::config) use loading::{diagnostics, io};
 pub use media::*;
 pub use panel::*;
-pub use reset::{
-    render_default_config_toml, reset_config_to_defaults, ResetConfigOptions, ResetConfigReport,
-};
+pub use reset::{reset_config_to_defaults, ResetConfigOptions, ResetConfigReport};
 pub use rules::*;
 pub use runtime::{MAX_CARD_WIDGETS, MAX_STAT_WIDGETS, MAX_TOGGLE_WIDGETS, MAX_TOTAL_WIDGETS};
+pub use template::{render_default_config_toml, render_starter_config_toml};
 pub use theme::*;
 pub use types::*;
-pub(in crate::config) use validation::{rules, schema};
 pub use widgets::*;

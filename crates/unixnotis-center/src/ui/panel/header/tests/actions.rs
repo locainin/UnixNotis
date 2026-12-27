@@ -1,10 +1,7 @@
 use gtk::prelude::*;
-use unixnotis_core::{css::hooks, PanelActionConfig, PanelActionId, PanelConfig};
+use unixnotis_core::{css::hooks, PanelActionId, PanelConfig};
 
-use super::{
-    action_order_contains_close, apply_panel_action_config, build_panel_actions,
-    resolved_clear_action,
-};
+use super::{action_order_contains_close, apply_panel_action_config, build_panel_actions};
 
 fn child_with_class(parent: &gtk::Box, class_name: &str) -> Option<gtk::Widget> {
     let mut child = parent.first_child();
@@ -15,29 +12,6 @@ fn child_with_class(parent: &gtk::Box, class_name: &str) -> Option<gtk::Widget> 
         child = widget.next_sibling();
     }
     None
-}
-
-#[test]
-fn legacy_clear_label_updates_stock_clear_action() {
-    let config = PanelConfig {
-        clear_label: "Wipe".to_string(),
-        ..PanelConfig::default()
-    };
-
-    assert_eq!(resolved_clear_action(&config).label, "Wipe");
-}
-
-#[test]
-fn custom_clear_action_with_clear_label_is_not_rewritten() {
-    let mut custom = PanelActionConfig::clear();
-    custom.icon = "edit-delete-symbolic".to_string();
-    let config = PanelConfig {
-        clear_label: "Wipe".to_string(),
-        clear_action: custom.clone(),
-        ..PanelConfig::default()
-    };
-
-    assert_eq!(resolved_clear_action(&config), custom);
 }
 
 #[test]

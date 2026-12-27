@@ -30,10 +30,6 @@ fn reload_failure_kinds_remain_stable_for_structured_logs() {
         ReloadFailure::ThemeBase("missing".to_string()).kind(),
         "theme-base"
     );
-    assert_eq!(
-        ReloadFailure::ThemePaths("invalid".to_string()).kind(),
-        "theme-paths"
-    );
 }
 
 #[test]

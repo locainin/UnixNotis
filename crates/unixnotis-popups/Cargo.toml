@@ -18,11 +18,11 @@ image.workspace = true
 rustix.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 zbus.workspace = true
 unixnotis-core = { path = "../unixnotis-core" }
 unixnotis-ui = { path = "../unixnotis-ui" }
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 proptest.workspace = true
 tempfile = "3"

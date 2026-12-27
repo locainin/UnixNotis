@@ -15,7 +15,7 @@ impl UiState {
     pub(super) fn show_config_reload_failure(&mut self, failure: &ReloadFailure) {
         let detail = match failure {
             ReloadFailure::Config(error) => error.shareable_summary(),
-            ReloadFailure::ThemeBase(detail) | ReloadFailure::ThemePaths(detail) => detail,
+            ReloadFailure::ThemeBase(detail) => detail,
         };
         let detail = unixnotis_core::util::sanitize_inline_display_text(detail);
         let message =

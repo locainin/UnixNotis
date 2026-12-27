@@ -14,7 +14,7 @@ fn warns_when_command_path_points_outside_config_root() {
     root.write("xdg/unixnotis/base.css", ".unixnotis-panel { color: red; }");
     root.write(
         "xdg/unixnotis/config.toml",
-        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = \"/tmp/outside-plugin\"\n",
+        "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = { mode = \"direct\", program = \"/tmp/outside-plugin\" }\n",
     );
 
     let config_path = config_dir.join("config.toml");
@@ -48,7 +48,7 @@ fn warns_when_command_path_is_host_specific_under_config_root() {
     root.write(
         "xdg/unixnotis/config.toml",
         &format!(
-            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\napi_version = 1\ncommand = {:?}\n",
+            "[theme]\nbase_css = \"base.css\"\n[[widgets.stats]]\nlabel = \"Probe\"\n[widgets.stats.plugin]\ncommand = {{ mode = \"direct\", program = {:?} }}\n",
             script_path.display().to_string()
         ),
     );

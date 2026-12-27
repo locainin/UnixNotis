@@ -55,8 +55,7 @@ pub(super) fn build_panel_actions(config: &PanelConfig) -> PanelActionArea {
     dnd_group.append(&dnd_toggle);
     dnd_group.append(&dnd_status);
 
-    let clear_button =
-        build_button_action(hooks::panel_action::MUTED, &resolved_clear_action(config));
+    let clear_button = build_button_action(hooks::panel_action::MUTED, &config.clear_action);
     clear_button.set_visible(matches!(
         config.clear_button_placement,
         PanelClearButtonPlacement::ActionRow
@@ -94,7 +93,7 @@ pub(super) fn build_panel_actions(config: &PanelConfig) -> PanelActionArea {
 }
 
 pub(in crate::ui::panel) fn build_clear_button(config: &PanelConfig) -> gtk::Button {
-    build_button_action(hooks::panel_action::MUTED, &resolved_clear_action(config))
+    build_button_action(hooks::panel_action::MUTED, &config.clear_action)
 }
 
 pub(in crate::ui::panel) fn apply_panel_action_config(
@@ -116,7 +115,7 @@ pub(in crate::ui::panel) fn apply_panel_action_config(
     update_action_button(
         &widgets.clear_button,
         hooks::panel_action::MUTED,
-        &resolved_clear_action(config),
+        &config.clear_action,
     );
     widgets.clear_button.set_visible(matches!(
         config.clear_button_placement,
@@ -147,11 +146,7 @@ pub(in crate::ui::panel) fn apply_panel_action_config(
 }
 
 pub(in crate::ui::panel) fn apply_clear_button_config(button: &gtk::Button, config: &PanelConfig) {
-    update_action_button(
-        button,
-        hooks::panel_action::MUTED,
-        &resolved_clear_action(config),
-    );
+    update_action_button(button, hooks::panel_action::MUTED, &config.clear_action);
     button.set_visible(matches!(
         config.clear_button_placement,
         PanelClearButtonPlacement::NotificationHeader
@@ -311,15 +306,6 @@ fn move_child_to_box(parent: &gtk::Box, child: &gtk::Widget) {
         child.unparent();
     }
     parent.append(child);
-}
-
-fn resolved_clear_action(config: &PanelConfig) -> PanelActionConfig {
-    let mut action = config.clear_action.clone();
-    if action == PanelActionConfig::clear() {
-        // Keep the legacy clear_label field as the default source for old configs
-        action.label.clone_from(&config.clear_label);
-    }
-    action
 }
 
 pub(in crate::ui) fn connect_clear_button(

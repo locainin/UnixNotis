@@ -5,9 +5,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct MediaConfig {
-    // Media geometry became configurable after preset bundles already existed
-    // Missing geometry keys therefore use the old dimensions while new configs serialize current ones
-    // Explicit bundle values remain authoritative in every case
     /// Enable the media widget in the notification center
     pub enabled: bool,
     /// Structural preset for the media card
@@ -65,10 +62,8 @@ pub struct MediaConfig {
     /// Spacing between navigation buttons or between nav and controls
     pub navigation_spacing_px: i32,
     /// Allowlist of player identifiers or bus names
-    #[serde(alias = "whitelist")]
     pub allowlist: Vec<String>,
     /// Denylist of player identifiers or bus names
-    #[serde(alias = "blacklist")]
     pub denylist: Vec<String>,
     /// Controls which players may trigger remote media artwork fetches
     pub remote_art_policy: MediaRemoteArtPolicy,

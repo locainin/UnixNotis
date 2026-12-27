@@ -1,7 +1,8 @@
 //! Parsing logic for external widget plugin payloads.
 
 use serde::Deserialize;
-use unixnotis_core::WidgetPluginConfig;
+// Only plugin output carries a protocol identifier
+const PLUGIN_API_VERSION: u32 = 1;
 
 // UI-facing limits cap rendered payload size independently from command output limits.
 const MAX_STAT_TEXT_CHARS: usize = 256;
@@ -100,10 +101,9 @@ fn validate_payload_bounds(payload: &[u8], limits: PluginOutputLimits) -> Result
 }
 
 fn validate_api_version(version: u32) -> Result<(), String> {
-    if version != WidgetPluginConfig::API_VERSION_V1 {
+    if version != PLUGIN_API_VERSION {
         return Err(format!(
-            "unsupported plugin api_version {version}, expected {}",
-            WidgetPluginConfig::API_VERSION_V1
+            "unsupported plugin api_version {version}, expected {PLUGIN_API_VERSION}"
         ));
     }
     Ok(())

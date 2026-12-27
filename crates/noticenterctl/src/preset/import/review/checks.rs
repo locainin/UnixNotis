@@ -109,9 +109,7 @@ pub(in crate::preset) fn validate_config_theme_paths_stay_in_root(
     config: &Config,
 ) -> Result<()> {
     // Resolve against the target config root because that is where import will later materialize CSS files
-    let theme_paths = config
-        .resolve_theme_paths_from(config_dir)
-        .context("resolve bundled theme paths for import validation")?;
+    let theme_paths = config.resolve_theme_paths_from(config_dir);
     validate_resolved_theme_paths_stay_in_root(config_dir, &theme_paths)
 }
 
@@ -194,7 +192,7 @@ fn collect_explicit_exec_commands_from_config_bytes(
         std::str::from_utf8(config_bytes).context("preset config.toml is not valid UTF-8")?;
     let document: Value =
         toml::from_str(config_text).context("parse bundled config.toml for exec validation")?;
-    // The normal parser applies the same migrations, limits, and cleanup as the running UI
+    // The normal parser applies the same limits and cleanup as the running UI
     let report = Config::parse_with_report(config_text)
         .context("parse bundled config.toml through the runtime configuration model")?;
     let explicit_slots = collect_known_explicit_exec_slots(&document);

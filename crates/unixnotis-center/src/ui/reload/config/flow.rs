@@ -58,10 +58,7 @@ impl UiState {
             Ok(path) => path,
             Err(err) => return Err(ReloadFailure::ThemeBase(err.to_string())),
         };
-        let theme_paths = match config.resolve_theme_paths_from(&theme_base) {
-            Ok(paths) => paths,
-            Err(err) => return Err(ReloadFailure::ThemePaths(err.to_string())),
-        };
+        let theme_paths = config.resolve_theme_paths_from(&theme_base);
 
         Ok(ReloadInputs {
             config,

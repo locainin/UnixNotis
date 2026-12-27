@@ -1,8 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
 
-use unixnotis_core::CURRENT_CONFIG_VERSION;
-
 use super::load_config_for_path;
 use crate::config_path::ConfigPathSource;
 use crate::test_support::{test_env_lock, EnvGuard};
@@ -11,11 +9,7 @@ use crate::test_support::{test_env_lock, EnvGuard};
 fn explicit_existing_config_is_loaded_instead_of_the_default() {
     let root = temporary_test_directory("explicit");
     let config_path = root.join("config.toml");
-    fs::write(
-        &config_path,
-        format!("config_version = {CURRENT_CONFIG_VERSION}\n[panel]\nwidth = 517\n"),
-    )
-    .expect("write command config");
+    fs::write(&config_path, "[panel]\nwidth = 517\n").expect("write command config");
 
     let config = load_config_for_path(&config_path, ConfigPathSource::Cli)
         .expect("load explicit command config");
@@ -75,7 +69,10 @@ fn absent_default_config_uses_builtin_defaults() {
     let config = load_config_for_path(&config_path, ConfigPathSource::Default)
         .expect("load built-in defaults for absent default path");
 
-    assert_eq!(config.config_version, CURRENT_CONFIG_VERSION);
+    assert_eq!(
+        config.panel.width,
+        unixnotis_core::Config::default().panel.width
+    );
     fs::remove_dir_all(root).expect("remove absent default config directory");
 }
 
