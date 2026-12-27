@@ -95,6 +95,7 @@ fn hover_notification() -> NotificationView {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 5_000,
     }

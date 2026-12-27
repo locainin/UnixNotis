@@ -368,6 +368,7 @@ fn reply_notification(is_resident: bool, sender: &Connection) -> Notification {
         is_transient: false,
         is_resident,
         suppress_popup: false,
+        card: unixnotis_core::NotificationCard::default(),
         suppress_sound: false,
         image: NotificationImage::default(),
         expire_timeout: 0,

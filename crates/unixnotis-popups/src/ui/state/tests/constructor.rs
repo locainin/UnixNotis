@@ -38,6 +38,7 @@ fn popup_entry_uses_the_configured_cut_corner_primitive() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };
@@ -81,6 +82,7 @@ fn default_popup_entry_uses_the_native_rounded_card_without_a_clipper() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };
@@ -155,6 +157,7 @@ fn critical_popup_probe_builds_the_root_class_and_badge() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };
@@ -210,6 +213,7 @@ fn unknown_attribution_uses_a_short_chip_without_showing_raw_provenance() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };
@@ -262,6 +266,7 @@ fn conflicting_attribution_keeps_message_layout_and_uses_suspicious_chip() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };
@@ -312,6 +317,7 @@ fn notify_send_claim_uses_one_command_line_avatar_without_app_branding() {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     };

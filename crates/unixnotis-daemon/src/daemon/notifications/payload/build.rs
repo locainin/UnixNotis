@@ -136,6 +136,7 @@ pub(in crate::daemon::notifications) fn build_notification(
         is_transient,
         is_resident,
         suppress_popup: false,
+        card: unixnotis_core::NotificationCard::default(),
         suppress_sound: false,
         image,
         expire_timeout,

@@ -331,6 +331,7 @@ fn action_notification(sender: &Connection, key: &str) -> Notification {
         is_transient: false,
         is_resident: false,
         suppress_popup: false,
+        card: unixnotis_core::NotificationCard::default(),
         suppress_sound: false,
         image: NotificationImage::default(),
         expire_timeout: 0,
