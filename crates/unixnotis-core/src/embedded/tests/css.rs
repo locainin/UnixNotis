@@ -50,6 +50,119 @@ fn panel_css_keeps_the_dnd_menu_visual_hooks() {
 }
 
 #[test]
+fn notification_identity_and_dismiss_controls_use_the_panel_text_color() {
+    for selector in [".unixnotis-group-title {", ".unixnotis-panel-close {"] {
+        let declarations = DEFAULT_PANEL_CSS
+            .split_once(selector)
+            .expect("notification selector")
+            .1
+            .split_once('}')
+            .expect("complete selector block")
+            .0;
+        assert!(
+            declarations.contains("color: @unixnotis-text;"),
+            "{selector} must remain readable with the panel palette and disabled group headers"
+        );
+    }
+}
+
+#[test]
+fn panel_surfaces_consume_the_named_palette_hooks() {
+    let panel = css_block(DEFAULT_PANEL_CSS, ".unixnotis-panel {");
+    for token in [
+        "@unixnotis-panel-grad-1",
+        "@unixnotis-panel-grad-2",
+        "@unixnotis-panel-grad-3",
+        "var(--unixnotis-ui-font-family)",
+    ] {
+        assert!(panel.contains(token), "panel shell should consume {token}");
+    }
+
+    let card = css_block(DEFAULT_PANEL_CSS, ".unixnotis-panel-card {");
+    let stack = css_block(DEFAULT_PANEL_CSS, ".unixnotis-stack-layer {");
+    for (name, declarations) in [("panel card", card), ("stack layer", stack)] {
+        for token in [
+            "@unixnotis-notification-bg-1",
+            "@unixnotis-notification-bg-2",
+        ] {
+            assert!(
+                declarations.contains(token),
+                "{name} should consume {token}"
+            );
+        }
+    }
+
+    let critical = css_block(
+        DEFAULT_PANEL_CSS,
+        ".unixnotis-panel-card.critical,\n.unixnotis-panel-card.active.critical {",
+    );
+    for token in [
+        "alpha(@unixnotis-critical-surface,",
+        "alpha(@unixnotis-critical-surface-strong,",
+    ] {
+        assert!(
+            critical.contains(token),
+            "critical panel cards should consume {token}"
+        );
+    }
+}
+
+#[test]
+fn popup_surfaces_consume_the_named_palette_hooks() {
+    let card = css_block(DEFAULT_POPUP_CSS, ".unixnotis-popup-card {");
+    for token in ["@unixnotis-popup-bg-1", "@unixnotis-popup-bg-2"] {
+        assert!(card.contains(token), "popup card should consume {token}");
+    }
+
+    let critical = css_block(DEFAULT_POPUP_CSS, ".unixnotis-popup-card.critical {");
+    for token in [
+        "alpha(@unixnotis-critical-surface,",
+        "alpha(@unixnotis-critical-surface-strong,",
+    ] {
+        assert!(
+            critical.contains(token),
+            "critical popups should consume {token}"
+        );
+    }
+}
+
+#[test]
+fn checked_toggle_states_consume_their_named_accent_hooks() {
+    for (kind, token) in [
+        ("wifi", "@unixnotis-accent-wifi"),
+        ("bluetooth", "@unixnotis-accent-bluetooth"),
+        ("airplane", "@unixnotis-accent-airplane"),
+        ("night", "@unixnotis-accent-night"),
+    ] {
+        let selector = format!("\n.unixnotis-toggle-kind-{kind} {{");
+        let declarations = css_block(DEFAULT_WIDGETS_CSS, &selector);
+        assert!(
+            declarations.contains(&format!("--unixnotis-toggle-accent: {token};")),
+            "{kind} toggles should select {token}"
+        );
+    }
+    for selector in [
+        ".unixnotis-toggle.unixnotis-toggle-kind-night:checked {",
+        ".unixnotis-toggle.unixnotis-toggle-kind-night:checked:hover {",
+    ] {
+        let declarations = css_block(DEFAULT_WIDGETS_CSS, selector);
+        assert!(
+            declarations.contains("var(--unixnotis-toggle-accent)"),
+            "shared checked states should consume the selected accent"
+        );
+    }
+}
+
+fn css_block<'a>(css: &'a str, selector: &str) -> &'a str {
+    css.split_once(selector)
+        .and_then(|(_, remainder)| remainder.split_once('}'))
+        .map_or_else(
+            || panic!("CSS selector {selector} should have a complete block"),
+            |(block, _)| block,
+        )
+}
+
+#[test]
 fn panel_css_leaves_stack_offsets_and_row_gaps_to_gtk_layout() {
     assert!(DEFAULT_PANEL_CSS.contains(".unixnotis-panel-card-row {\n  margin: 0;"));
     assert!(!DEFAULT_PANEL_CSS.contains("margin: 6px 14px 0"));

@@ -112,7 +112,7 @@ fn user_dismiss_never_archives_locally() {
 fn add_or_update_new_active_notification_updates_storage_and_requests_rebuild() {
     let mut list = support::make_list();
 
-    list.add_or_update(view(1, "Terminal", false), true);
+    list.add_or_update_active(view(1, "Terminal", false));
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -141,7 +141,7 @@ fn add_or_update_existing_front_active_row_uses_in_place_fast_path() {
     let mut updated = view(1, "Terminal", false);
     updated.summary = "changed".to_string();
 
-    list.add_or_update(updated, true);
+    list.add_or_update_active(updated);
 
     assert!(!list.needs_rebuild());
     assert!(list.dirty_groups.is_empty());
@@ -154,51 +154,15 @@ fn add_or_update_existing_front_active_row_uses_in_place_fast_path() {
 }
 
 #[gtk::test]
-fn add_or_update_non_front_history_row_does_not_replace_group_header_sample() {
-    let mut list = support::make_list();
-    list.seed(
-        Vec::new(),
-        vec![view(1, "Terminal", false), view(2, "Terminal", false)],
-    );
-    list.flush_rebuild();
-    let key = list.entries.get(&2).expect("entry").app_key.clone();
-    let header = list.group_headers.get(&key).expect("header").clone();
-    assert_eq!(
-        header
-            .data()
-            .notification
-            .as_ref()
-            .expect("header sample")
-            .id,
-        2
-    );
-
-    let mut updated = view(1, "Terminal", false);
-    updated.summary = "older changed".to_string();
-    list.add_or_update(updated, false);
-
-    assert!(!list.needs_rebuild());
-    assert_eq!(
-        header
-            .data()
-            .notification
-            .as_ref()
-            .expect("header sample")
-            .id,
-        2
-    );
-}
-
-#[gtk::test]
 fn add_or_update_existing_active_row_moves_non_front_id_to_front() {
     let mut list = support::make_list();
     list.seed(
-        vec![view(1, "Terminal", false), view(2, "Browser", false)],
+        vec![view(2, "Browser", false), view(1, "Terminal", false)],
         Vec::new(),
     );
     list.flush_rebuild();
 
-    list.add_or_update(view(1, "Terminal", false), true);
+    list.add_or_update_active(view(1, "Terminal", false));
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -216,7 +180,7 @@ fn add_or_update_history_row_promoted_to_active_moves_between_indices() {
     list.seed(Vec::new(), vec![view(1, "Terminal", false)]);
     list.flush_rebuild();
 
-    list.add_or_update(view(1, "Terminal", false), true);
+    list.add_or_update_active(view(1, "Terminal", false));
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -241,7 +205,7 @@ fn add_or_update_app_name_change_reindexes_old_and_new_groups() {
     list.flush_rebuild();
     let old_key = list.entries.get(&1).expect("entry").app_key.clone();
 
-    list.add_or_update(view(1, "Browser", false), true);
+    list.add_or_update_active(view(1, "Browser", false));
 
     let new_key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_ne!(old_key.as_ref(), new_key.as_ref());
@@ -338,7 +302,7 @@ fn reordered_update_cannot_replace_a_newer_row_generation() {
     stale.generation = 2;
     stale.summary = "stale payload".to_string();
 
-    list.add_or_update(stale, true);
+    list.add_or_update_active(stale);
 
     let current = &list.entries.get(&1).expect("current row").view;
     assert_eq!(current.generation, 3);

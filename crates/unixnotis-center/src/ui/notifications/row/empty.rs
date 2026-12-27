@@ -18,8 +18,9 @@ pub(in crate::ui::notifications) fn build_empty_row(text: &str) -> gtk::Box {
     label.add_css_class(hooks::empty_row::LABEL);
     label.set_halign(Align::Center);
     label.set_valign(Align::Center);
-    // Rely on explicit line breaks from config to avoid auto-hyphenation
-    label.set_wrap(false);
+    // Preserve explicit line breaks while allowing large text to fit narrow panels
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_justify(gtk::Justification::Center);
     root.append(&label);
 

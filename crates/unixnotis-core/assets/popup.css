@@ -61,9 +61,8 @@
 .unixnotis-popup-card {
   background-image: linear-gradient(
     180deg,
-    alpha(#2c3762, 0.82) 0%,
-    alpha(#1a2242, 0.88) 55%,
-    alpha(#121834, 0.93) 100%
+    @unixnotis-popup-bg-1 0%,
+    @unixnotis-popup-bg-2 100%
   );
   color: @unixnotis-text;
   border-radius: var(--unixnotis-popup-card-radius);
@@ -342,8 +341,8 @@
 .unixnotis-popup-card.critical {
   background-image: linear-gradient(
     180deg,
-    alpha(#3a2430, 0.88) 0%,
-    alpha(#23161f, 0.92) 100%
+    alpha(@unixnotis-critical-surface-strong, 0.88) 0%,
+    alpha(@unixnotis-critical-surface, 0.92) 100%
   );
   border: 1px solid alpha(@unixnotis-critical-border, 0.42);
   box-shadow:

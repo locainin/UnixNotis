@@ -189,7 +189,9 @@ fn maybe_compact_rebuilds_from_scheduled() {
 
 #[tokio::test]
 async fn scheduler_closes_notification_at_scheduled_deadline() {
-    let state = crate::test_support::daemon_state_for_test(false).await;
+    let mut config = unixnotis_core::Config::default();
+    config.history.max_entries = 10;
+    let state = crate::test_support::daemon_state_for_test_with_config(config, false, None).await;
     let scheduler = ExpirationScheduler::start(state.clone());
     state.set_scheduler(scheduler.clone());
     let deadline = Instant::now() + Duration::from_millis(20);

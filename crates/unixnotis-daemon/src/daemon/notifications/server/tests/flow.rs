@@ -474,7 +474,9 @@ async fn ingest_notify_schedules_expiration_for_positive_transient_timeout() {
 
 #[tokio::test]
 async fn ingest_notify_expires_ordinary_positive_timeout() {
-    let state = daemon_state_for_test(false).await;
+    let mut config = Config::default();
+    config.history.max_entries = 10;
+    let state = daemon_state_with_config(config).await;
     let scheduler = ExpirationScheduler::start(state.clone());
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();

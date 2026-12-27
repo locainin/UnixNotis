@@ -52,9 +52,9 @@ fn build_group_block_collapses_group_to_header_and_top_notification() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Terminal"),
             support::notification(3, "Terminal"),
+            support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );
@@ -108,9 +108,9 @@ fn build_group_block_expands_group_to_all_notifications() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Terminal"),
             support::notification(3, "Terminal"),
+            support::notification(2, "Terminal"),
+            support::notification(1, "Terminal"),
         ],
         Vec::new(),
     );

@@ -4,7 +4,7 @@
 
 use super::body::PanelSectionWidgets;
 use super::header::PanelHeaderWidgets;
-use super::notice::ReloadNoticeWidgets;
+use super::notice::PanelNoticeWidgets;
 
 /// GTK widgets backing the notification center panel window
 pub struct PanelWidgets {
@@ -13,5 +13,6 @@ pub struct PanelWidgets {
     pub root: gtk::Box,
     pub(in crate::ui) header: PanelHeaderWidgets,
     pub(in crate::ui) sections: PanelSectionWidgets,
-    pub(in crate::ui) reload_notice: ReloadNoticeWidgets,
+    pub(in crate::ui) reload_notice: PanelNoticeWidgets,
+    pub(in crate::ui) action_notice: PanelNoticeWidgets,
 }

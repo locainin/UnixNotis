@@ -73,6 +73,10 @@ pub mod panel_shell {
     pub const RELOAD_NOTICE_CONTENT: &str = "unixnotis-reload-notice-content";
     pub const RELOAD_NOTICE_TEXT: &str = "unixnotis-reload-notice-text";
     pub const RELOAD_NOTICE_CLOSE: &str = "unixnotis-reload-notice-close";
+    pub const ACTION_NOTICE: &str = "unixnotis-action-notice";
+    pub const ACTION_NOTICE_CONTENT: &str = "unixnotis-action-notice-content";
+    pub const ACTION_NOTICE_TEXT: &str = "unixnotis-action-notice-text";
+    pub const ACTION_NOTICE_CLOSE: &str = "unixnotis-action-notice-close";
     pub const BODY_STACK: &str = "unixnotis-panel-body-stack";
     pub const EDGE_TOP: &str = "unixnotis-panel-edge-top";
     pub const EDGE_BOTTOM: &str = "unixnotis-panel-edge-bottom";

@@ -13,6 +13,8 @@ use super::theme::ThemeConfig;
 use super::widgets::WidgetsConfig;
 
 pub const CURRENT_CONFIG_VERSION: u32 = 5;
+// Active rows share one bounded retention ceiling across daemon and center
+pub const MAX_ACTIVE_NOTIFICATIONS: usize = 128;
 
 /// Top-level configuration loaded from config.toml
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -96,7 +98,8 @@ pub struct HistoryConfig {
 impl Default for HistoryConfig {
     fn default() -> Self {
         Self {
-            max_entries: 200,
+            // Active notifications stay available for actions while closed rows are not retained
+            max_entries: 0,
             // Match the daemon's per-principal cap
             max_active: 12,
             transient_to_history: false,

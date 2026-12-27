@@ -123,6 +123,27 @@ fn denied_inline_reply_policy_never_binds_the_form() {
 }
 
 #[gtk::test]
+fn reply_metadata_without_explicit_action_never_binds_the_form() {
+    init_gtk();
+    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
+    let widgets = build_inline_reply(command_tx);
+    let mut notification = reply_notification(
+        41,
+        InlineReply {
+            available: true,
+            ..InlineReply::default()
+        },
+    );
+    Rc::make_mut(&mut notification).actions.clear();
+
+    configure_inline_reply(&widgets, &notification, true);
+
+    assert_eq!(widgets.state.bound_id.get(), 0);
+    assert!(!widgets.send_button.is_sensitive());
+    assert!(!widgets.revealer.reveals_child());
+}
+
+#[gtk::test]
 fn inactive_inline_reply_binding_clears_the_live_draft() {
     init_gtk();
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(4);

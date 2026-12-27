@@ -2,13 +2,15 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use chrono::Utc;
-use unixnotis_core::{CloseReason, Notification, NotificationImage, Urgency};
+use unixnotis_core::{CloseReason, Config, Notification, NotificationImage, Urgency};
 use zbus::zvariant::OwnedValue;
 use zbus::Message;
 
 use super::super::ControlServer;
 use crate::expire::{ExpirationCommand, ExpirationScheduler};
-use crate::test_support::{daemon_state_for_test, daemon_state_for_test_with_owner};
+use crate::test_support::{
+    daemon_state_for_test, daemon_state_for_test_with_config, daemon_state_for_test_with_owner,
+};
 
 fn notification(summary: &str) -> Notification {
     Notification {
@@ -93,7 +95,9 @@ async fn drain_active_notifications_returns_ids_and_cancels_expirations() {
 
 #[tokio::test]
 async fn clear_saved_history_removes_archived_notifications() {
-    let state = daemon_state_for_test(false).await;
+    let mut config = Config::default();
+    config.history.max_entries = 10;
+    let state = daemon_state_for_test_with_config(config, false, None).await;
     let server = ControlServer::new(state.clone());
     let id = {
         let mut store = state.store.lock().await;
@@ -159,7 +163,9 @@ async fn clear_all_rejects_unauthorized_sender_before_mutating_state() {
 
 #[tokio::test]
 async fn authorized_snapshot_is_one_store_consistent_read() {
-    let state = daemon_state_for_test_with_owner(false, Some(":1.4242")).await;
+    let mut config = Config::default();
+    config.history.max_entries = 10;
+    let state = daemon_state_for_test_with_config(config, false, Some(":1.4242")).await;
     let server = ControlServer::new(state.clone());
     {
         let mut store = state.store.lock().await;
@@ -227,7 +233,9 @@ async fn clear_active_rejects_unauthorized_sender_before_mutating_state() {
 
 #[tokio::test]
 async fn clear_history_rejects_unauthorized_sender_before_mutating_state() {
-    let state = daemon_state_for_test(false).await;
+    let mut config = Config::default();
+    config.history.max_entries = 10;
+    let state = daemon_state_for_test_with_config(config, false, None).await;
     let server = ControlServer::new(state.clone());
     let id = {
         let mut store = state.store.lock().await;

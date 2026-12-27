@@ -74,6 +74,25 @@ fn parse_returns_the_config_produced_by_the_report_pipeline() {
 }
 
 #[test]
+fn default_history_keeps_active_budget_without_archived_retention() {
+    let config = Config::default();
+
+    assert_eq!(config.history.max_entries, 0);
+    assert_eq!(config.history.max_active, 12);
+    assert!(!config.history.transient_to_history);
+}
+
+#[test]
+fn explicit_history_limit_remains_opt_in() {
+    let config = Config::parse(&format!(
+        "config_version = {CURRENT_CONFIG_VERSION}\n[history]\nmax_entries = 7\n"
+    ))
+    .expect("explicit history limit should parse");
+
+    assert_eq!(config.history.max_entries, 7);
+}
+
+#[test]
 fn partial_brightness_uses_brightness_defaults_for_omitted_fields() {
     let config = Config::parse(&format!(
         r#"

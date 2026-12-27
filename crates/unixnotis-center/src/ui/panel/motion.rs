@@ -26,6 +26,11 @@ pub(in crate::ui) fn apply_reduced_motion(panel: &PanelWidgets, reduced_motion: 
         RELOAD_NOTICE_TRANSITION_MS,
         reduced_motion,
     );
+    apply_revealer_preference(
+        &panel.action_notice.revealer,
+        RELOAD_NOTICE_TRANSITION_MS,
+        reduced_motion,
+    );
 }
 
 fn apply_motion_class(root: &gtk::Box, reduced_motion: bool) {

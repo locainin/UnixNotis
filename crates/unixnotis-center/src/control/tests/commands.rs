@@ -1,5 +1,21 @@
 use super::*;
+use crate::control::UiEvent;
 use unixnotis_core::NotificationKey;
+
+#[test]
+fn action_result_projects_success_and_failure_without_error_text() {
+    let success: zbus::Result<()> = Ok(());
+    assert!(matches!(
+        action_result_event(&success),
+        UiEvent::ActionCompleted
+    ));
+
+    let failure = Err(zbus::Error::Failure("private daemon detail".to_string()));
+    assert!(matches!(
+        action_result_event(&failure),
+        UiEvent::ActionFailed
+    ));
+}
 
 #[test]
 fn drop_stale_offline_commands_retains_safe_actions() {

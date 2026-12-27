@@ -77,20 +77,20 @@ fn popup_status(notification: &NotificationView) -> Option<String> {
     }
     match decision.admission_at_commit {
         PopupAdmissionView::Rule => {
-            return Some("Not shown — matched a notification rule".to_string());
+            return Some("Popup not shown — matched a notification rule".to_string());
         }
         PopupAdmissionView::Dnd => {
-            return Some("Not shown — Do Not Disturb was enabled".to_string());
+            return Some("Popup not shown — Do Not Disturb was enabled".to_string());
         }
         PopupAdmissionView::Inhibitor => {
-            return Some("Not shown — notifications were inhibited".to_string());
+            return Some("Popup not shown — notifications were inhibited".to_string());
         }
         PopupAdmissionView::RendererDisabled => {
-            return Some("Not shown — popups are disabled".to_string());
+            return Some("Popup not shown — popups are disabled".to_string());
         }
         PopupAdmissionView::RendererUnavailable => {
             if decision.delivery_stage != unixnotis_core::PopupDeliveryStage::Visible {
-                return Some("Not shown — popup renderer was unavailable".to_string());
+                return Some("Popup not shown — popup renderer was unavailable".to_string());
             }
         }
         PopupAdmissionView::Show => {}
@@ -100,7 +100,7 @@ fn popup_status(notification: &NotificationView) -> Option<String> {
         decision.delivery_stage,
         unixnotis_core::PopupDeliveryStage::FanoutFailed
     )
-    .then(|| "Not shown — live notification delivery failed".to_string())
+    .then(|| "Popup not shown — live notification delivery failed".to_string())
 }
 
 pub(super) fn trust_presentation(notification: &NotificationView) -> TrustPresentation {

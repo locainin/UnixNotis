@@ -26,6 +26,10 @@ fn binding_replaces_and_clears_the_current_generation() {
     };
     binding.set_target(Some(first.clone()));
     assert_eq!(binding.target.borrow().as_ref(), Some(&first));
+    assert_eq!(
+        card.cursor().and_then(|cursor| cursor.name()).as_deref(),
+        Some("pointer")
+    );
     let replacement = DefaultActionTarget {
         notification: NotificationKey {
             id: 8,
@@ -39,6 +43,10 @@ fn binding_replaces_and_clears_the_current_generation() {
     assert!(binding.target.borrow().is_none());
     assert!(!card.is_focusable());
     assert!(!card.has_css_class("unixnotis-default-action"));
+    assert!(
+        card.cursor().is_none(),
+        "read-only cards must not advertise a click action"
+    );
 }
 
 #[gtk::test]

@@ -17,11 +17,18 @@ impl UiState {
             return;
         }
 
+        let Some(handle) = self.media_handle.clone() else {
+            // A reload cannot start the media runtime, so an empty shell must stay hidden
+            self.disable_media_widget();
+            tracing::warn!("media runtime not available; restart required to enable media");
+            return;
+        };
+
         self.panel.sections.media_container.set_visible(true);
         // The resolved request stays stable even when a child reports a wider natural allocation
         let panel_width = super::super::panel::geometry::requested_panel_width(&self.panel.root);
         if self.media_layout_changed(config) {
-            self.rebuild_media_widget(config, panel_width);
+            self.rebuild_media_widget(config, panel_width, handle);
             return;
         }
 
@@ -41,7 +48,12 @@ impl UiState {
             .is_some_and(|media| !media.matches_layout(&config.media))
     }
 
-    fn rebuild_media_widget(&mut self, config: &Config, panel_width: i32) {
+    fn rebuild_media_widget(
+        &mut self,
+        config: &Config,
+        panel_width: i32,
+        handle: crate::media::MediaHandle,
+    ) {
         // Layout changes replace the GTK subtree, so preserve the current selection first
         let snapshot = self
             .media
@@ -53,16 +65,10 @@ impl UiState {
         self.clear_media_container();
         self.media = None;
 
-        let Some(handle) = self.media_handle.as_ref() else {
-            // Media runtime comes from startup wiring, so enabling it later needs a restart
-            tracing::warn!("media runtime not available; restart required to enable media");
-            return;
-        };
-
         debug!("media widget rebuilt for layout change");
         let mut media = widget::MediaWidget::new(
             &self.panel.sections.media_container,
-            handle.clone(),
+            handle,
             panel_width,
             &config.media,
         );

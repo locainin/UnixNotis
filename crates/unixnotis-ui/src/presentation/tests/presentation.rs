@@ -560,7 +560,7 @@ fn popup_status_uses_the_committed_reason_instead_of_current_state() {
         NotificationPresentation::from_view_at(&view, 1_000)
             .popup_status
             .as_deref(),
-        Some("Not shown — popups are disabled")
+        Some("Popup not shown — popups are disabled")
     );
 }
 
@@ -575,12 +575,12 @@ fn popup_status_distinguishes_renderer_recovery_and_delivery_failure() {
         (
             unixnotis_core::PopupDeliveryStage::RendererFetched,
             unixnotis_core::PopupAdmissionView::RendererUnavailable,
-            Some("Not shown — popup renderer was unavailable"),
+            Some("Popup not shown — popup renderer was unavailable"),
         ),
         (
             unixnotis_core::PopupDeliveryStage::FanoutFailed,
             unixnotis_core::PopupAdmissionView::Show,
-            Some("Not shown — live notification delivery failed"),
+            Some("Popup not shown — live notification delivery failed"),
         ),
         (
             unixnotis_core::PopupDeliveryStage::Visible,
@@ -611,15 +611,15 @@ fn suppression_reason_survives_a_later_fanout_failure() {
     for (admission, expected) in [
         (
             unixnotis_core::PopupAdmissionView::Dnd,
-            "Not shown — Do Not Disturb was enabled",
+            "Popup not shown — Do Not Disturb was enabled",
         ),
         (
             unixnotis_core::PopupAdmissionView::Rule,
-            "Not shown — matched a notification rule",
+            "Popup not shown — matched a notification rule",
         ),
         (
             unixnotis_core::PopupAdmissionView::Inhibitor,
-            "Not shown — notifications were inhibited",
+            "Popup not shown — notifications were inhibited",
         ),
     ] {
         let mut view = notification();

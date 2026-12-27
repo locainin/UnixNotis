@@ -54,13 +54,11 @@ pub struct NotificationList {
     pub(in crate::ui::notifications) show_notification_thumbnails: bool,
     pub(in crate::ui::notifications) show_notification_avatars: bool,
     pub(in crate::ui::notifications) reduced_motion: bool,
-    pub(in crate::ui::notifications) max_active: usize,
     pub(in crate::ui::notifications) max_entries: usize,
 }
 
 /// Input settings that influence list rendering and empty-state behavior
 pub struct NotificationListConfig {
-    pub max_active: usize,
     pub max_entries: usize,
     pub transient_to_history: bool,
     pub show_notification_metadata: bool,

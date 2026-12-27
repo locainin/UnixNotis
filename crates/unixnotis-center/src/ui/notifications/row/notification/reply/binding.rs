@@ -4,7 +4,8 @@ use std::rc::Rc;
 use std::rc::Weak;
 
 use gtk::prelude::*;
-use unixnotis_core::{InlineReplyPolicy, NotificationView};
+use unixnotis_core::NotificationView;
+use unixnotis_ui::presentation::{NotificationPresentation, ReplyPresentation};
 
 use super::lifecycle::invalidate_reply_attempt;
 use super::presentation::{clear_reply_error, update_submit_content, DEFAULT_PLACEHOLDER};
@@ -17,10 +18,14 @@ pub(in super::super) fn configure_inline_reply(
 ) {
     let id = notification.id;
     let reply = &notification.inline_reply;
-    // History rows keep metadata for display but never expose a live reply control
+    // Use the shared trust decision so panel controls match every other client
     let available = is_active
-        && reply.available
-        && notification.inline_reply_policy == InlineReplyPolicy::Allow;
+        && matches!(
+            NotificationPresentation::from_view(notification)
+                .trust
+                .reply,
+            ReplyPresentation::Available
+        );
     let snapshot_changed = widgets
         .bound_snapshot
         .borrow()

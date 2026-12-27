@@ -53,15 +53,7 @@ impl UiState {
             // Start a new probe window each time panel becomes visible
             perf_probe::on_panel_open(self.panel_visible_flag.clone());
             // Activate watches so widgets only poll while the panel is open
-            if let Some(volume) = self.volume.as_ref() {
-                volume.set_watch_active(true);
-            }
-            if let Some(brightness) = self.brightness.as_ref() {
-                brightness.set_watch_active(true);
-            }
-            if let Some(toggles) = self.toggles.as_ref() {
-                toggles.set_watch_active(true);
-            }
+            self.sync_widget_watches();
             self.set_widgets_collapsed(self.widgets_collapsed);
             // Pull focus so keyboard navigation starts inside the panel
             self.panel.root.grab_focus();
@@ -140,17 +132,22 @@ impl UiState {
                 false,
             );
             // Disable watch-based polling when hidden to reduce background load
-            if let Some(volume) = self.volume.as_ref() {
-                volume.set_watch_active(false);
-            }
-            if let Some(brightness) = self.brightness.as_ref() {
-                brightness.set_watch_active(false);
-            }
-            if let Some(toggles) = self.toggles.as_ref() {
-                toggles.set_watch_active(false);
-            }
+            self.sync_widget_watches();
             self.stop_refresh_timer();
             debug::set_level(PanelDebugLevel::Off);
+        }
+    }
+
+    pub(in crate::ui) fn sync_widget_watches(&self) {
+        // Visibility changes and widget rebuilds share the same watch lifecycle
+        if let Some(volume) = self.volume.as_ref() {
+            volume.set_watch_active(self.panel_visible);
+        }
+        if let Some(brightness) = self.brightness.as_ref() {
+            brightness.set_watch_active(self.panel_visible);
+        }
+        if let Some(toggles) = self.toggles.as_ref() {
+            toggles.set_watch_active(self.panel_visible);
         }
     }
 

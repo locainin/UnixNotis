@@ -630,52 +630,47 @@
   transition: color 0.15s ease-out;
 }
 
-.unixnotis-toggle.unixnotis-toggle-kind-wifi:checked {
-  background-image: linear-gradient(135deg, #00b4db, #0083b0);
-  border: 1px solid alpha(#ffffff, 0.15);
-  box-shadow: 0 6px 16px -8px alpha(#0083b0, 0.5), inset 0 1px 0 alpha(#ffffff, 0.12);
-  color: #ffffff;
+/* One checked-state rule serves each stock toggle's selected palette color */
+.unixnotis-toggle-kind-wifi {
+  --unixnotis-toggle-accent: @unixnotis-accent-wifi;
 }
 
-.unixnotis-toggle.unixnotis-toggle-kind-wifi:checked:hover {
-  background-image: linear-gradient(135deg, #00c6ff, #0072ff);
-  box-shadow: 0 8px 20px -6px alpha(#0072ff, 0.6), inset 0 1px 0 alpha(#ffffff, 0.18);
+.unixnotis-toggle-kind-bluetooth {
+  --unixnotis-toggle-accent: @unixnotis-accent-bluetooth;
 }
 
-.unixnotis-toggle.unixnotis-toggle-kind-bluetooth:checked {
-  background-image: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  border: 1px solid alpha(#ffffff, 0.15);
-  box-shadow: 0 6px 16px -8px alpha(#1d4ed8, 0.5), inset 0 1px 0 alpha(#ffffff, 0.12);
-  color: #ffffff;
+.unixnotis-toggle-kind-airplane {
+  --unixnotis-toggle-accent: @unixnotis-accent-airplane;
 }
 
-.unixnotis-toggle.unixnotis-toggle-kind-bluetooth:checked:hover {
-  background-image: linear-gradient(135deg, #60a5fa, #2563eb);
-  box-shadow: 0 8px 20px -6px alpha(#2563eb, 0.6), inset 0 1px 0 alpha(#ffffff, 0.18);
+.unixnotis-toggle-kind-night {
+  --unixnotis-toggle-accent: @unixnotis-accent-night;
 }
 
-.unixnotis-toggle.unixnotis-toggle-kind-airplane:checked {
-  background-image: linear-gradient(135deg, #f59e0b, #d97706);
-  border: 1px solid alpha(#ffffff, 0.15);
-  box-shadow: 0 6px 16px -8px alpha(#d97706, 0.5), inset 0 1px 0 alpha(#ffffff, 0.15);
-  color: #ffffff;
-}
-
-.unixnotis-toggle.unixnotis-toggle-kind-airplane:checked:hover {
-  background-image: linear-gradient(135deg, #fbbf24, #b45309);
-  box-shadow: 0 8px 20px -6px alpha(#b45309, 0.6), inset 0 1px 0 alpha(#ffffff, 0.20);
-}
-
+.unixnotis-toggle.unixnotis-toggle-kind-wifi:checked,
+.unixnotis-toggle.unixnotis-toggle-kind-bluetooth:checked,
+.unixnotis-toggle.unixnotis-toggle-kind-airplane:checked,
 .unixnotis-toggle.unixnotis-toggle-kind-night:checked {
-  background-image: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  background-image: linear-gradient(
+    135deg,
+    var(--unixnotis-toggle-accent),
+    mix(var(--unixnotis-toggle-accent), @unixnotis-surface-base, 0.70)
+  );
   border: 1px solid alpha(#ffffff, 0.15);
-  box-shadow: 0 6px 16px -8px alpha(#6d28d9, 0.5), inset 0 1px 0 alpha(#ffffff, 0.12);
-  color: #ffffff;
+  box-shadow: 0 6px 16px -8px alpha(var(--unixnotis-toggle-accent), 0.5), inset 0 1px 0 alpha(#ffffff, 0.12);
+  color: @unixnotis-text;
 }
 
+.unixnotis-toggle.unixnotis-toggle-kind-wifi:checked:hover,
+.unixnotis-toggle.unixnotis-toggle-kind-bluetooth:checked:hover,
+.unixnotis-toggle.unixnotis-toggle-kind-airplane:checked:hover,
 .unixnotis-toggle.unixnotis-toggle-kind-night:checked:hover {
-  background-image: linear-gradient(135deg, #a78bfa, #5b21b6);
-  box-shadow: 0 8px 20px -6px alpha(#5b21b6, 0.6), inset 0 1px 0 alpha(#ffffff, 0.18);
+  background-image: linear-gradient(
+    135deg,
+    lighter(var(--unixnotis-toggle-accent)),
+    mix(var(--unixnotis-toggle-accent), @unixnotis-surface-base, 0.58)
+  );
+  box-shadow: 0 8px 20px -6px alpha(var(--unixnotis-toggle-accent), 0.6), inset 0 1px 0 alpha(#ffffff, 0.18);
 }
 
 .unixnotis-toggle:hover .unixnotis-toggle-icon {

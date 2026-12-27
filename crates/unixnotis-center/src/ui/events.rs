@@ -11,6 +11,9 @@ use crate::control::UiEvent;
 
 use super::{panel, UiState};
 
+const ACTION_FAILURE_MESSAGE: &str =
+    "Could not complete this action. The notification or its app may no longer be available.";
+
 pub(in crate::ui) fn connect_user_scroll_tracking(
     scroller: &gtk::ScrolledWindow,
     generation: std::rc::Rc<std::cell::Cell<u64>>,
@@ -30,6 +33,7 @@ impl UiState {
         match event {
             UiEvent::Disconnected => {
                 debug!("UnixNotis control service disconnected");
+                self.clear_action_notice();
                 // Old rows and state must not survive into a later daemon generation
                 self.list.clear_for_disconnect();
                 self.mark_notifications_changed();
@@ -46,6 +50,7 @@ impl UiState {
                     history = history.len(),
                     "received initial state"
                 );
+                self.clear_action_notice();
                 // Seed list data before applying state to keep counts aligned
                 self.list.seed(active, history);
                 self.mark_notifications_changed();
@@ -64,7 +69,7 @@ impl UiState {
                         notification.app_name, notification.id
                     )
                 });
-                self.list.add_or_update(notification, true);
+                self.list.add_or_update_active(notification);
                 self.mark_notifications_changed();
                 // Header count reflects the combined active + history totals
                 self.refresh_counts();
@@ -81,7 +86,7 @@ impl UiState {
                         notification.app_name, notification.id
                     )
                 });
-                self.list.add_or_update(notification, true);
+                self.list.add_or_update_active(notification);
                 self.mark_notifications_changed();
                 // Updates may shift groups; refresh count even when list is stable
                 self.refresh_counts();
@@ -100,6 +105,12 @@ impl UiState {
                 self.mark_notifications_changed();
                 // Marking closed can move entries between active/history buckets
                 self.refresh_counts();
+            }
+            UiEvent::ActionCompleted => {
+                self.clear_action_notice();
+            }
+            UiEvent::ActionFailed => {
+                self.show_action_failure();
             }
             UiEvent::StateChanged(state) => {
                 debug!(
@@ -260,6 +271,18 @@ impl UiState {
 
     pub const fn list_needs_rebuild(&self) -> bool {
         self.list.needs_rebuild()
+    }
+
+    fn clear_action_notice(&self) {
+        self.panel.action_notice.revealer.set_reveal_child(false);
+    }
+
+    fn show_action_failure(&self) {
+        self.panel
+            .action_notice
+            .label
+            .set_label(ACTION_FAILURE_MESSAGE);
+        self.panel.action_notice.revealer.set_reveal_child(true);
     }
 }
 

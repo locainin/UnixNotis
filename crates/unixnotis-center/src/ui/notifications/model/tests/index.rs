@@ -108,9 +108,9 @@ fn rebuild_group_index_for_key_uses_current_orders_and_entries() {
     let mut list = support::make_list();
     list.seed(
         vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Browser"),
             support::notification(3, "Terminal"),
+            support::notification(2, "Browser"),
+            support::notification(1, "Terminal"),
         ],
         vec![support::notification(4, "Terminal")],
     );
