@@ -2,26 +2,13 @@ use std::time::{Duration, Instant};
 
 use super::super::timeout::popup_display_timeout;
 use crate::ui::entry::PopupEntry;
-use unixnotis_core::{Config, NotificationImage, NotificationView, Urgency};
+use unixnotis_core::{Config, NotificationView, Urgency};
 
 fn notification(timeout_ms: u64, urgency: Urgency) -> NotificationView {
     NotificationView {
-        id: 1,
-        generation: 1,
-        app_name: "TestApp".to_string(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
-        summary: "summary".to_string(),
-        body: "body".to_string(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Deny,
         urgency: urgency as u8,
-        category: String::new(),
-        is_transient: false,
-        received_at_unix_seconds: 0,
-        image: NotificationImage::default(),
-        popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: timeout_ms,
+        ..crate::support::notification()
     }
 }
 

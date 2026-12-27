@@ -1,51 +1,65 @@
 use async_channel::bounded;
-use unixnotis_core::ControlState;
+use unixnotis_core::{ControlState, NotificationView, PopupAdmissionView, PopupDeliveryStage};
 
-use super::{seed_state, send_seed_event, PopupSeedSource, SeedError, SeedSnapshot};
+use super::{refresh_rows, seed_state, PopupSeedSource, SeedKind};
 use crate::dbus::UiEvent;
 
-struct FakeSeedSource {
-    state_ok: bool,
-    active_ok: bool,
+struct Source {
+    fail: Option<&'static str>,
 }
 
-impl FakeSeedSource {
-    fn available() -> Self {
-        Self {
-            state_ok: true,
-            active_ok: true,
-        }
-    }
-
-    fn missing_state() -> Self {
-        Self {
-            state_ok: false,
-            active_ok: true,
-        }
-    }
-
-    fn missing_active() -> Self {
-        Self {
-            state_ok: true,
-            active_ok: false,
+impl Source {
+    fn fetch<T: Default>(&self, method: &str) -> zbus::Result<T> {
+        if self.fail == Some(method) {
+            Err(zbus::Error::Failure("unavailable".into()))
+        } else {
+            Ok(T::default())
         }
     }
 }
 
-impl PopupSeedSource for FakeSeedSource {
-    async fn seed_snapshot(&self) -> Result<SeedSnapshot, SeedError> {
-        let state = if self.state_ok {
-            Ok(ControlState::default())
-        } else {
-            Err(zbus::Error::Failure("state unavailable".to_string()))
-        };
-        let active = if self.active_ok {
-            Ok(Vec::new())
-        } else {
-            Err(zbus::Error::Failure("active unavailable".to_string()))
-        };
+impl PopupSeedSource for Source {
+    async fn state(&self) -> zbus::Result<ControlState> {
+        self.fetch("GetState")
+    }
 
-        SeedSnapshot::from_fetch_results(state, active)
+    async fn candidates(&self) -> zbus::Result<Vec<NotificationView>> {
+        self.fetch("ListPopupCandidates")
+    }
+
+    async fn active(&self) -> zbus::Result<Vec<NotificationView>> {
+        self.fetch("ListActive")
+    }
+}
+
+#[tokio::test]
+async fn initial_seed_uses_candidates_only() {
+    let (tx, rx) = bounded(1);
+    let source = Source {
+        fail: Some("ListActive"),
+    };
+    seed_state(&source, &tx, SeedKind::Initial)
+        .await
+        .expect("initial seed");
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(UiEvent::Seed {
+            active_order: None,
+            ..
+        })
+    ));
+}
+
+#[tokio::test]
+async fn failed_reads_name_the_method_without_sending_partial_state() {
+    let (tx, rx) = bounded(1);
+    for method in ["GetState", "ListPopupCandidates", "ListActive"] {
+        let source = Source { fail: Some(method) };
+        let err = seed_state(&source, &tx, SeedKind::Refresh)
+            .await
+            .expect_err("failed fetch");
+        assert!(err.to_string().contains(method));
+        assert!(rx.try_recv().is_err());
     }
 }
 
@@ -53,57 +67,35 @@ impl PopupSeedSource for FakeSeedSource {
 async fn closed_seed_channel_returns_error() {
     let (tx, rx) = bounded(1);
     drop(rx);
-
-    let err = send_seed_event(
-        &tx,
-        UiEvent::Seed {
-            state: ControlState::default(),
-            active: Vec::new(),
-        },
-    )
-    .await
-    .expect_err("closed seed channel should fail");
-
-    assert!(err.send_error.is_some());
+    let err = seed_state(&Source { fail: None }, &tx, SeedKind::Refresh)
+        .await
+        .expect_err("closed queue");
+    assert!(err.to_string().contains("UI delivery"));
 }
 
-#[tokio::test]
-async fn seed_state_sends_seed_event_when_fetches_succeed() {
-    let source = FakeSeedSource::available();
-    let (tx, rx) = bounded(1);
-
-    seed_state(&source, &tx)
-        .await
-        .expect("seed state should send");
-
-    let event = rx.try_recv().expect("seed event should be queued");
-    assert!(matches!(event, UiEvent::Seed { .. }));
-}
-
-#[tokio::test]
-async fn seed_state_reports_state_fetch_failure_without_sending() {
-    let source = FakeSeedSource::missing_state();
-    let (tx, rx) = bounded(1);
-
-    let err = seed_state(&source, &tx)
-        .await
-        .expect_err("state failure should be returned");
-
-    assert!(err.state_error.is_some());
-    assert!(err.active_error.is_none());
-    assert!(rx.try_recv().is_err());
-}
-
-#[tokio::test]
-async fn seed_state_reports_active_fetch_failure_without_sending() {
-    let source = FakeSeedSource::missing_active();
-    let (tx, rx) = bounded(1);
-
-    let err = seed_state(&source, &tx)
-        .await
-        .expect_err("active failure should be returned");
-
-    assert!(err.state_error.is_none());
-    assert!(err.active_error.is_some());
-    assert!(rx.try_recv().is_err());
+#[test]
+fn later_active_read_excludes_replaced_closed_suppressed_and_already_visible_candidates() {
+    let mut original = crate::support::notification();
+    original.popup_decision.admission_at_commit = PopupAdmissionView::Show;
+    original.popup_decision.delivery_stage = PopupDeliveryStage::Admitted;
+    let row = |id| NotificationView {
+        id,
+        ..original.clone()
+    };
+    let mut replaced = row(2);
+    replaced.generation += 1;
+    let mut suppressed = row(3);
+    suppressed.popup_decision.admission_at_commit = PopupAdmissionView::Rule;
+    let mut visible = row(4);
+    visible.popup_decision.delivery_stage = PopupDeliveryStage::Visible;
+    let active = vec![row(5), visible, suppressed, replaced.clone(), row(1)];
+    let remaining = (1..=4).chain([6]).map(|id| (row(id).key(), 42)).collect();
+    let (candidates, order) = refresh_rows(remaining, active);
+    assert_eq!(
+        order,
+        [row(5).key(), row(4).key(), replaced.key(), row(1).key()]
+    );
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].key(), row(1).key());
+    assert_eq!(candidates[0].popup_hide_after_ms, 42);
 }

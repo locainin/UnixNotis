@@ -188,23 +188,17 @@ pub fn handle_progress_key(app: &mut App, key: KeyEvent) -> Option<ExitAction> {
         }
     }
     match key.code {
-        KeyCode::Enter => {
-            if matches!(app.screen, Screen::Progress(ActionMode::Install))
-                && matches!(app.progress_state, ProgressState::Completed)
-            {
-                // Present the optional build-acceleration prompt after a successful install
-                prepare_build_accel_prompt(app);
-                app.screen = Screen::BuildAccel;
-            } else {
-                reset_to_menu(app);
-            }
+        KeyCode::Enter if app.offer_build_acceleration() => {
+            prepare_build_accel_prompt(app);
+            app.screen = Screen::BuildAccel;
+            None
+        }
+        KeyCode::Enter | KeyCode::Esc => {
+            // Both return paths need fresh install state and no stale progress or errors
+            reset_to_menu(app);
             None
         }
         KeyCode::Char('q' | 'Q') => Some(ExitAction::None),
-        KeyCode::Esc => {
-            app.screen = Screen::Welcome;
-            None
-        }
         _ => None,
     }
 }

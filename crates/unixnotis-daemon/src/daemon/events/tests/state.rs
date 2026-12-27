@@ -1,82 +1,16 @@
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures_util::TryStreamExt;
 use tokio::sync::Barrier;
-use unixnotis_core::{
-    CloseReason, Config, ControlState, NotificationKey, PopupGateState, CONTROL_OBJECT_PATH,
-};
-use zbus::message::Type;
-use zbus::{Connection, MatchRule, Message, MessageStream};
+use unixnotis_core::{CloseReason, Config, ControlState, NotificationKey, PopupGateState};
 
-use crate::daemon::NOTIFICATIONS_OBJECT_PATH;
 use crate::store::NotificationStore;
 use crate::test_support::daemon_state_for_test;
+use crate::test_support::signals::{
+    assert_no_signal, control_signal_stream, next_signal, notifications_signal_stream,
+};
 
 use super::super::publisher::record_first_error;
 use super::super::state::{popup_gate_from_state, should_publish_any_state_signal};
-
-async fn signal_stream(
-    state: &crate::daemon::DaemonState,
-    path: &str,
-    interface: &str,
-    member: &str,
-) -> MessageStream {
-    let receiver = Connection::session().await.expect("receiver session bus");
-    let sender = state
-        .connection()
-        .unique_name()
-        .expect("daemon connection has unique name")
-        .to_string();
-    let rule = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender(sender.as_str())
-        .expect("sender")
-        .path(path)
-        .expect("path")
-        .interface(interface)
-        .expect("interface")
-        .member(member)
-        .expect("member")
-        .build();
-    MessageStream::for_match_rule(rule, &receiver, Some(8))
-        .await
-        .expect("signal stream")
-}
-
-async fn control_signal_stream(state: &crate::daemon::DaemonState, member: &str) -> MessageStream {
-    signal_stream(state, CONTROL_OBJECT_PATH, "com.unixnotis.Control", member).await
-}
-
-async fn notifications_signal_stream(
-    state: &crate::daemon::DaemonState,
-    member: &str,
-) -> MessageStream {
-    signal_stream(
-        state,
-        NOTIFICATIONS_OBJECT_PATH,
-        "org.freedesktop.Notifications",
-        member,
-    )
-    .await
-}
-
-async fn next_signal(stream: &mut MessageStream) -> Message {
-    tokio::time::timeout(Duration::from_millis(500), stream.try_next())
-        .await
-        .expect("signal should arrive before timeout")
-        .expect("signal stream should stay open")
-        .expect("signal message")
-}
-
-async fn assert_no_signal(stream: &mut MessageStream) {
-    assert!(
-        tokio::time::timeout(Duration::from_millis(100), stream.try_next())
-            .await
-            .is_err(),
-        "signal should not be emitted"
-    );
-}
 
 #[test]
 fn popup_gate_from_state_ignores_history_and_inhibitor_counts() {

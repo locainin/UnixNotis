@@ -103,7 +103,7 @@ fn worker_logs_keep_recent_two_hundred_entries() {
 #[test]
 fn reset_to_menu_clears_transient_action_state() {
     let _lock = crate::test_support::env::test_env_lock();
-    let mut app = crate::app::App::new(None);
+    let mut app = crate::app::App::for_test();
     app.steps = vec![ActionStep {
         name: "first",
         status: StepStatus::Running,

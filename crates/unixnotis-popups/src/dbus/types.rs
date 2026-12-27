@@ -11,7 +11,9 @@ pub enum UiEvent {
     Disconnected,
     Seed {
         state: ControlState,
-        active: Vec<NotificationView>,
+        candidates: Vec<NotificationView>,
+        // Only same-owner invalidations can retain exact cards absent from the candidate list
+        active_order: Option<Vec<NotificationKey>>,
     },
     // Add and update reuse the shared lightweight NotificationView payload
     NotificationAdded(NotificationView, bool),

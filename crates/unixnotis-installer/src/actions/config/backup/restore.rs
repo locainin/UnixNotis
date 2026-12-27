@@ -51,6 +51,10 @@ pub fn restore_config(ctx: &mut ActionContext) -> Result<()> {
     for warning in &plan.warnings {
         log_line(ctx, format!("Warning: {warning}"));
     }
+    // The selected directory can disappear between menu selection and worker startup
+    if plan.files.is_empty() {
+        return Err(anyhow!("selected backup has no files to restore"));
+    }
     apply_restore_plan(&plan)?;
     for file in &plan.files {
         log_line(

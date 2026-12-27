@@ -1,5 +1,8 @@
 //! Shared daemon fixtures and process-global test guards
 
+#[path = "signals.rs"]
+pub mod signals;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};

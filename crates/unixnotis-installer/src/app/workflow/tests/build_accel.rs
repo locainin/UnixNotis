@@ -47,7 +47,7 @@ fn build_accel_enable_action_writes_repo_local_setup_and_records_the_outcome() {
     let _config_env = crate::test_support::env::EnvGuard::set("XDG_CONFIG_HOME", &config_home);
     let _manager_env =
         crate::test_support::env::EnvGuard::set("UNIXNOTIS_SERVICE_MANAGER", "systemd");
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.screen = Screen::BuildAccel;
     app.build_accel = Some(BuildAccelState {
         detection: BuildAccelDetection {

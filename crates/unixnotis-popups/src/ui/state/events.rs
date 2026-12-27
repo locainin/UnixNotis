@@ -16,12 +16,16 @@ impl UiState {
                 debug!("UnixNotis control service disconnected");
                 self.control_state = ControlState::default();
                 self.hidden_popups.clear();
-                self.reconcile_seed(Vec::new());
+                self.reconcile_seed(Vec::new(), None);
             }
-            UiEvent::Seed { state, active } => {
+            UiEvent::Seed {
+                state,
+                candidates,
+                active_order,
+            } => {
                 // Seed is daemon truth, so filtering uses the newest gate state
                 self.control_state = state;
-                self.reconcile_seed(active);
+                self.reconcile_seed(candidates, active_order);
             }
             UiEvent::NotificationAdded(notification, show_popup) => {
                 if show_popup {

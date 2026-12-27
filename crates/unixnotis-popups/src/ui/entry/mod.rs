@@ -6,9 +6,6 @@ mod build;
 mod commands;
 mod layout;
 mod reply;
-#[cfg(test)]
-#[path = "tests/support.rs"]
-mod support;
 mod visibility;
 mod widgets;
 

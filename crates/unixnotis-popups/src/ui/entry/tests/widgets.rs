@@ -6,7 +6,7 @@ use super::{
 use gtk::prelude::*;
 use unixnotis_core::{ImageData, NotificationAttribution};
 
-use crate::ui::entry::support::notification;
+use crate::support::notification;
 use crate::ui::support::popup_state;
 use unixnotis_core::Config;
 use unixnotis_ui::presentation::{NotificationPresentation, ReplyPresentation};

@@ -1,49 +1,22 @@
-use super::super::notifications::clear_all_signal_plan;
 use crate::test_support::daemon_state_for_test;
-use unixnotis_core::NotificationKey;
+use crate::test_support::signals::{
+    assert_no_signal, control_signal_stream, next_signal, notifications_signal_stream,
+};
+use unixnotis_core::{CloseReason, NotificationKey};
 
 const fn key(id: u32, generation: u64) -> NotificationKey {
     NotificationKey { id, generation }
-}
-
-#[test]
-fn clear_all_with_no_active_rows_still_invalidates_snapshot() {
-    let plan = clear_all_signal_plan(&[]);
-
-    // No live rows means there is nothing to close
-    assert!(!plan.publish_close_signals);
-    // Empty clear is still the escape hatch for stale client rows
-    assert!(plan.publish_snapshot_invalidated);
-    // State refresh still needs a chance to run
-    assert!(plan.publish_state_changed);
-}
-
-#[test]
-fn clear_all_with_active_rows_keeps_close_fanout_and_refresh() {
-    let plan = clear_all_signal_plan(&[key(11, 1), key(12, 2)]);
-
-    // Active rows still need the normal close signals
-    assert!(plan.publish_close_signals);
-    // Clients still need a full refresh after the clear
-    assert!(plan.publish_snapshot_invalidated);
-    assert!(plan.publish_state_changed);
-}
-
-#[test]
-fn clear_all_signal_plan_treats_any_non_empty_id_set_as_close_fanout() {
-    let plan = clear_all_signal_plan(&[key(99, 3)]);
-
-    // A single active row still needs both freedesktop and control close fanout
-    assert!(plan.publish_close_signals);
-    assert!(plan.publish_snapshot_invalidated);
-    assert!(plan.publish_state_changed);
 }
 
 #[tokio::test]
 async fn clear_all_without_ids_still_refreshes_cached_control_state() {
     let state = daemon_state_for_test(false).await;
 
+    let mut invalidated = control_signal_stream(&state, "SnapshotInvalidated").await;
+    let mut closed = control_signal_stream(&state, "NotificationClosed").await;
     state.publish_notifications_cleared(Vec::new()).await;
+    next_signal(&mut invalidated).await;
+    assert_no_signal(&mut closed).await;
 
     // A no-row clear still refreshes state caches so clients can recover stale views
     assert!(state
@@ -58,4 +31,40 @@ async fn clear_all_without_ids_still_refreshes_cached_control_state() {
         .lock()
         .expect("popup gate cache lock")
         .is_some());
+}
+
+#[tokio::test]
+async fn clear_publishes_both_close_signals_for_each_generation() {
+    let state = daemon_state_for_test(false).await;
+    let mut invalidated = control_signal_stream(&state, "SnapshotInvalidated").await;
+    let mut control = control_signal_stream(&state, "NotificationClosed").await;
+    let mut standard = notifications_signal_stream(&state, "NotificationClosed").await;
+
+    for keys in [vec![key(99, 3)], vec![key(11, 1), key(12, 2)]] {
+        state.publish_notifications_cleared(keys.clone()).await;
+        next_signal(&mut invalidated).await;
+        let mut closed = Vec::new();
+        let mut ids = Vec::new();
+        for _ in &keys {
+            let (id, generation, reason) = next_signal(&mut control)
+                .await
+                .body()
+                .deserialize::<(u32, u64, CloseReason)>()
+                .expect("control close");
+            assert_eq!(reason, CloseReason::DismissedByUser);
+            closed.push(key(id, generation));
+            let (id, reason) = next_signal(&mut standard)
+                .await
+                .body()
+                .deserialize::<(u32, u32)>()
+                .expect("freedesktop close");
+            assert_eq!(reason, CloseReason::DismissedByUser as u32);
+            ids.push(id);
+        }
+        // Fanout is concurrent, so delivery order is not part of the contract
+        closed.sort_by_key(|key| key.id);
+        ids.sort_unstable();
+        assert_eq!(closed, keys);
+        assert_eq!(ids, keys.iter().map(|key| key.id).collect::<Vec<_>>());
+    }
 }

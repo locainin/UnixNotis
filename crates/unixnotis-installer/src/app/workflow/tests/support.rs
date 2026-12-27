@@ -6,8 +6,7 @@ use crate::app::{App, ProgressState};
 use crate::model::{ActionStep, StepStatus};
 
 pub(super) fn app_with_steps() -> App {
-    let _lock = crate::test_support::env::test_env_lock();
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     app.steps = vec![
         ActionStep {
             name: "first",

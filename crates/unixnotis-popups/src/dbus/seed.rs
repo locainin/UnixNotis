@@ -1,99 +1,98 @@
-//! Popup state seeding for one verified control owner
+//! Popup state seeding and live refresh for one control owner
 
-use std::fmt;
+use std::collections::HashMap;
 
-use unixnotis_core::{ControlState, NotificationView};
+use anyhow::{Context, Result};
+use unixnotis_core::{
+    timed_dbus_call, ControlProxy, ControlState, NotificationKey, NotificationView,
+    PopupAdmissionView, PopupDeliveryStage,
+};
 
 use super::types::UiEvent;
 
-// Seed failures are returned to the owner state machine
-#[derive(Debug)]
-pub struct SeedError {
-    state_error: Option<String>,
-    active_error: Option<String>,
-    send_error: Option<String>,
+#[derive(Clone, Copy)]
+pub(super) enum SeedKind {
+    Initial,
+    Refresh,
 }
 
-impl fmt::Display for SeedError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Each available stage preserves the bounded call or channel failure
-        let failures = [
-            self.state_error
-                .as_deref()
-                .map(|error| format!("GetState: {error}")),
-            self.active_error
-                .as_deref()
-                .map(|error| format!("ListActive: {error}")),
-            self.send_error
-                .as_deref()
-                .map(|error| format!("UI delivery: {error}")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
-        write!(formatter, "{}", failures.join("; "))
+pub(super) trait PopupSeedSource {
+    async fn state(&self) -> zbus::Result<ControlState>;
+    async fn candidates(&self) -> zbus::Result<Vec<NotificationView>>;
+    async fn active(&self) -> zbus::Result<Vec<NotificationView>>;
+}
+
+impl PopupSeedSource for ControlProxy<'_> {
+    async fn state(&self) -> zbus::Result<ControlState> {
+        timed_dbus_call(self.get_state()).await
+    }
+
+    async fn candidates(&self) -> zbus::Result<Vec<NotificationView>> {
+        timed_dbus_call(self.list_popup_candidates()).await
+    }
+
+    async fn active(&self) -> zbus::Result<Vec<NotificationView>> {
+        timed_dbus_call(self.list_active()).await
     }
 }
 
-impl std::error::Error for SeedError {}
-
-#[derive(Debug)]
-pub struct SeedSnapshot {
-    // State and active rows are sent together so reconnect seeding cannot mix old and new data
-    state: ControlState,
-    active: Vec<NotificationView>,
+pub(super) async fn seed_state(
+    source: &impl PopupSeedSource,
+    sender: &async_channel::Sender<UiEvent>,
+    kind: SeedKind,
+) -> Result<()> {
+    let state = source.state().await.context("GetState")?;
+    let candidates = source.candidates().await.context("ListPopupCandidates")?;
+    let (candidates, active_order) = match kind {
+        // Reconnects never replay cards that another renderer already showed
+        SeedKind::Initial => (candidates, None),
+        SeedKind::Refresh => {
+            // Release candidate image buffers before reading the latest active snapshot
+            let remaining = candidates
+                .into_iter()
+                .map(|row| (row.key(), row.popup_hide_after_ms))
+                .collect();
+            let active = source.active().await.context("ListActive")?;
+            let (rows, order) = refresh_rows(remaining, active);
+            (rows, Some(order))
+        }
+    };
+    sender
+        .send(UiEvent::Seed {
+            state,
+            candidates,
+            active_order,
+        })
+        .await
+        .context("UI delivery failed because the popup queue closed")
 }
 
-impl SeedSnapshot {
-    pub(crate) fn from_fetch_results(
-        state: zbus::Result<ControlState>,
-        active: zbus::Result<Vec<NotificationView>>,
-    ) -> Result<Self, SeedError> {
-        // Convert both RPC results in one place so retry tests cover each failure shape
-        match (state, active) {
-            (Ok(state), Ok(active)) => Ok(Self { state, active }),
-            (state, active) => Err(SeedError {
-                state_error: state.err().map(|err| err.to_string()),
-                active_error: active.err().map(|err| err.to_string()),
-                send_error: None,
-            }),
+fn refresh_rows(
+    mut remaining: HashMap<NotificationKey, u64>,
+    active: Vec<NotificationView>,
+) -> (Vec<NotificationView>, Vec<NotificationKey>) {
+    let mut candidates = Vec::new();
+    let mut order = Vec::new();
+    for mut row in active {
+        if !matches!(
+            row.popup_decision.admission_at_commit,
+            PopupAdmissionView::Show | PopupAdmissionView::RendererUnavailable
+        ) {
+            continue;
+        }
+        // Only the later read may confirm that an earlier candidate is still active
+        let key = row.key();
+        order.push(key);
+        if row.popup_decision.delivery_stage == PopupDeliveryStage::Visible {
+            continue;
+        }
+        if let Some(timeout) = remaining.remove(&key) {
+            // ListActive carries the original duration while candidates carry time left
+            row.popup_hide_after_ms = timeout;
+            candidates.push(row);
         }
     }
-}
-
-pub trait PopupSeedSource {
-    async fn seed_snapshot(&self) -> Result<SeedSnapshot, SeedError>;
-}
-
-pub async fn seed_state<S>(
-    proxy: &S,
-    sender: &async_channel::Sender<UiEvent>,
-) -> Result<(), SeedError>
-where
-    S: PopupSeedSource,
-{
-    let snapshot = proxy.seed_snapshot().await?;
-    send_seed_event(
-        sender,
-        UiEvent::Seed {
-            state: snapshot.state,
-            active: snapshot.active,
-        },
-    )
-    .await
-}
-
-async fn send_seed_event(
-    sender: &async_channel::Sender<UiEvent>,
-    event: UiEvent,
-) -> Result<(), SeedError> {
-    // Closed receiver means startup never applied the seed, so this must stay retryable
-    sender.send(event).await.map_err(|err| SeedError {
-        state_error: None,
-        active_error: None,
-        // Closed channel means the seed never reached the UI, so retry state should stay failed
-        send_error: Some(err.to_string()),
-    })
+    (candidates, order)
 }
 
 #[cfg(test)]

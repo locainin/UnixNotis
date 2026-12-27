@@ -31,8 +31,9 @@ fn draw_confirm_reset_defaults_warns_about_backups() {
     // Reset confirmation should state overwrite and backup behavior together
     assert!(screen.contains("Confirm Reset config"));
     assert!(screen.contains("Reset overwrites config.toml"));
-    assert!(screen.contains("Existing files are backed up"));
-    assert!(screen.contains("Resetting to defaults"));
+    assert!(screen.contains("keep = 0"));
+    assert!(screen.contains("bundled scripts"));
+    assert!(screen.contains("installer.toml"));
 }
 
 #[test]
@@ -45,7 +46,11 @@ fn draw_confirm_restore_backup_shows_selected_backup_path() {
     let screen = render_app(&app);
 
     // Restore confirmation must include the selected backup so the user can catch mistakes
+    assert!(screen.contains("Confirm Restore backup"));
+    assert!(!screen.contains("Reset overwrites"));
+    assert!(!screen.contains("Existing files are backed up"));
     assert!(screen.contains("Restoring from backup"));
+    assert!(screen.contains("without creating a new backup"));
     assert!(screen.contains("Backup-2026-01-02"));
 }
 
@@ -60,4 +65,14 @@ fn draw_confirm_uninstall_names_removed_artifacts_and_retained_config() {
     assert!(screen.contains("removes managed startup entries"));
     assert!(screen.contains("removes every managed binary"));
     assert!(screen.contains("config files are kept"));
+}
+
+#[test]
+fn archive_install_describes_bundled_binaries() {
+    let mut app = app_for_rendering(Screen::Confirm(ActionMode::Install));
+    app.checks.release_archive = true;
+
+    let screen = render_app(&app);
+    assert!(screen.contains("bundled binaries"));
+    assert!(!screen.contains("Install builds"));
 }

@@ -1,5 +1,4 @@
 use crate::app::Screen;
-use crate::model::ResetAction;
 use ratatui::style::{Color, Modifier};
 
 use super::test_support::{app_for_rendering, render_app, render_widget_buffer, style_for_text};
@@ -15,6 +14,7 @@ fn draw_reset_menu_renders_current_summary_and_choices() {
     assert!(screen.contains("Reset to defaults"));
     assert!(screen.contains("Restore backup"));
     assert!(screen.contains("Overwrites config.toml"));
+    assert!(screen.contains("unless backups are disabled"));
 }
 
 #[test]
@@ -46,12 +46,12 @@ fn reset_summary_tracks_selected_action() {
     let mut app = app_for_rendering(Screen::ResetMenu);
     app.reset_menu_index = 1;
 
-    let lines = super::reset::build_reset_summary(&app);
-    let rendered = format!("{lines:?}");
+    let rendered = render_app(&app);
 
     // The summary must follow the selected row, not always default to destructive reset text
     assert!(rendered.contains("Restore backup"));
     assert!(rendered.contains("selected backup"));
+    assert!(rendered.contains("No new backup is created"));
     assert!(!rendered.contains("Overwrites config.toml"));
 }
 
@@ -100,21 +100,4 @@ fn reset_summary_returns_safe_menu_text_for_return_row() {
     assert!(rendered.contains("Return to menu"));
     assert!(rendered.contains("without making changes"));
     assert!(!rendered.contains("Overwrites config.toml"));
-}
-
-#[test]
-fn describe_reset_action_distinguishes_defaults_from_restore_target() {
-    let mut app = app_for_rendering(Screen::ResetMenu);
-    app.reset_action = ResetAction::ResetDefaults;
-    assert_eq!(
-        super::reset::describe_reset_action(&app),
-        "Resetting to defaults will overwrite config.toml and theme files."
-    );
-
-    app.reset_action = ResetAction::RestoreBackup {
-        path: "/tmp/Backup-2026-01-02".into(),
-    };
-    let description = super::reset::describe_reset_action(&app);
-    assert!(description.contains("Restoring from backup"));
-    assert!(description.contains("Backup-2026-01-02"));
 }

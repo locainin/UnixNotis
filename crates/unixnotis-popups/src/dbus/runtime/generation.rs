@@ -4,8 +4,8 @@ use futures_util::StreamExt;
 use tokio::sync::{mpsc, watch};
 use tracing::{info, warn};
 use unixnotis_core::{
-    timed_dbus_call, ControlProxy, NotificationAddedStream, NotificationClosedStream,
-    NotificationUpdatedStream, PopupGateChangedStream, SnapshotInvalidatedStream,
+    ControlProxy, NotificationAddedStream, NotificationClosedStream, NotificationUpdatedStream,
+    PopupGateChangedStream, SnapshotInvalidatedStream,
 };
 use zbus::proxy::OwnerChangedStream;
 
@@ -13,27 +13,8 @@ use super::delivery::push_active_notification_event;
 use super::readiness::{wait_for_gtk_runtime, PopupReadinessLease};
 use crate::dbus::backoff::{Backoff, RetryLog};
 use crate::dbus::commands::handle_command;
-use crate::dbus::seed::{seed_state, PopupSeedSource, SeedError, SeedSnapshot};
+use crate::dbus::seed::{seed_state, SeedKind};
 use crate::dbus::{UiCommand, UiEvent};
-
-struct ControlProxySeedSource<'proxy, 'connection> {
-    // The proxy is borrowed for exactly one owner generation
-    proxy: &'proxy ControlProxy<'connection>,
-}
-
-impl PopupSeedSource for ControlProxySeedSource<'_, '_> {
-    async fn seed_snapshot(&self) -> Result<SeedSnapshot, SeedError> {
-        // GetState proves the owner can serve the expected control interface
-        let state = match timed_dbus_call(self.proxy.get_state()).await {
-            Ok(state) => state,
-            Err(error) => {
-                return SeedSnapshot::from_fetch_results(Err(error), Ok(Vec::new()));
-            }
-        };
-        let active = timed_dbus_call(self.proxy.list_popup_candidates()).await;
-        SeedSnapshot::from_fetch_results(Ok(state), active)
-    }
-}
 
 pub(super) enum GenerationExit {
     OwnerChanged,
@@ -169,9 +150,8 @@ pub(super) async fn run_owner_generation(
         }
     };
 
-    // Subscription precedes the seed so no change can fall between both phases
     // Seed after subscriptions so buffered signals can repair any boundary race
-    if let Err(error) = seed_state(&ControlProxySeedSource { proxy }, sender).await {
+    if let Err(error) = seed_state(proxy, sender, SeedKind::Initial).await {
         subscribe_log.warn_or_debug(&error, "popup readiness handshake or seed failed");
         return GenerationExit::Retry;
     }
@@ -269,7 +249,7 @@ pub(super) async fn run_owner_generation(
                     break GenerationExit::OwnerChanged;
                 };
                 // Re-seeding reconciles missed updates without publishing a second readiness lease
-                if let Err(error) = seed_state(&ControlProxySeedSource { proxy }, sender).await {
+                if let Err(error) = seed_state(proxy, sender, SeedKind::Refresh).await {
                     subscribe_log.warn_or_debug(&error, "popup snapshot refresh failed");
                     break GenerationExit::Retry;
                 }

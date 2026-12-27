@@ -7,7 +7,6 @@ use ratatui::Frame;
 use super::header::draw_header;
 use super::widgets::truncate_to_width;
 use crate::app::App;
-use crate::model::ResetAction;
 use crate::paths::format_with_home;
 
 pub(super) fn draw_reset_menu(frame: &mut Frame<'_>, app: &App) {
@@ -168,13 +167,13 @@ pub(super) fn render_restore_menu(app: &App, width: u16) -> List<'static> {
 }
 
 pub(super) fn build_reset_summary(app: &App) -> Vec<Line<'static>> {
-    // Match summary to the highlighted action for quick visual feedback.
+    // The bordered summary has four rows, including the selected action title
     let (title, body, accent) = match app.reset_menu_index {
         0 => (
             "Reset to defaults",
             vec![
-                "Overwrites config.toml and all theme CSS with bundled defaults.",
-                "Creates a Backup-YYYY-MM-DD snapshot first.",
+                "Overwrites config.toml, theme CSS and bundled scripts.",
+                "Creates a snapshot unless backups are disabled in installer.toml.",
                 "Backups are kept under $XDG_CONFIG_HOME/unixnotis (default: 3).",
             ],
             Color::Yellow,
@@ -182,8 +181,8 @@ pub(super) fn build_reset_summary(app: &App) -> Vec<Line<'static>> {
         1 => (
             "Restore backup",
             vec![
-                "Replaces current config.toml and theme CSS with a selected backup.",
-                "Only backups created by the installer can be restored.",
+                "Replaces matching files with those in the selected backup.",
+                "No new backup is created during a restore.",
                 "Backups live under $XDG_CONFIG_HOME/unixnotis.",
             ],
             Color::Cyan,
@@ -197,27 +196,11 @@ pub(super) fn build_reset_summary(app: &App) -> Vec<Line<'static>> {
 
     let mut lines = Vec::new();
     lines.push(Line::from(Span::styled(
-        "Summary",
-        Style::default().add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
         format!("-> {title}"),
         Style::default().fg(accent).add_modifier(Modifier::BOLD),
     )));
-    lines.push(Line::from(""));
     for line in body {
         lines.push(Line::from(Span::raw(line)));
     }
     lines
-}
-
-pub(super) fn describe_reset_action(app: &App) -> String {
-    match &app.reset_action {
-        ResetAction::ResetDefaults => {
-            "Resetting to defaults will overwrite config.toml and theme files.".to_string()
-        }
-        ResetAction::RestoreBackup { path } => {
-            format!("Restoring from backup: {}", format_with_home(path))
-        }
-    }
 }

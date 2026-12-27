@@ -78,3 +78,14 @@ fn draw_progress_recovery_required_warns_that_activation_remains_inhibited() {
     assert!(screen.contains("Q = quit"));
     assert!(!screen.contains("Enter = back to menu"));
 }
+
+#[test]
+fn archive_install_offers_a_return_to_the_menu() {
+    let mut app = app_for_rendering(Screen::Progress(ActionMode::Install));
+    app.progress_state = ProgressState::Completed;
+    app.checks.release_archive = true;
+
+    let screen = render_app(&app);
+    assert!(screen.contains("Enter = back to menu"));
+    assert!(!screen.contains("build acceleration"));
+}

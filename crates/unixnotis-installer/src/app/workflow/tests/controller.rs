@@ -12,7 +12,7 @@ fn start_action_prepares_and_draws_the_test_workflow_before_worker_completion() 
     let runtime = crate::test_support::fs::unique_temp_path("start-action-runtime");
     std::fs::create_dir_all(&runtime).expect("create action runtime directory");
     let _runtime_env = crate::test_support::env::EnvGuard::set("XDG_RUNTIME_DIR", &runtime);
-    let mut app = App::new(None);
+    let mut app = App::for_test();
     let mut draws = 0_u8;
     let (tx, rx) = mpsc::sync_channel(8);
 

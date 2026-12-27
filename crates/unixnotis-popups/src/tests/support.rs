@@ -3,7 +3,7 @@ use unixnotis_core::{
     NotificationView,
 };
 
-pub(super) fn notification() -> NotificationView {
+pub fn notification() -> NotificationView {
     NotificationView {
         id: 41,
         generation: 3,

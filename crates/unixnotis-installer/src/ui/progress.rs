@@ -5,7 +5,7 @@ use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
 use crate::app::{App, ProgressState};
-use crate::model::{ActionMode, ResetAction};
+use crate::model::ActionMode;
 
 use super::header::draw_header;
 use super::widgets::{render_logs, render_steps, summarize_error};
@@ -39,13 +39,7 @@ pub(super) fn draw_progress(frame: &mut Frame<'_>, app: &App, mode: ActionMode) 
     draw_header(frame, layout[0]);
 
     // Build the status block first so error summaries stay close to the header
-    let action_label = match mode {
-        ActionMode::Reset => match &app.reset_action {
-            ResetAction::ResetDefaults => "Reset config",
-            ResetAction::RestoreBackup { .. } => "Restore backup",
-        },
-        _ => app.action_label(mode),
-    };
+    let action_label = app.action_label(mode);
     let mut status_lines = vec![Line::from(Span::styled(
         format!("{action_label} - {status_label}"),
         Style::default()
@@ -102,15 +96,10 @@ pub(super) fn draw_progress(frame: &mut Frame<'_>, app: &App, mode: ActionMode) 
     // Footer text varies by state to make next action explicit
     let footer_text = match app.progress_state {
         ProgressState::Running => "Running...",
-        ProgressState::Completed | ProgressState::Failed => {
-            if matches!(mode, ActionMode::Install)
-                && matches!(app.progress_state, ProgressState::Completed)
-            {
-                "Enter = build acceleration options  Q = quit"
-            } else {
-                "Enter = back to menu  Q = quit"
-            }
+        ProgressState::Completed if app.offer_build_acceleration() => {
+            "Enter = build acceleration options  Q = quit"
         }
+        ProgressState::Completed | ProgressState::Failed => "Enter = back to menu  Q = quit",
         ProgressState::RecoveryRequired => "Q = quit",
         ProgressState::Idle => "",
     };

@@ -117,7 +117,7 @@ fn denied_reply_policy_hides_editor() {
 }
 
 fn reply_notification() -> NotificationView {
-    let mut view = crate::ui::entry::support::notification();
+    let mut view = crate::support::notification();
     view.inline_reply.available = true;
     view.actions.push(Action {
         key: "inline-reply".into(),
@@ -196,4 +196,47 @@ fn find_entry(widget: &gtk::Widget) -> Option<gtk::Entry> {
         child = current.next_sibling();
     }
     None
+}
+
+#[gtk::test]
+fn delivery_progress_keeps_the_draft_but_revoked_policy_drops_it() {
+    use unixnotis_core::{Config, InlineReplyPolicy, PopupDeliveryStage};
+
+    let (mut state, _rx) =
+        crate::ui::support::popup_state("org.unixnotis.PopupReplyProgress", Config::default());
+    let mut notification = reply_notification();
+    notification.popup_hide_after_ms = 5_000;
+    notification.popup_decision.delivery_stage = PopupDeliveryStage::RendererFetched;
+    let id = notification.id;
+    state.add_popup(notification.clone());
+    let widgets = state.popups[&id].widgets.as_ref().expect("visible card");
+    let root = widgets.root.clone();
+    widgets
+        .reply
+        .as_ref()
+        .expect("editor")
+        .input
+        .set_text("Draft");
+
+    // A fresh snapshot includes the remaining lifetime and the latest acknowledgement
+    notification.popup_hide_after_ms = 4_600;
+    notification.popup_decision.delivery_stage = PopupDeliveryStage::Materialized;
+    state.reconcile_seed(vec![notification.clone()], Some(vec![notification.key()]));
+    let entry = &state.popups[&id];
+    assert_eq!(entry.notification, notification);
+    let widgets = entry.widgets.as_ref().expect("still visible");
+    assert_eq!(
+        widgets.reply.as_ref().expect("editor").input.text(),
+        "Draft"
+    );
+    assert_eq!(widgets.root, root);
+
+    notification.inline_reply_policy = InlineReplyPolicy::Deny;
+    state.update_popup(notification, true);
+    assert!(state.popups[&id]
+        .widgets
+        .as_ref()
+        .expect("visible card")
+        .reply
+        .is_none());
 }

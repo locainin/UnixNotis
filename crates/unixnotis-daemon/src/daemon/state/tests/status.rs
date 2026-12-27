@@ -133,3 +133,25 @@ async fn control_owner_preauthorization_matches_only_the_current_owner() {
     assert!(state.control_owner_is_preauthorized(":1.42"));
     assert!(!state.control_owner_is_preauthorized(":1.43"));
 }
+
+#[tokio::test]
+async fn readiness_revision_ignores_unrelated_disconnects_and_duplicate_handshakes() {
+    let state = daemon_state_for_test(false).await;
+    state.set_panel_ready(":1.20", true);
+    state.set_popups_ready(":1.10", true);
+    let ready = state.ui_health();
+
+    state.remove_disconnected_client(":1.30").await;
+    assert_eq!(state.ui_health(), ready);
+    state.set_panel_ready(":1.20", true);
+    state.set_popups_ready(":1.10", true);
+    assert_eq!(state.ui_health(), ready);
+
+    // A new owner is a real transition even when readiness stays true
+    state.set_panel_ready(":1.21", true);
+    assert_eq!(state.ui_health().revision, ready.revision + 1);
+    state.remove_disconnected_client(":1.20").await;
+    assert_eq!(state.ui_health().revision, ready.revision + 1);
+    state.remove_disconnected_client(":1.21").await;
+    assert_eq!(state.ui_health().revision, ready.revision + 2);
+}

@@ -22,6 +22,10 @@ mod app;
 mod dbus;
 mod ui;
 
+#[cfg(test)]
+#[path = "tests/support.rs"]
+mod support;
+
 fn main() -> Result<()> {
     let args = app::Args::parse();
     app::run(args)

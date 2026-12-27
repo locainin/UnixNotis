@@ -6,22 +6,25 @@ use crate::daemon::notifications::{notification_signal_mode_for_sender, Notifica
 
 use super::DaemonState;
 
+// The owner itself represents readiness. Stale releases and duplicate handshakes are no-ops
+fn update_ready_owner(current: &mut Option<String>, owner: &str, ready: bool) -> bool {
+    let owns_lease = current.as_deref() == Some(owner);
+    if owns_lease == ready {
+        return false;
+    }
+    *current = ready.then(|| owner.to_owned());
+    true
+}
+
 impl DaemonState {
     pub(crate) fn set_panel_ready(&self, owner: &str, ready: bool) {
         let mut health = self
             .ui_health
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if ready {
-            // The latest successful handshake owns the active readiness lease
-            health.panel_ready_owner = Some(owner.to_string());
-            health.center_ready = true;
-        } else if health.panel_ready_owner.as_deref() == Some(owner) {
-            // Only the matching center generation can clear its lease
-            health.panel_ready_owner = None;
-            health.center_ready = false;
+        if update_ready_owner(&mut health.panel_ready_owner, owner, ready) {
+            health.revision = health.revision.saturating_add(1);
         }
-        health.revision = health.revision.saturating_add(1);
     }
 
     pub(crate) fn set_center_process_running(&self, running: bool) {
@@ -32,7 +35,6 @@ impl DaemonState {
         health.center_process_running = running;
         // Every process generation must complete its own subscription handshake
         health.panel_ready_owner = None;
-        health.center_ready = false;
         health.revision = health.revision.saturating_add(1);
     }
 
@@ -45,7 +47,6 @@ impl DaemonState {
         health.popups_process_running = running;
         if !running {
             health.popups_ready_owner = None;
-            health.popups_ready = false;
         }
         health.revision = health.revision.saturating_add(1);
     }
@@ -55,30 +56,29 @@ impl DaemonState {
             .ui_health
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if ready {
-            health.popups_ready_owner = Some(owner.to_string());
-            health.popups_ready = true;
-            self.popups_unready_warning_emitted
-                .store(false, Ordering::SeqCst);
-        } else if health.popups_ready_owner.as_deref() == Some(owner) {
-            health.popups_ready_owner = None;
-            health.popups_ready = false;
+        if update_ready_owner(&mut health.popups_ready_owner, owner, ready) {
+            if ready {
+                self.popups_unready_warning_emitted
+                    .store(false, Ordering::SeqCst);
+            }
+            health.revision = health.revision.saturating_add(1);
         }
-        health.revision = health.revision.saturating_add(1);
     }
 
     pub(crate) fn panel_ready(&self) -> bool {
         self.ui_health
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .center_ready
+            .panel_ready_owner
+            .is_some()
     }
 
     pub(crate) fn popups_ready(&self) -> bool {
         self.ui_health
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .popups_ready
+            .popups_ready_owner
+            .is_some()
     }
 
     pub(crate) fn should_warn_popups_unready(&self) -> bool {
@@ -97,9 +97,9 @@ impl DaemonState {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         UiHealth {
             center_process_running: health.center_process_running,
-            center_ready: health.center_ready,
+            center_ready: health.panel_ready_owner.is_some(),
             popups_process_running: health.popups_process_running,
-            popups_ready: health.popups_ready,
+            popups_ready: health.popups_ready_owner.is_some(),
             revision: health.revision,
         }
     }

@@ -19,7 +19,7 @@ async fn owner_watch_removes_inhibitors_when_the_client_disconnects() {
         assert_eq!(store.inhibitor_count(), 1);
     }
 
-    spawn_client_owner_watch(state.clone())
+    let _watch = spawn_client_owner_watch(state.clone())
         .await
         .expect("start inhibitor owner watch");
     client.close().await.expect("disconnect inhibitor owner");
@@ -34,4 +34,23 @@ async fn owner_watch_removes_inhibitors_when_the_client_disconnects() {
     })
     .await
     .expect("owner watch should remove disconnected inhibitors");
+}
+
+#[tokio::test]
+async fn stopping_owner_watch_releases_idle_daemon() {
+    let state = daemon_state_for_test(false).await;
+    let weak = std::sync::Arc::downgrade(&state);
+    {
+        let _watch = spawn_client_owner_watch(state.clone())
+            .await
+            .expect("start watch");
+        drop(state);
+    }
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while weak.upgrade().is_some() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("idle owner watch must release the daemon on shutdown");
 }
