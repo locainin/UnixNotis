@@ -193,7 +193,9 @@ fn create_backup_dir(config_dir: &Path, retention: usize) -> Result<Option<PathB
         return Ok(None);
     }
     // A suffix handles repeated resets within one clock second
-    let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S");
+    let stamp = jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d-%H%M%S")
+        .to_string();
     let mut candidate = config_dir.join(format!("{BACKUP_PREFIX}{stamp}"));
     let mut suffix = 1_u32;
     loop {

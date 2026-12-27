@@ -18,7 +18,7 @@ fn delay_until_recheck_caps_long_waits_for_wall_clock_changes() {
 #[tokio::test]
 async fn scheduler_disables_dnd_when_the_current_deadline_is_due() {
     let state = daemon_state_for_test(false).await;
-    let expires_at = chrono::Utc::now().timestamp();
+    let expires_at = jiff::Timestamp::now().as_second();
     {
         let mut store = state.store.lock().await;
         store.set_dnd_until(expires_at);

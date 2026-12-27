@@ -34,7 +34,7 @@ impl DndExpirationScheduler {
                     continue;
                 };
 
-                let mut delay = delay_until_recheck(chrono::Utc::now().timestamp(), expires_at);
+                let mut delay = delay_until_recheck(jiff::Timestamp::now().as_second(), expires_at);
                 if delay.is_zero() {
                     let Some(state) = state.upgrade() else {
                         break;

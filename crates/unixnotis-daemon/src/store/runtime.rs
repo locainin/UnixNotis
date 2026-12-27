@@ -236,7 +236,7 @@ impl NotificationStore {
             renderer_ready_at_commit: ui_health.popups_ready,
             renderer_health_revision_at_commit: ui_health.revision,
             max_visible_at_commit: max_visible,
-            decided_at_unix_ms: chrono::Utc::now().timestamp_millis(),
+            decided_at_unix_ms: jiff::Timestamp::now().as_millisecond(),
             delivery_stage,
             popup_hide_after_ms,
         };
@@ -378,6 +378,6 @@ impl PopupState {
 }
 
 fn unix_now_seconds() -> i64 {
-    // Chrono handles pre-epoch clocks without panicking
-    chrono::Utc::now().timestamp()
+    // Signed Unix seconds preserve pre-epoch clock values
+    jiff::Timestamp::now().as_second()
 }

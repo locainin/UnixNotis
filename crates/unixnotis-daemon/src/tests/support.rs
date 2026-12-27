@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
-use chrono::Utc;
+use jiff::Timestamp;
 use unixnotis_core::{Config, Notification, NotificationImage, NotificationKey, Urgency};
 use zbus::Connection;
 
@@ -40,7 +40,7 @@ pub fn notification(summary: &str) -> Notification {
         suppress_sound: false,
         image: NotificationImage::default(),
         expire_timeout: 0,
-        received_at: Utc::now(),
+        received_at: Timestamp::now(),
         sender_name: Some(":1.test".to_string()),
         sender_pid: Some(1234),
         sender_start_time: Some(555),

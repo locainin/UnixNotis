@@ -51,16 +51,13 @@ pub(super) fn deserialize_config(contents: &str) -> Result<(Config, Vec<String>)
         }
     }
     if config.panel.clock {
-        // Trial rendering also catches parse-only directives such as %#z
+        // Validate the exact formatter used for live headings
+        let epoch = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(jiff::tz::TimeZone::UTC);
         for (field, pattern) in [
             ("title", &config.panel.title),
             ("subtitle", &config.panel.subtitle),
         ] {
-            if chrono::DateTime::UNIX_EPOCH
-                .format(pattern)
-                .write_to(&mut String::new())
-                .is_err()
-            {
+            if crate::time::format_panel_clock(pattern, &epoch).is_none() {
                 return Err(format!(
                     "invalid clock format in panel.{field}, use %% for a literal percent sign"
                 ));

@@ -121,7 +121,7 @@ async fn timed_dnd_dispatches_one_future_absolute_deadline() {
     use std::str::FromStr;
 
     let client = RecordingControlClient::default();
-    let before = chrono::Utc::now().timestamp();
+    let before = jiff::Timestamp::now().as_second();
     handle_command(
         &client,
         Command::Dnd {
@@ -132,7 +132,7 @@ async fn timed_dnd_dispatches_one_future_absolute_deadline() {
     )
     .await
     .expect("dispatch timed DND");
-    let after = chrono::Utc::now().timestamp();
+    let after = jiff::Timestamp::now().as_second();
 
     let calls = client.take_calls();
     let [RecordedCall::SetDndUntil(expires_at)] = calls.as_slice() else {

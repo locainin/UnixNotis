@@ -4,7 +4,7 @@
 //! generic filesystem helpers so the Linux-specific logic stays contained
 
 use anyhow::{anyhow, Context, Result};
-use chrono::Local;
+use jiff::ZonedDateTime;
 use rustix::fs::{mkdirat, openat2, renameat, unlinkat, AtFlags, Mode, OFlags, ResolveFlags, CWD};
 use std::fs;
 use std::io::{Read, Write};
@@ -265,7 +265,7 @@ pub fn remove_relative_file_secure(root_dir: &OwnedFd, relative_path: &Path) -> 
 
 pub fn create_backup_dir_secure(root_dir: &OwnedFd) -> Result<(PathBuf, OwnedFd)> {
     // Backup names match the rest of the project, but creation stays pinned to the secure root fd
-    let stamp = Local::now().format("%Y-%m-%d").to_string();
+    let stamp = ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
 
     // A finite cap prevents a corrupted directory from causing an endless retry loop
     for suffix in 0..MAX_BACKUP_SUFFIX_ATTEMPTS {

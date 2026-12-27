@@ -1,4 +1,4 @@
-use chrono::Utc;
+use jiff::Timestamp;
 use unixnotis_core::{CloseReason, Config};
 use zbus::Message;
 
@@ -333,7 +333,7 @@ async fn timed_dnd_rejects_unauthorized_sender_before_mutating_state() {
     let message = control_header_message("SetDndUntil");
 
     server
-        .set_dnd_until(Utc::now().timestamp() + 600, message.header())
+        .set_dnd_until(Timestamp::now().as_second() + 600, message.header())
         .await
         .expect_err("unauthorized timed DND should fail");
 

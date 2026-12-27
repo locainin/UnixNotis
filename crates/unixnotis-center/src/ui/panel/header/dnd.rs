@@ -4,8 +4,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use chrono::{Days, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use gtk::prelude::*;
+use jiff::{civil::Time, Timestamp, ZonedDateTime};
 use unixnotis_core::{css::hooks, DndMenuChoice, DndMenuTrigger, PanelConfig};
 
 use crate::control::UiCommand;
@@ -168,11 +168,11 @@ fn connect_choice_button(
             DndMenuChoice::Duration { minutes, .. } => {
                 // Sanitized minute values still use saturation at the clock boundary
                 let seconds = i64::from(minutes).saturating_mul(60);
-                let expires_at = Utc::now().timestamp().saturating_add(seconds);
+                let expires_at = Timestamp::now().as_second().saturating_add(seconds);
                 try_send_command(&command_tx, UiCommand::SetDndUntil(expires_at));
             }
             DndMenuChoice::Tomorrow { hour, minute, .. } => {
-                if let Some(expires_at) = next_day_deadline(u32::from(hour), u32::from(minute)) {
+                if let Some(expires_at) = next_day_deadline(hour, minute) {
                     try_send_command(&command_tx, UiCommand::SetDndUntil(expires_at));
                 } else {
                     // Config values stay out of logs because the stable failure category is enough
@@ -259,7 +259,7 @@ fn dnd_menu_key_action(key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) ->
 
 pub(in crate::ui) fn update_dnd_status(label: &gtk::Label, expires_at: i64) {
     // One helper keeps immediate and timer-driven label updates identical
-    let text = format_dnd_remaining(expires_at, Utc::now().timestamp());
+    let text = format_dnd_remaining(expires_at, Timestamp::now().as_second());
     label.set_visible(!text.is_empty());
     label.set_text(&text);
 }
@@ -271,7 +271,7 @@ pub(in crate::ui) fn start_dnd_countdown(label: &gtk::Label, expires_at: i64) ->
     let callback_active = active.clone();
     let source = gtk::glib::timeout_add_local(Duration::from_secs(30), move || {
         update_dnd_status(&label, expires_at);
-        let flow = countdown_control_flow(expires_at, Utc::now().timestamp());
+        let flow = countdown_control_flow(expires_at, Timestamp::now().as_second());
         if flow == gtk::glib::ControlFlow::Break {
             // Mark the ID inactive before GLib destroys it after this callback
             callback_active.set(false);
@@ -311,21 +311,15 @@ fn format_dnd_remaining(expires_at: i64, now: i64) -> String {
     }
 }
 
-fn next_day_deadline(hour: u32, minute: u32) -> Option<i64> {
-    let now = Local::now();
-    // Construct the local clock value separately from the next calendar date
-    let local_time = NaiveTime::from_hms_opt(hour, minute, 0)?;
-    let date = tomorrow_date(now.date_naive())?;
-    match Local.from_local_datetime(&date.and_time(local_time)) {
-        chrono::LocalResult::Single(value) => Some(value.timestamp()),
-        // The earliest occurrence is sufficient because the whole date is in the future
-        chrono::LocalResult::Ambiguous(first, _) => Some(first.timestamp()),
-        chrono::LocalResult::None => None,
-    }
-}
-
-const fn tomorrow_date(today: NaiveDate) -> Option<NaiveDate> {
-    today.checked_add_days(Days::new(1))
+fn next_day_deadline(hour: u8, minute: u8) -> Option<i64> {
+    let now = ZonedDateTime::now();
+    let time = Time::new(hour.try_into().ok()?, minute.try_into().ok()?, 0, 0).ok()?;
+    let tomorrow = now.date().tomorrow().ok()?;
+    unixnotis_core::time::local_deadline_after(
+        now.time_zone(),
+        tomorrow.to_datetime(time),
+        now.timestamp().as_second(),
+    )
 }
 
 #[cfg(test)]

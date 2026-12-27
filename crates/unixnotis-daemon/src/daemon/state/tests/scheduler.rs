@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use unixnotis_core::{Config, NotificationKey};
 
 use crate::expire::{ExpirationCommand, ExpirationScheduler};
@@ -65,7 +65,7 @@ async fn timed_dnd_validates_and_persists_a_future_deadline() {
         let mut store = state.store.lock().await;
         *store = NotificationStore::new_with_state_dir(Config::default(), state_dir.clone());
     }
-    let expires_at = Utc::now().timestamp() + 3_600;
+    let expires_at = Timestamp::now().as_second() + 3_600;
 
     state
         .apply_dnd_until(expires_at)
@@ -84,7 +84,7 @@ async fn timed_dnd_validates_and_persists_a_future_deadline() {
 #[tokio::test]
 async fn timed_dnd_rejects_past_and_excessive_deadlines_without_mutation() {
     let state = daemon_state_for_test(false).await;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
 
     assert!(state.apply_dnd_until(now - 1).await.is_err());
     assert!(state

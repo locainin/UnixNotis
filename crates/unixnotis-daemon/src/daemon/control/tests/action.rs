@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use futures_util::TryStreamExt;
+use jiff::Timestamp;
 use unixnotis_core::{
     Action, AttributionReason, Notification, NotificationAttribution, NotificationImage, Urgency,
 };
@@ -335,7 +335,7 @@ fn action_notification(sender: &Connection, key: &str) -> Notification {
         suppress_sound: false,
         image: NotificationImage::default(),
         expire_timeout: 0,
-        received_at: Utc::now(),
+        received_at: Timestamp::now(),
         sender_name: sender.unique_name().map(ToString::to_string),
         sender_pid: Some(std::process::id()),
         sender_start_time: Some(
