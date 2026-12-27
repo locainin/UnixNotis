@@ -1,7 +1,6 @@
 #![expect(
     clippy::assigning_clones,
     clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
     clippy::format_push_string,
     clippy::future_not_send,
     clippy::match_same_arms,
@@ -11,7 +10,6 @@
     clippy::too_many_lines,
     clippy::unnecessary_wraps,
     clippy::unused_peekable,
-    clippy::unused_self,
     reason = "reviewed CLI parsing, report assembly, and async D-Bus boundaries retain explicit forms for stable diagnostics and command behavior"
 )]
 

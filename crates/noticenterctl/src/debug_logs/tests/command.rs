@@ -1,59 +1,21 @@
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use super::super::command::follow_debug_logs;
 use super::super::journal::{
     follow_user_unit_logs, journal_has_user_unit_logs, journalctl_is_available,
 };
 use crate::system_tools::routing::use_fake_tool_bin;
-use crate::test_support::{test_env_lock, EnvGuard};
-
-struct TempDirGuard {
-    path: std::path::PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(label: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock moved backwards")
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "unixnotis-debug-logs-{label}-{}-{stamp}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn write_journalctl(&self, script: &str) {
-        let path = self.path.join("journalctl");
-        fs::write(&path, script).expect("write journalctl stub");
-        let mut permissions = fs::metadata(&path)
-            .expect("journalctl metadata")
-            .permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(path, permissions).expect("chmod journalctl stub");
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+use crate::test_support::{test_env_lock, EnvGuard, TempDirGuard};
+use std::fs;
 
 #[test]
 fn journalctl_availability_tracks_executable_status() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("availability");
-    root.write_journalctl("#!/bin/sh\nexit 0\n");
+    root.write_executable("journalctl", "#!/bin/sh\nexit 0\n");
     let _tools = use_fake_tool_bin(&root.path);
 
     assert!(journalctl_is_available());
 
-    root.write_journalctl("#!/bin/sh\nexit 3\n");
+    root.write_executable("journalctl", "#!/bin/sh\nexit 3\n");
 
     assert!(!journalctl_is_available());
 }
@@ -62,12 +24,12 @@ fn journalctl_availability_tracks_executable_status() {
 fn journal_probe_reports_user_unit_presence_from_exit_status() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("probe");
-    root.write_journalctl("#!/bin/sh\nexit 0\n");
+    root.write_executable("journalctl", "#!/bin/sh\nexit 0\n");
     let _tools = use_fake_tool_bin(&root.path);
 
     assert!(journal_has_user_unit_logs("unixnotis-daemon.service").expect("probe success"));
 
-    root.write_journalctl("#!/bin/sh\nexit 7\n");
+    root.write_executable("journalctl", "#!/bin/sh\nexit 7\n");
 
     assert!(!journal_has_user_unit_logs("unixnotis-daemon.service").expect("probe failure"));
 }
@@ -76,7 +38,7 @@ fn journal_probe_reports_user_unit_presence_from_exit_status() {
 fn journal_follow_returns_error_for_nonzero_journalctl_exit() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("follow-failure");
-    root.write_journalctl("#!/bin/sh\nexit 11\n");
+    root.write_executable("journalctl", "#!/bin/sh\nexit 11\n");
     let _tools = use_fake_tool_bin(&root.path);
 
     let error = follow_user_unit_logs("unixnotis-daemon.service").expect_err("follow should fail");
@@ -100,7 +62,10 @@ fn follow_debug_logs_requires_journalctl_on_path() {
 fn follow_debug_logs_rejects_missing_user_unit_logs_before_following() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("no-logs");
-    root.write_journalctl("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then exit 0; fi\nexit 4\n");
+    root.write_executable(
+        "journalctl",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then exit 0; fi\nexit 4\n",
+    );
     let _tools = use_fake_tool_bin(&root.path);
     let _unit = EnvGuard::set("UNIXNOTIS_DAEMON_UNIT", "custom.service");
 
@@ -115,9 +80,10 @@ fn follow_debug_logs_runs_probe_then_follow_for_available_unit() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("follow-success");
     let calls = root.path.join("calls");
-    root.write_journalctl(&format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {calls:?}\nexit 0\n"
-    ));
+    root.write_executable(
+        "journalctl",
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {calls:?}\nexit 0\n"),
+    );
     let _tools = use_fake_tool_bin(&root.path);
     let _unit = EnvGuard::set("UNIXNOTIS_DAEMON_UNIT", "custom.service");
 
@@ -134,7 +100,10 @@ fn journalctl_lookup_ignores_inherited_path_entries() {
     let _lock = test_env_lock();
     let root = TempDirGuard::new("path-hijack");
     let marker = root.path.join("marker");
-    root.write_journalctl(&format!("#!/bin/sh\nprintf hit > {marker:?}\nexit 0\n"));
+    root.write_executable(
+        "journalctl",
+        &format!("#!/bin/sh\nprintf hit > {marker:?}\nexit 0\n"),
+    );
     let _path = EnvGuard::set("PATH", &root.path);
     let empty_tools = TempDirGuard::new("trusted-empty");
     let _tools = use_fake_tool_bin(&empty_tools.path);

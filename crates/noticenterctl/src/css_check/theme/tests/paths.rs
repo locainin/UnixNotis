@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn includes_active_targets_outside_config_root_and_skips_unused_css() {
@@ -39,7 +39,7 @@ fn includes_active_targets_outside_config_root_and_skips_unused_css() {
     fs::write(config_dir.join("unused.css"), ".unused { color: red; }").expect("write unused.css");
     root.write(
         "xdg/unixnotis/config.toml",
-        &format!("[theme]\npanel_css = \"{}\"\n", external_panel.display()),
+        format!("[theme]\npanel_css = \"{}\"\n", external_panel.display()),
     );
 
     let config_path = config_dir.join("config.toml");

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::super::{parse_length_expression, ResolvedCssValue};
+use super::{parse_length_expression, ResolvedCssValue};
 
 #[test]
 fn arithmetic_parser_preserves_precedence_and_parentheses() {
@@ -33,4 +33,10 @@ fn arithmetic_parser_limits_recursive_resolution_depth() {
     let properties = HashMap::new();
 
     assert!(parse_length_expression("12px", &properties, 9).is_none());
+}
+
+#[test]
+fn grouped_arithmetic_uses_the_expression_depth_limit() {
+    let nested = format!("{}1px{}", "(".repeat(24), ")".repeat(24));
+    assert!(parse_length_expression(&nested, &HashMap::new(), 0).is_none());
 }

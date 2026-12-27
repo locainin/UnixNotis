@@ -1,5 +1,5 @@
 use super::*;
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn stock_stylesheets_pass_static_checks() {

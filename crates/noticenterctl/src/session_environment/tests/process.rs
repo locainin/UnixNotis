@@ -1,12 +1,12 @@
 use unixnotis_core::CommandSpec;
 
 use super::super::process::{require_success, run};
-use super::support::TempToolDir;
 use crate::system_tools::routing::use_fake_tool_bin;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn run_executes_a_resolved_direct_service_command() {
-    let tools = TempToolDir::new("process-success");
+    let tools = TempDirGuard::new("process-success");
     tools.write_executable("service-tool", "#!/bin/sh\nexit 0\n");
     let _tools = use_fake_tool_bin(tools.path());
 
@@ -18,7 +18,7 @@ fn run_executes_a_resolved_direct_service_command() {
 
 #[test]
 fn require_success_reports_a_failed_service_command() {
-    let tools = TempToolDir::new("process-failure");
+    let tools = TempDirGuard::new("process-failure");
     tools.write_executable("service-tool", "#!/bin/sh\nexit 23\n");
     let _tools = use_fake_tool_bin(tools.path());
 

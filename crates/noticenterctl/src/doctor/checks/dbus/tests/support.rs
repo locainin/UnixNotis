@@ -86,6 +86,10 @@ impl TestControl {
         })
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "zbus dispatch requires an interface receiver"
+    )]
     fn get_ui_health(&self) -> zbus::fdo::Result<UiHealth> {
         Ok(UiHealth {
             center_process_running: true,

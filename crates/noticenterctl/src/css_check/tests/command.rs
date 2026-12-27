@@ -1,4 +1,4 @@
-use crate::css_check::fixtures::TempDirGuard;
+use crate::test_support::TempDirGuard;
 use std::fs;
 
 use super::load_config_for_path;

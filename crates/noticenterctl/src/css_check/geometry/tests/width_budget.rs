@@ -223,3 +223,62 @@ fn warns_when_media_art_outgrows_its_frame() {
         .iter()
         .any(|warning| warning.contains(".unixnotis-media-art")));
 }
+
+#[test]
+fn only_enabled_cards_consume_grid_columns() {
+    let mut config = Config::default();
+    config.widgets.card_columns = 2;
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-info-card { min-width: 240px; }", &mut model);
+    for (enabled, expected) in [(2, true), (1, false), (0, false)] {
+        for (index, card) in config.widgets.cards.iter_mut().enumerate() {
+            card.enabled = index < enabled;
+        }
+        let warnings = model.finalize_warnings(&config);
+        assert_eq!(
+            warnings.iter().any(|w| w.contains("card grid")),
+            expected,
+            "{enabled} cards"
+        );
+    }
+}
+
+#[test]
+fn extreme_grid_dimensions_still_report_width_pressure() {
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-toggle { min-width: 2000000000px; }", &mut model);
+    let warnings = model.finalize_warnings(&Config::default());
+    assert!(warnings.iter().any(|w| w.contains("toggle grid")));
+}
+
+#[test]
+fn configured_grid_spacing_changes_the_width_budget() {
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(".unixnotis-info-card { min-width: 200px; }", &mut model);
+    for (spacing, expected) in [(0, false), (40, true)] {
+        let mut config = Config::parse(&format!(
+            "[widgets]\ncard_columns = 2\ngrid_spacing = {spacing}"
+        ))
+        .expect("spacing");
+        for card in &mut config.widgets.cards {
+            card.enabled = true;
+        }
+        let warnings = model.finalize_warnings(&config);
+        assert_eq!(
+            warnings.iter().any(|w| w.contains("card grid")),
+            expected,
+            "gap {spacing}"
+        );
+    }
+}
+
+#[test]
+fn extreme_media_boxes_still_report_width_pressure() {
+    let mut model = GeometryModel::default();
+    collect_geometry_from_contents(
+        ".unixnotis-media-button { min-width: 2000000000px; padding: 500000000px; }",
+        &mut model,
+    );
+    let warnings = model.finalize_warnings(&Config::default());
+    assert!(warnings.iter().any(|w| w.contains("media row")));
+}

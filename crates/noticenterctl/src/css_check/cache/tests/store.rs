@@ -59,7 +59,7 @@ fn cache_entry_limit_evicts_the_least_recently_used_path() {
     let root = TempDirGuard::new("entry-lru");
     let cache_path = root.path().join("cache.json");
     let css_paths = (0..=CSS_PARSE_CACHE_MAX_ENTRIES)
-        .map(|index| root.write(&format!("config/{index}.css"), "clean"))
+        .map(|index| root.write(format!("config/{index}.css"), "clean"))
         .collect::<Vec<_>>();
     let invocations = Cell::new(0usize);
 

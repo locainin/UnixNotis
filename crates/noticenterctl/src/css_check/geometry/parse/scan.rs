@@ -16,10 +16,10 @@ pub(in crate::css_check::geometry) type CssCustomProperties = HashMap<String, St
 
 use super::custom_properties::collect_custom_properties;
 use super::custom_properties::CssCustomPropertyScopes;
-use super::lengths::{parse_box_edges, parse_single_length};
 use super::selectors::{
     complex_target_class, is_nonexpanding_boundary_reset, simple_class_selector,
 };
+use super::{parse_border_width, parse_single_length, Edges};
 
 pub(in crate::css_check) fn collect_geometry_from_contents_with_properties(
     contents: &str,
@@ -70,13 +70,11 @@ pub(in crate::css_check) fn can_model_horizontal_size_value(
     );
 
     match property {
-        "width" | "min-width" | "margin-left" | "margin-right" | "padding-left"
-        | "padding-right" | "border-left" | "border-left-width" | "border-right"
-        | "border-right-width" => parse_single_length(value, &scoped_properties).is_some(),
-        "margin" | "padding" | "border" | "border-width" => {
-            parse_box_edges(value, &scoped_properties).is_some()
+        "margin" | "padding" | "border-width" => Edges::parse(value, &scoped_properties).is_some(),
+        "border" | "border-left" | "border-right" => {
+            parse_border_width(value, &scoped_properties).is_some()
         }
-        _ => false,
+        _ => parse_single_length(value, &scoped_properties).is_some(),
     }
 }
 
@@ -107,13 +105,23 @@ fn collect_geometry_block(
             continue;
         }
 
+        // Selectors in the same block share declarations but can resolve different variables
+        let properties = parse_css_declarations(&block);
+        let horizontal = properties
+            .iter()
+            .any(|(name, _)| is_horizontal_size_property(name));
+        if !horizontal
+            && !properties
+                .iter()
+                .any(|(name, _)| is_vertical_size_property(name))
+        {
+            continue;
+        }
         for selector_part in split_selectors(&selector) {
-            if selector_part.is_empty() {
-                continue;
-            }
             collect_geometry_selector(
                 &selector_part,
-                &block,
+                &properties,
+                horizontal,
                 model,
                 custom_properties,
                 warnings,
@@ -125,24 +133,13 @@ fn collect_geometry_block(
 
 fn collect_geometry_selector(
     selector: &str,
-    block: &str,
+    properties: &[(String, String)],
+    has_horizontal_size_rules: bool,
     model: &mut GeometryModel,
     custom_properties: &CssCustomPropertyScopes,
     warnings: &mut Vec<String>,
     warned_classes: &mut HashSet<String>,
 ) {
-    // Parse declarations once so warnings and width updates see the same data
-    let properties = css_properties(block);
-    if properties.is_empty() {
-        return;
-    }
-
-    let has_horizontal_size_rules = properties
-        .iter()
-        .any(|(name, _)| is_horizontal_size_property(name));
-    let has_vertical_size_rules = properties
-        .iter()
-        .any(|(name, _)| is_vertical_size_property(name));
     // Keep selector matching strict so width math does not drift from real widgets
     let modeled_class = simple_class_selector(selector)
         .map(str::to_string)
@@ -163,61 +160,22 @@ fn collect_geometry_selector(
         ));
     }
 
-    if has_horizontal_size_rules {
-        let Some(target) = model.target_mut(class_name) else {
-            if is_nonexpanding_boundary_reset(selector, &properties) {
-                // Removing an outer margin cannot increase the widget width budget
-                return;
-            }
-            if stock_matches_complex_selector_rules(selector, &properties) {
-                // Shipped pseudo and descendant rules already have a reviewed geometry baseline
-                return;
-            }
-            if class_name.starts_with(".unixnotis-")
-                && is_known_unixnotis_class(class_name)
-                && should_warn_for_unmodeled_known_class(class_name, &properties)
-                && warned_classes.insert(format!("unmodeled:{class_name}"))
-            {
-                // The class is real, but there is no direct width math for it yet
-                // Once the rules differ from stock, the change needs to stay visible
-                // Only custom size changes on major unmodeled layout hooks should stay loud
-                warnings.push(format!(
-                    "size rules target known UnixNotis class '{class_name}', but geometry lint does not model its width yet; width pressure may be missed"
-                ));
-            }
-            // Known non-modeled classes otherwise stay quiet so stock theme selectors do not spam output
-            return;
-        };
-        let custom_properties = custom_properties.for_selector(class_name);
-
-        for (name, value) in &properties {
-            if is_horizontal_size_property(name) {
-                // Every supported property is reduced into one horizontal box model so the final
-                // budget check only has to compare plain numbers
-                // Geometry lint only tracks properties that change horizontal width
-                target.apply_property(name, value, &custom_properties);
-            }
+    if let Some(target) = model.target_mut(class_name) {
+        let scoped = custom_properties.for_selector(class_name);
+        for (name, value) in properties {
+            target.apply_property(name, value, &scoped);
         }
+    } else if has_horizontal_size_rules
+        && class_name.starts_with(".unixnotis-")
+        && is_known_unixnotis_class(class_name)
+        && !is_nonexpanding_boundary_reset(selector, properties)
+        && !stock_matches_complex_selector_rules(selector, properties)
+        && should_warn_for_unmodeled_known_class(class_name, properties)
+        && warned_classes.insert(format!("unmodeled:{class_name}"))
+    {
+        // A custom rule on a known but unmodeled widget can change the width budget
+        warnings.push(format!(
+            "size rules target known UnixNotis class '{class_name}', but geometry lint does not model its width yet; width pressure may be missed"
+        ));
     }
-
-    if !has_vertical_size_rules {
-        return;
-    }
-
-    let Some(target) = model.target_vertical_mut(class_name) else {
-        return;
-    };
-    let custom_properties = custom_properties.for_selector(class_name);
-
-    for (name, value) in properties {
-        if is_vertical_size_property(&name) {
-            // Media height warnings need top and bottom box math without widening the existing width path
-            target.apply_property(&name, &value, &custom_properties);
-        }
-    }
-}
-
-fn css_properties(block: &str) -> Vec<(String, String)> {
-    // Reuse the shared declaration parser so lint and geometry stay behavior-identical
-    parse_css_declarations(block)
 }

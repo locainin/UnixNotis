@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use super::{GeometryModel, HorizontalBoxMetrics, VerticalBoxMetrics};
+use super::{BoxMetrics, GeometryModel};
 
 #[test]
 fn horizontal_box_metrics_use_larger_content_width_and_all_horizontal_edges() {
     let custom_properties = HashMap::new();
-    let mut metrics = HorizontalBoxMetrics::default();
+    let mut metrics = BoxMetrics::default();
 
     metrics.apply_property("width", "100px", &custom_properties);
     metrics.apply_property("min-width", "120px", &custom_properties);
@@ -22,7 +22,7 @@ fn horizontal_box_metrics_use_larger_content_width_and_all_horizontal_edges() {
 #[test]
 fn vertical_box_metrics_use_larger_content_height_and_vertical_edges() {
     let custom_properties = HashMap::new();
-    let mut metrics = VerticalBoxMetrics::default();
+    let mut metrics = BoxMetrics::default();
 
     metrics.apply_property("height", "20px", &custom_properties);
     metrics.apply_property("min-height", "28px", &custom_properties);
@@ -48,11 +48,11 @@ fn media_aliases_map_to_shared_width_and_height_targets() {
     assert_eq!(button.outer_width_px(0), 31);
 
     model
-        .target_vertical_mut(".unixnotis-media-card-carousel")
+        .target_mut(".unixnotis-media-card-carousel")
         .expect("media card alias")
         .apply_property("min-height", "44px", &HashMap::new());
     let card = model
-        .target_vertical_mut(".unixnotis-media-card")
+        .target_mut(".unixnotis-media-card")
         .expect("media card target");
     assert_eq!(card.outer_height_px(0), 44);
 }
@@ -62,7 +62,16 @@ fn unknown_classes_do_not_return_geometry_targets() {
     let mut model = GeometryModel::default();
 
     assert!(model.target_mut(".unixnotis-not-a-widget").is_none());
-    assert!(model
-        .target_vertical_mut(".unixnotis-not-a-widget")
-        .is_none());
+}
+
+#[test]
+fn unresolved_edges_leave_the_previous_size_intact() {
+    let mut metrics = BoxMetrics::default();
+    let props = HashMap::new();
+    metrics.apply_property("padding", "8px", &props);
+    metrics.apply_property("padding-left", "var(--missing)", &props);
+    assert_eq!(metrics.outer_width_px(0), 16);
+    metrics.apply_property("padding-left", "12px", &props);
+    assert_eq!(metrics.outer_width_px(0), 20);
+    assert_eq!(metrics.outer_height_px(0), 16);
 }

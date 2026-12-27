@@ -1,7 +1,7 @@
 use unixnotis_core::service_manager::{ServiceManagerKind, ServiceManagerPaths};
 
 use super::super::manager::{manager_artifact_exists, select_detected_manager};
-use super::support::TempToolDir;
+use crate::test_support::TempDirGuard;
 
 #[test]
 fn automatic_manager_selection_accepts_exactly_one_installed_service() {
@@ -29,7 +29,7 @@ fn automatic_manager_selection_rejects_ambiguous_installed_services() {
 
 #[test]
 fn manager_artifact_detection_accepts_only_expected_files_or_directories() {
-    let root = TempToolDir::new("manager-artifacts");
+    let root = TempDirGuard::new("manager-artifacts");
     let runit = ServiceManagerPaths {
         kind: ServiceManagerKind::Runit,
         artifact_root: root.path().join("runit"),
@@ -45,6 +45,6 @@ fn manager_artifact_detection_accepts_only_expected_files_or_directories() {
         artifact_root: root.path().join("systemd"),
         live_root: None,
     };
-    root.write_file("systemd/unixnotis-daemon.service", "[Unit]\n");
+    root.write("systemd/unixnotis-daemon.service", "[Unit]\n");
     assert!(manager_artifact_exists(&systemd));
 }

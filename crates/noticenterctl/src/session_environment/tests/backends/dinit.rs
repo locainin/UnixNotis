@@ -1,14 +1,14 @@
 use std::fs;
 
 use super::super::super::backends::sync_dinit;
-use super::super::support::TempToolDir;
 use crate::system_tools::routing::use_fake_tool_bin;
+use crate::test_support::TempDirGuard;
 use crate::test_support::{test_env_lock, EnvGuard};
 
 #[test]
 fn dinit_sync_tolerates_an_unstarted_restart_before_starting_service() {
     let _environment = test_env_lock();
-    let tools = TempToolDir::new("dinit-sync");
+    let tools = TempDirGuard::new("dinit-sync");
     let log = tools.path().join("commands.log");
     tools.write_executable(
         "dinitctl",

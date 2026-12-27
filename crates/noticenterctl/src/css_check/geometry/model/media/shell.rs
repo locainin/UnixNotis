@@ -31,12 +31,12 @@ pub(super) struct ModeledMediaShell {
     pub(super) art_position: ModeledMediaArtPosition,
     pub(super) controls_position: ModeledMediaControlsPosition,
     pub(super) navigation_position: ModeledMediaNavigationPosition,
-    pub(super) art_size_px: i32,
-    pub(super) text_width_floor_px: i32,
-    pub(super) card_height_px: i32,
-    pub(super) content_spacing_px: i32,
-    pub(super) control_spacing_px: i32,
-    pub(super) navigation_spacing_px: i32,
+    pub(super) art_size_px: i64,
+    pub(super) text_width_floor_px: i64,
+    pub(super) card_height_px: i64,
+    pub(super) content_spacing_px: i64,
+    pub(super) control_spacing_px: i64,
+    pub(super) navigation_spacing_px: i64,
 }
 
 impl ModeledMediaShell {
@@ -76,18 +76,18 @@ impl ModeledMediaShell {
             },
             controls_position,
             navigation_position,
-            art_size_px: config.art_size_px,
-            text_width_floor_px: config.text_width_floor_px,
-            card_height_px: config.effective_card_height_px(),
-            content_spacing_px: config.content_spacing_px,
-            control_spacing_px: config.control_spacing_px,
-            navigation_spacing_px: config.navigation_spacing_px,
+            art_size_px: i64::from(config.art_size_px),
+            text_width_floor_px: i64::from(config.text_width_floor_px),
+            card_height_px: i64::from(config.effective_card_height_px()),
+            content_spacing_px: i64::from(config.content_spacing_px),
+            control_spacing_px: i64::from(config.control_spacing_px),
+            navigation_spacing_px: i64::from(config.navigation_spacing_px),
         }
     }
 
-    pub(super) const fn art_frame_size_px(self) -> i32 {
+    pub(super) const fn art_frame_size_px(self) -> i64 {
         // The runtime shell adds a small frame around the configured art size
-        self.art_size_px.saturating_add(4)
+        self.art_size_px + 4
     }
 
     pub(super) fn has_vertical_height_risk(self) -> bool {
@@ -104,7 +104,7 @@ pub(super) const fn nav_cluster_spacing_px(
     include_controls: bool,
     include_nav: bool,
     shell: ModeledMediaShell,
-) -> i32 {
+) -> i64 {
     // Match the GTK shell: nav spacing owns the gap between transport and player switching controls
     if include_controls && include_nav {
         return shell.navigation_spacing_px;
