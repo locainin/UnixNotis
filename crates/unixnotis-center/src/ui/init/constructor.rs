@@ -110,6 +110,7 @@ impl UiState {
             media,
             media_handle: init.media_handle,
             pending_media: None,
+            widget_layout: super::super::widget_layout::WidgetLayout::default(),
             volume: None,
             brightness: None,
             toggles: None,

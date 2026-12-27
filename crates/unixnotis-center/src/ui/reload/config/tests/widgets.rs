@@ -125,3 +125,121 @@ fn unrelated_card_change_keeps_toggle_deadline() {
     assert_eq!(state.last_slow_refresh, Some(last));
     state.stop_refresh_timer();
 }
+
+#[gtk::test]
+fn mixed_rows_return_live_controls_to_their_original_slots() {
+    let (_dir, mut state) = state();
+    let stock = unixnotis_core::Config::parse("").expect("stock");
+    let mixed = unixnotis_core::Config::parse(
+        r#"
+        [widgets]
+        rows = [
+            [{group="mix", rows=[["brightness"],["volume"]],span=2},"stat.ram"],
+            ["media"]
+        ]
+    "#,
+    )
+    .expect("mixed");
+    let apply = |state: &mut crate::ui::UiState, next| {
+        state.apply_reloaded_panel(&next);
+        let previous = std::mem::replace(&mut state.config, next);
+        state.sync_widget_sections(Some(&previous.widgets));
+    };
+    apply(&mut state, stock.clone());
+    let slot = state
+        .stats
+        .as_ref()
+        .expect("stock stats")
+        .root()
+        .child_at_index(1)
+        .expect("second stat slot");
+    let ram = slot.child().expect("RAM card");
+    let volume = state.volume.as_ref().expect("volume slider").root.clone();
+    apply(&mut state, mixed.clone());
+    let sections = &state.panel.sections;
+    let row = sections
+        .widget_stack
+        .first_child()
+        .expect("first widget row")
+        .downcast::<gtk::Grid>()
+        .expect("mixed first row");
+    let group = row.child_at(0, 0).expect("mixer group");
+    assert!(group.has_css_class("unixnotis-layout-mix"));
+    assert_eq!(row.child_at(1, 0).expect("second mixer column"), group);
+    assert_eq!(row.child_at(2, 0).expect("third column"), ram);
+    assert!(volume.is_ancestor(&group));
+    assert!(!sections.quick_controls.get_visible());
+    assert!(sections.stat_container.get_visible());
+    let media_row = row.next_sibling().expect("media row");
+    sections.media_container.set_visible(false);
+    assert!(!media_row.get_visible());
+    sections.media_container.set_visible(true);
+    assert!(media_row.get_visible());
+    apply(&mut state, mixed);
+    assert!(!state.panel.sections.quick_controls.get_visible());
+    assert_eq!(
+        ram.parent().expect("RAM parent"),
+        row.upcast::<gtk::Widget>()
+    );
+    apply(&mut state, stock);
+    assert_eq!(slot.child().expect("restored RAM slot"), ram);
+    assert_eq!(
+        state
+            .panel
+            .sections
+            .quick_controls
+            .first_child()
+            .expect("first slider"),
+        volume
+    );
+    assert!(state.panel.sections.quick_controls.get_visible());
+    assert_eq!(
+        state
+            .panel
+            .sections
+            .media_container
+            .parent()
+            .expect("restored media parent"),
+        state.panel.sections.widget_stack
+    );
+}
+
+#[gtk::test]
+fn narrow_cells_fit_a_side_by_side_mixer() {
+    let (_dir, mut state) = state();
+    let config = unixnotis_core::Config::parse(
+        "[widgets]\nrows=[['volume','brightness'],['stat.ram','stat.cpu','stat.battery']]",
+    )
+    .expect("paired mixer config");
+    let previous = std::mem::replace(&mut state.config, config);
+    state.sync_widget_sections(Some(&previous.widgets));
+    let minimum = |widget: &gtk::Widget| widget.measure(gtk::Orientation::Horizontal, -1).0;
+    assert!(
+        minimum(
+            state
+                .volume
+                .as_ref()
+                .expect("volume slider")
+                .root
+                .upcast_ref()
+        ) <= 220
+    );
+    let stats = state
+        .panel
+        .sections
+        .widget_stack
+        .first_child()
+        .expect("mixer row")
+        .next_sibling()
+        .expect("stats row");
+    assert!(minimum(&stats) <= 440);
+    assert!(!state.panel.sections.stat_container.get_visible());
+    // The refresh scheduler intentionally skips descendants of a hidden window
+    state.panel.window.set_visible(true);
+    assert!(state
+        .stats
+        .as_ref()
+        .expect("moved stats")
+        .next_refresh_in(std::time::Instant::now())
+        .is_some());
+}

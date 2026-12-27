@@ -12,8 +12,18 @@ use super::UiState;
 
 impl UiState {
     pub(super) fn sync_widget_sections(&mut self, previous: Option<&WidgetsConfig>) {
+        if previous == Some(&self.config.widgets) {
+            return;
+        }
+        // Return moved controls before a grid or slider can be replaced
+        if !self.widget_layout.is_empty() {
+            self.restore_widget_layout();
+        }
         let sliders_changed = self.sync_sliders(previous);
         let grids_changed = self.sync_grids(previous);
+        if !self.config.widgets.rows.is_empty() {
+            self.mount_widget_layout();
+        }
         if sliders_changed || grids_changed {
             self.restart_refresh_timer();
         }

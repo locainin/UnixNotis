@@ -15,6 +15,8 @@ pub struct StatWidgetConfig {
     /// External plugin source for this stat (preferred over cmd when set)
     pub plugin: Option<WidgetPluginConfig>,
     pub min_height: i32,
+    /// Display a level for percentages and used/total readings
+    pub meter: bool,
 }
 
 impl StatWidgetConfig {
@@ -32,6 +34,7 @@ impl StatWidgetConfig {
             )),
             plugin: None,
             min_height: 72,
+            meter: false,
         }
     }
 
@@ -49,6 +52,7 @@ impl StatWidgetConfig {
             )),
             plugin: None,
             min_height: 72,
+            meter: false,
         }
     }
 
@@ -66,6 +70,7 @@ impl StatWidgetConfig {
             )),
             plugin: None,
             min_height: 72,
+            meter: false,
         }
     }
 }
@@ -81,6 +86,7 @@ impl Default for StatWidgetConfig {
             cmd: None,
             plugin: None,
             min_height: 72,
+            meter: false,
         }
     }
 }

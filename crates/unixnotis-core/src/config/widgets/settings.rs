@@ -18,6 +18,9 @@ pub enum WidgetDensity {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct WidgetsConfig {
+    /// Explicit mixed rows precede the remaining sections in panel order
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Vec<super::WidgetCell>>,
     /// Shared density profile applied before theme-specific CSS
     pub density: WidgetDensity,
     /// Horizontal and vertical gap between cells in each widget grid, in logical pixels
@@ -55,6 +58,7 @@ impl WidgetsConfig {
 impl Default for WidgetsConfig {
     fn default() -> Self {
         Self {
+            rows: Vec::new(),
             // Compact density keeps the complete stock control set visible on common displays
             density: WidgetDensity::default(),
             grid_spacing: 8,

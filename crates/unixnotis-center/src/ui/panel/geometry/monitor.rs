@@ -5,7 +5,12 @@
 use gtk::gdk;
 use gtk::gdk::prelude::*;
 
-pub(in crate::ui::panel) fn default_monitor() -> Option<gdk::Monitor> {
+pub(in crate::ui::panel) fn configured_monitor(output: Option<&str>) -> Option<gdk::Monitor> {
+    // A named output can disappear between opening the panel and a live resize
+    output.and_then(find_monitor).or_else(default_monitor)
+}
+
+fn default_monitor() -> Option<gdk::Monitor> {
     let display = gdk::Display::default()?;
     let monitors = display.monitors();
     let mut best: Option<gdk::Monitor> = None;
@@ -36,7 +41,7 @@ pub(in crate::ui::panel) fn default_monitor() -> Option<gdk::Monitor> {
     item.downcast::<gdk::Monitor>().ok()
 }
 
-pub(in crate::ui::panel) fn find_monitor(output: &str) -> Option<gdk::Monitor> {
+fn find_monitor(output: &str) -> Option<gdk::Monitor> {
     let display = gdk::Display::default()?;
     let monitors = display.monitors();
     for index in 0..monitors.n_items() {

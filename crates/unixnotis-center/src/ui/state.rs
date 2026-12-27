@@ -49,6 +49,7 @@ pub struct UiState {
     pub(super) media_handle: Option<crate::media::MediaHandle>,
     // None means no deferred update, an empty snapshot clears the visible selection
     pub(super) pending_media: Option<Vec<crate::media::MediaInfo>>,
+    pub(super) widget_layout: super::widget_layout::WidgetLayout,
     pub(super) volume: Option<widgets::CommandSlider>,
     pub(super) brightness: Option<widgets::CommandSlider>,
     pub(super) toggles: Option<widgets::toggles::ToggleGrid>,

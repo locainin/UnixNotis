@@ -7,7 +7,6 @@ use unixnotis_core::MediaConfig;
 use crate::media::{MediaHandle, MediaInfo};
 
 use super::build::{build_media_widget, MediaWidgetParts};
-use super::card::set_scrolled_content_width;
 use super::layout::{
     marquee_width_for_shell, marquee_width_for_shell_player_count, media_content_width,
 };
@@ -17,7 +16,6 @@ use super::shell::MediaShellConfig;
 pub struct MediaWidget {
     parts: Rc<MediaWidgetParts>,
     selection: Rc<RefCell<MediaSelection>>,
-    shell: MediaShellConfig,
 }
 
 impl MediaWidget {
@@ -37,6 +35,12 @@ impl MediaWidget {
             config,
             &shell,
         ));
+        // Collapse the outer section and its row spacing when the last player leaves
+        parts
+            .root
+            .bind_property("visible", &panel.sections.media_container, "visible")
+            .sync_create()
+            .build();
         panel.sections.media_container.append(&parts.root);
 
         // The buttons can live inside the card itself. Weak ownership breaks that cycle
@@ -57,11 +61,28 @@ impl MediaWidget {
                 }
             });
         }
-        Self {
-            parts,
-            selection,
-            shell,
-        }
+        // GTK accounts for group spans, padding and borders in the actual viewport
+        // Only resize the inner row so a player can never widen its own column
+        let weak = Rc::downgrade(&parts);
+        let selected = selection.clone();
+        parts
+            .width_boundary
+            .hadjustment()
+            .connect_page_size_notify(move |_| {
+                // During allocation GTK discards resize requests on the row. Apply the
+                // latest viewport width at idle, without keeping a retired shell alive
+                let weak = weak.clone();
+                let selected = selected.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    if let Some(parts) = weak.upgrade() {
+                        let width = parts.width_boundary.hadjustment().page_size() as i32;
+                        if width > 0 {
+                            parts.fit_row(width, selected.borrow().players.len());
+                        }
+                    }
+                });
+            });
+        Self { parts, selection }
     }
 
     pub(in crate::ui) fn update(&self, infos: Vec<MediaInfo>) {
@@ -87,31 +108,22 @@ impl MediaWidget {
     }
 
     pub(in crate::ui) fn matches_layout(&self, config: &MediaConfig) -> bool {
-        self.shell == MediaShellConfig::from_config(config)
+        self.parts.shell == MediaShellConfig::from_config(config)
     }
 
     pub(in crate::ui) fn apply_layout(&self, panel_width: i32, config: &MediaConfig) {
-        // The outer viewport and its child must follow the same budget as the text lane
-        let width = media_content_width(panel_width);
-        self.parts.root.set_width_request(width);
-        self.parts.row.set_width_request(width);
-        set_scrolled_content_width(&self.parts.width_boundary, width);
-
-        let card = &self.parts.card;
-        let multi = marquee_width_for_shell(&self.shell, panel_width);
-        let single = marquee_width_for_shell_player_count(&self.shell, panel_width, false);
-        card.single_player_text_width.set(single);
-        card.multi_player_text_width.set(multi);
-        card.apply_display_config(config);
-
         let selection = self.selection.borrow();
-        let width = if selection.has_multiple() {
-            multi
+        let viewport = self.parts.width_boundary.hadjustment().page_size() as i32;
+        let width = if viewport > 0 {
+            viewport
         } else {
-            single
+            media_content_width(panel_width)
         };
+        self.parts.fit_row(width, selection.players.len());
+        let card = &self.parts.card;
+        card.apply_display_config(config);
         card.title_label
-            .update_limits(width, config.title_char_limit);
+            .update_limits(card.applied_text_width.get(), config.title_char_limit);
         self.parts.render_selection(&selection);
     }
 }
@@ -126,6 +138,23 @@ pub(in crate::ui::media) fn sync_playback_classes(root: &gtk::Box, current: Opti
 }
 
 impl MediaWidgetParts {
+    fn fit_row(&self, width: i32, players: usize) {
+        if self.row.width_request() != width {
+            self.row.set_width_request(width);
+            self.card
+                .multi_player_text_width
+                .set(marquee_width_for_shell(&self.shell, width));
+            self.card
+                .single_player_text_width
+                .set(marquee_width_for_shell_player_count(
+                    &self.shell,
+                    width,
+                    false,
+                ));
+        }
+        self.card.apply_player_count_width(players);
+    }
+
     fn render_selection(&self, selection: &MediaSelection) {
         // Both snapshot updates and local navigation render through this path
         let current = selection.current();

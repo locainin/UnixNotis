@@ -108,6 +108,8 @@ pub mod panel_shell {
     pub const MEDIA_CONTAINER: &str = "unixnotis-media-container";
     pub const QUICK_CONTROLS: &str = "unixnotis-quick-controls";
     pub const WIDGET_STACK: &str = "unixnotis-widget-stack";
+    pub const LAYOUT_ROW: &str = "unixnotis-layout-row";
+    pub const LAYOUT_GROUP: &str = "unixnotis-layout-group";
     pub const WIDGET_DENSITY_COMFORTABLE: &str = "unixnotis-widget-density-comfortable";
     pub const WIDGET_DENSITY_COMPACT: &str = "unixnotis-widget-density-compact";
     pub const WIDGET_REVEALER: &str = "unixnotis-widget-revealer";
@@ -173,6 +175,7 @@ pub mod stat_card {
     pub const ICON: &str = "unixnotis-stat-icon";
     pub const TITLE: &str = "unixnotis-stat-title";
     pub const VALUE: &str = "unixnotis-stat-value";
+    pub const METER: &str = "unixnotis-stat-meter";
     pub const BUILTIN: &str = "unixnotis-stat-card-builtin";
     pub const PLUGIN: &str = "unixnotis-stat-card-plugin";
     pub const HAS_ICON: &str = "unixnotis-stat-card-has-icon";

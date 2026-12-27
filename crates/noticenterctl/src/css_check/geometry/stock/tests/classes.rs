@@ -55,3 +55,28 @@ fn dynamic_widget_kind_hooks_are_treated_as_known_public_classes() {
     ));
     assert!(!is_known_unixnotis_class(".unixnotis-stat-kind-"));
 }
+
+#[test]
+fn mixed_widget_and_panel_state_selectors_are_known() {
+    for class in [
+        ".unixnotis-layout-mixer",
+        ".unixnotis-layout-row",
+        ".unixnotis-layout-group",
+        ".unixnotis-stat-meter",
+        ".unixnotis-panel-empty",
+        ".unixnotis-has-critical",
+        ".unixnotis-media-playing",
+        ".unixnotis-media-paused",
+        ".unixnotis-focused",
+        ".unixnotis-on-battery",
+        ".unixnotis-charging",
+        ".unixnotis-dnd",
+        ".unixnotis-morning",
+        ".unixnotis-evening",
+        ".unixnotis-afternoon",
+        ".unixnotis-night",
+    ] {
+        assert!(is_known_unixnotis_class(class), "{class}");
+    }
+    assert!(!is_known_unixnotis_class(".unixnotis-layout-"));
+}

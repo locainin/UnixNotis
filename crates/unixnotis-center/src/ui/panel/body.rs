@@ -61,16 +61,6 @@ pub(super) fn build_panel_sections(
     let widget_stack = gtk::Box::new(gtk::Orientation::Vertical, 8);
     widget_stack.add_css_class(hooks::panel_shell::WIDGET_STACK);
     apply_widget_density(&widget_stack, &quick_controls, &media_container, widgets);
-    for section in &config.widget_order {
-        match section {
-            PanelWidgetSection::Media => widget_stack.append(&media_container),
-            PanelWidgetSection::Toggles => widget_stack.append(&toggle_container),
-            PanelWidgetSection::Sliders => widget_stack.append(&quick_controls),
-            PanelWidgetSection::Stats => widget_stack.append(&stat_container),
-            PanelWidgetSection::Cards => widget_stack.append(&card_container),
-        }
-    }
-
     let widget_revealer = gtk::Revealer::new();
     widget_revealer.add_css_class(hooks::panel_shell::WIDGET_REVEALER);
     widget_revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
@@ -131,7 +121,7 @@ pub(super) fn build_panel_sections(
     footer.set_xalign(0.5);
     footer.set_visible(!config.footer_label.is_empty());
 
-    PanelSectionWidgets {
+    let sections = PanelSectionWidgets {
         body_stack,
         widget_revealer,
         widget_stack,
@@ -149,6 +139,22 @@ pub(super) fn build_panel_sections(
         card_section_header,
         footer,
         media_container,
+    };
+    for section in &config.widget_order {
+        sections.widget_stack.append(sections.section(*section));
+    }
+    sections
+}
+
+impl PanelSectionWidgets {
+    pub(in crate::ui) const fn section(&self, section: PanelWidgetSection) -> &gtk::Box {
+        match section {
+            PanelWidgetSection::Media => &self.media_container,
+            PanelWidgetSection::Toggles => &self.toggle_container,
+            PanelWidgetSection::Sliders => &self.quick_controls,
+            PanelWidgetSection::Stats => &self.stat_container,
+            PanelWidgetSection::Cards => &self.card_container,
+        }
     }
 }
 

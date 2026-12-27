@@ -29,7 +29,7 @@ pub(super) fn build_slider_stack(scale: &gtk::Scale, config: &SliderWidgetConfig
     stack.append(scale);
 
     if config.segments > 0 {
-        stack.append(&build_segment_row(config.segments));
+        stack.append(&build_segment_row(scale, config.segments));
     }
     if config.show_sublabels {
         stack.append(&build_sublabel_row(config));
@@ -37,17 +37,35 @@ pub(super) fn build_slider_stack(scale: &gtk::Scale, config: &SliderWidgetConfig
     stack
 }
 
-fn build_segment_row(segments: usize) -> gtk::Box {
+fn build_segment_row(scale: &gtk::Scale, segments: usize) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     row.add_css_class(hooks::slider::SEGMENTS);
     row.set_hexpand(true);
 
-    for _ in 0..segments.min(MAX_RENDERED_SEGMENTS) {
+    let count = segments.min(MAX_RENDERED_SEGMENTS);
+    let mut bars = Vec::with_capacity(count);
+    for _ in 0..count {
         let segment = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         segment.add_css_class(hooks::slider::SEGMENT);
         segment.set_hexpand(true);
         row.append(&segment);
+        bars.push(segment);
     }
+    // The scale receives both external changes and drag events, including muted updates
+    let sync = move |scale: &gtk::Scale| {
+        let range = scale.adjustment();
+        let ratio = (range.value() - range.lower()) / (range.upper() - range.lower());
+        let lit = (ratio * count as f64).round();
+        for (index, bar) in bars.iter().enumerate() {
+            crate::ui::panel::set_class_state(
+                bar,
+                hooks::shared_state::ACTIVE,
+                (index as f64) < lit,
+            );
+        }
+    };
+    sync(scale);
+    scale.connect_value_changed(sync);
     row
 }
 

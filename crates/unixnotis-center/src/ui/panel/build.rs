@@ -27,13 +27,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
         config.panel.keyboard_interactivity,
     ));
 
-    let monitor = if let Some(output) = config.panel.output.as_ref() {
-        // Named outputs fall back to the compositor default when the monitor disappears
-        super::geometry::monitor::find_monitor(output)
-            .or_else(super::geometry::monitor::default_monitor)
-    } else {
-        super::geometry::monitor::default_monitor()
-    };
+    let monitor = super::geometry::monitor::configured_monitor(config.panel.output.as_deref());
     if let Some(monitor) = monitor.as_ref() {
         window.set_monitor(Some(monitor));
     }

@@ -20,6 +20,7 @@ use super::plan::ShellCompositionPlan;
 use super::shell::compose_card_shell;
 
 pub(in super::super) struct MediaWidgetParts {
+    pub(in super::super) shell: MediaShellConfig,
     pub(in super::super) panel_root: gtk::Box,
     pub(in super::super) root: gtk::Box,
     pub(in super::super) row: gtk::Box,
@@ -39,7 +40,7 @@ pub(in super::super) fn build_media_widget(
 ) -> MediaWidgetParts {
     // The plan freezes shell routing before any widgets are created
     let plan = ShellCompositionPlan::from_shell(shell);
-    // Content width is shared by the outer stack and the row inside it
+    // Seed the inner row until GTK reports the width of its allocated viewport
     let content_width = media_content_width(panel_width);
     let root = gtk::Box::new(
         gtk::Orientation::Vertical,
@@ -47,7 +48,6 @@ pub(in super::super) fn build_media_widget(
     );
     root.add_css_class(hooks::media_shell::STACK);
     root.add_css_class(stack_layout_class(shell.layout));
-    root.set_size_request(content_width, -1);
     root.set_hexpand(true);
     root.set_halign(Align::Fill);
     root.set_overflow(Overflow::Hidden);
@@ -106,10 +106,11 @@ pub(in super::super) fn build_media_widget(
 
     // A scrolled boundary prevents a wide theme or long media child from increasing panel width
     // Scrollbars stay disabled because the media budget already fits supported stock layouts
-    let width_boundary = build_media_width_boundary(&row, content_width);
+    let width_boundary = build_media_width_boundary(&row);
 
     root.append(&width_boundary);
     MediaWidgetParts {
+        shell: shell.clone(),
         panel_root: panel_root.clone(),
         root,
         row,
@@ -120,15 +121,11 @@ pub(in super::super) fn build_media_widget(
     }
 }
 
-pub(super) fn build_media_width_boundary(
-    row: &gtk::Box,
-    content_width: i32,
-) -> gtk::ScrolledWindow {
+pub(super) fn build_media_width_boundary(row: &gtk::Box) -> gtk::ScrolledWindow {
     let width_boundary = gtk::ScrolledWindow::new();
     // External horizontal policy allows clipping without a visible scrollbar or child minimum leak
     width_boundary.set_policy(PolicyType::External, PolicyType::Never);
     width_boundary.set_propagate_natural_width(false);
-    super::super::card::set_scrolled_content_width(&width_boundary, content_width);
     width_boundary.set_hexpand(true);
     width_boundary.set_halign(Align::Fill);
     width_boundary.set_overflow(Overflow::Hidden);

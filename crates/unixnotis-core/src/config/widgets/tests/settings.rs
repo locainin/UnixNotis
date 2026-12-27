@@ -66,3 +66,65 @@ fn empty_widget_arrays_replace_stock_sections() {
     assert!(widgets.volume.enabled);
     assert!(widgets.brightness.enabled);
 }
+
+#[test]
+fn mixed_widget_rows_survive_round_trip() {
+    let report = crate::Config::parse_with_report(
+        r#"
+        [widgets]
+        rows = [
+            ["media"],
+            [{ group = "mix", span = 2, rows = [["volume"], ["brightness"]] }, "stat.ram"],
+            ["toggle.1", { widget = "stat.cpu", span = 3 }],
+        ]
+    "#,
+    )
+    .expect("mixed rows");
+    assert!(report.diagnostics.iter().all(|d| d
+        .path
+        .as_deref()
+        .is_none_or(|path| !path.starts_with("widgets.rows"))));
+    let text = toml::to_string(&report.config).expect("preset config");
+    assert!(text.contains("stat.ram"));
+    assert_eq!(
+        crate::Config::parse(&text)
+            .expect("round-trip widget rows")
+            .widgets
+            .rows,
+        report.config.widgets.rows
+    );
+}
+
+#[test]
+fn invalid_widget_rows_explain_the_problem() {
+    for (rows, reason) in [
+        ("[[]]", "empty"),
+        ("[['bogus']]", "bogus"),
+        ("[['stat.0']]", "stat.0"),
+        ("[['stat.cpu'], ['stat.1']]", "stat.1"),
+        ("[['stats', 'stat.cpu']]", "stat.cpu"),
+        ("[['brightness'], [{group='m',rows=[['sliders']]}]]", "sliders"),
+        ("[[{group='a b',rows=[['media']]}]]", "group"),
+        ("[[{group='row',rows=[['media']]}]]", "reserved"),
+        ("[[{group='group',rows=[['media']]}]]", "reserved"),
+        ("[[{group='m',rows=[]}]]", "empty"),
+        ("[[{widget='volume',span=0}]]", "span"),
+        ("[[{widget='volume',span=12}, 'brightness']]", "12"),
+        ("[[{group='a', rows=[[{group='b',rows=[[{group='c',rows=[[{group='d',rows=[['media']]}]]}]]}]]}]]", "deep"),
+    ] {
+        let err = crate::Config::parse(&format!("[widgets]\nrows={rows}")).expect_err(rows);
+        assert!(err.to_string().contains(reason), "{rows} produced {err}");
+    }
+}
+
+#[test]
+fn rows_resolve_kinds_only_among_enabled_widgets() {
+    let text = "[widgets]\nstats = [{kind='cpu'}, {kind='cpu',enabled=true}, {kind='cpu',enabled=true}]\nrows=";
+    for name in ["stat.cpu", "stat.1", "stat.4"] {
+        assert!(
+            crate::Config::parse(&format!("{text}[['{name}']]")).is_err(),
+            "{name}"
+        );
+    }
+    assert!(crate::Config::parse(&format!("{text}[['stat.2','stat.3']]")).is_ok());
+}

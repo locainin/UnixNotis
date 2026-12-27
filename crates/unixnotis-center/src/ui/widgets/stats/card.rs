@@ -53,10 +53,15 @@ impl StatItem {
         let value_label = gtk::Label::new(Some("n/a"));
         value_label.add_css_class(hooks::stat_card::VALUE);
         value_label.set_xalign(0.0);
-        value_label.set_width_chars(12);
+        // A long command result must not widen every homogeneous column
+        value_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        value_label.set_max_width_chars(12);
 
         card.append(&header);
         card.append(&value_label);
+        if config.meter {
+            card.append(&super::render::stat_meter(&value_label));
+        }
 
         let builtin = if config.plugin.is_some() {
             // Plugin-backed cards bypass built-in readers
