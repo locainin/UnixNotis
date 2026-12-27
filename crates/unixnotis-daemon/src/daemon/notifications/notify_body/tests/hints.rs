@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedValue, SerializeValue, Value};
+use zbus::wire::{as_variant, OwnedVariant, Variant};
 use zbus::Message;
 
 use super::super::{preflight_notify, PreflightError};
@@ -10,7 +10,7 @@ use crate::daemon::notifications::notify_body::MAX_NOTIFY_WIRE_BODY_BYTES;
 #[test]
 fn hint_entry_flood_is_rejected_before_map_allocation() {
     let hints = (0..17)
-        .map(|index| (format!("hint-{index}"), OwnedValue::from(index as u32)))
+        .map(|index| (format!("hint-{index}"), OwnedVariant::from(index as u32)))
         .collect();
     let message = notify_message("app", "", "summary", "", Vec::new(), hints);
 
@@ -52,12 +52,10 @@ fn notify_message_with_image(image_bytes: usize) -> Message {
         4_i32,
         vec![0_u8; image_bytes],
     );
-    let hints = HashMap::from([("image-data", SerializeValue(&image))]);
+    let hints = HashMap::from([("image-data", as_variant::Serialize(&image))]);
 
-    Message::method("/org/freedesktop/Notifications", "Notify")
-        .expect("method builder")
+    Message::method_call("/org/freedesktop/Notifications", "Notify")
         .interface("org.freedesktop.Notifications")
-        .expect("notification interface")
         .build(&(
             "app",
             0_u32,
@@ -76,7 +74,7 @@ fn non_image_byte_array_does_not_inherit_the_image_allowance() {
     let mut hints = HashMap::new();
     hints.insert(
         "x-example-bytes".to_string(),
-        OwnedValue::try_from(Value::from(vec![0_u8; 16 * 1024 + 1])).expect("owned byte hint"),
+        OwnedVariant::try_from(Variant::from(vec![0_u8; 16 * 1024 + 1])).expect("owned byte hint"),
     );
     let message = notify_message("app", "", "summary", "", Vec::new(), hints);
 
@@ -93,10 +91,10 @@ fn cumulative_nested_string_data_is_bounded() {
     let text = "h".repeat(crate::daemon::notifications::limits::MAX_HINT_STRING_BYTES);
     let hints = (0..16)
         .map(|index| {
-            let values = Value::from(vec![text.as_str(); 4]);
+            let values = Variant::from(vec![text.as_str(); 4]);
             (
                 format!("hint-{index}"),
-                OwnedValue::try_from(values).expect("owned nested strings"),
+                OwnedVariant::try_from(values).expect("owned nested strings"),
             )
         })
         .collect();
@@ -113,11 +111,11 @@ fn cumulative_nested_string_data_is_bounded() {
 
 #[test]
 fn nested_non_image_array_fanout_is_bounded() {
-    let nested = Value::from(vec!["x"; 65]);
+    let nested = Variant::from(vec!["x"; 65]);
     let mut hints = HashMap::new();
     hints.insert(
         "x-example-values".to_string(),
-        OwnedValue::try_from(nested).expect("owned nested string array"),
+        OwnedVariant::try_from(nested).expect("owned nested string array"),
     );
     let message = notify_message("app", "", "summary", "", Vec::new(), hints);
 

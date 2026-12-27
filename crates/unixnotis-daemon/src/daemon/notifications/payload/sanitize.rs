@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use unixnotis_core::{util, Urgency};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::wire::{OwnedVariant, Variant};
 
 use super::super::limits::{
     MAX_ACTIONS, MAX_ACTION_KEY_BYTES, MAX_ACTION_LABEL_BYTES, MAX_HINT_ENTRIES,
@@ -11,9 +11,9 @@ use super::super::limits::{
 };
 
 pub(in crate::daemon::notifications) fn sanitize_hints_for_storage(
-    hints: HashMap<String, OwnedValue>,
+    hints: HashMap<String, OwnedVariant>,
     canonical_urgency: Urgency,
-) -> HashMap<String, OwnedValue> {
+) -> HashMap<String, OwnedVariant> {
     let mut sanitized = HashMap::with_capacity(hints.len().min(MAX_HINT_ENTRIES));
 
     for (key, value) in hints {
@@ -34,11 +34,11 @@ pub(in crate::daemon::notifications) fn sanitize_hints_for_storage(
                 string_to_owned_value(&bounded)
             }),
             "transient" | "resident" | "suppress-sound" => {
-                bool::try_from(&value).ok().map(OwnedValue::from)
+                bool::try_from(&value).ok().map(OwnedVariant::from)
             }
             // `Notification::urgency` is the single source of truth. The retained wire
             // hint is reconstructed from that canonical value so policy cannot diverge
-            "urgency" => Some(OwnedValue::from(canonical_urgency.as_u32())),
+            "urgency" => Some(OwnedVariant::from(canonical_urgency.as_u32())),
             _ => None,
         };
 
@@ -51,11 +51,11 @@ pub(in crate::daemon::notifications) fn sanitize_hints_for_storage(
     sanitized
 }
 
-pub(in crate::daemon::notifications) fn string_to_owned_value(value: &str) -> Option<OwnedValue> {
-    OwnedValue::try_from(Value::from(value)).ok()
+pub(in crate::daemon::notifications) fn string_to_owned_value(value: &str) -> Option<OwnedVariant> {
+    OwnedVariant::try_from(Variant::from(value)).ok()
 }
 
-pub(in crate::daemon::notifications) fn owned_to_string(value: &OwnedValue) -> Option<String> {
+pub(in crate::daemon::notifications) fn owned_to_string(value: &OwnedVariant) -> Option<String> {
     value
         .try_clone()
         .ok()

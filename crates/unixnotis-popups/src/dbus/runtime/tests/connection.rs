@@ -34,7 +34,6 @@ impl Control {
 async fn version_service(version: u32) -> Connection {
     // Use only unique names so the test never claims the daemon's service name
     zbus::connection::Builder::session()
-        .expect("session bus")
         .serve_at(
             CONTROL_OBJECT_PATH,
             Control {
@@ -43,7 +42,6 @@ async fn version_service(version: u32) -> Connection {
                 candidate: crate::support::notification(),
             },
         )
-        .expect("version interface")
         .build()
         .await
         .expect("version service")

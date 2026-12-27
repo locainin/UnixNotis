@@ -7,9 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::StreamExt;
 use unixnotis_core::reconnect::BACKOFF_JITTER_MS;
 use unixnotis_core::CONTROL_BUS_NAME;
+use zbus::connection::Builder as ConnectionBuilder;
 use zbus::fdo::DBusProxy;
 use zbus::names::BusName;
-use zbus::ConnectionBuilder;
 
 use super::{
     owner_error_is_disconnected, probe_control_owner, wait_for_control_owner_with_probe,
@@ -85,7 +85,7 @@ fn broker_socket() -> PathBuf {
 }
 
 async fn connect(address: &str) -> zbus::Result<zbus::Connection> {
-    ConnectionBuilder::address(address)?.build().await
+    ConnectionBuilder::address(address).build().await
 }
 
 async fn wait_for_replacement(address: &str) -> zbus::Connection {

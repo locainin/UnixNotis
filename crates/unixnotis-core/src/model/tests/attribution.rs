@@ -1,10 +1,10 @@
 use super::{AttributionReason, AttributionStatus, IdentityAssurance, NotificationAttribution};
 use crate::model::{ApplicationActionPolicy, InlineReplyPolicy, InteractionPolicies};
-use zbus::zvariant::{serialized::Context, to_bytes, Type, LE};
+use zbus::wire::{serialized::Context, to_bytes, Type, LE};
 
 #[test]
 fn attribution_wire_enums_use_declared_one_byte_values() {
-    let context = Context::new_dbus(LE, 0);
+    let context = Context::new(LE, 0);
 
     for (status, discriminant) in [
         (AttributionStatus::Verified, 0_u8),
@@ -14,7 +14,7 @@ fn attribution_wire_enums_use_declared_one_byte_values() {
         (AttributionStatus::Relay, 4),
     ] {
         let encoded = to_bytes(context, &status).expect("serialize attribution status");
-        assert_eq!(AttributionStatus::signature(), u8::signature());
+        assert_eq!(AttributionStatus::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
         let decoded: AttributionStatus = encoded
             .deserialize()
@@ -40,7 +40,7 @@ fn attribution_wire_enums_use_declared_one_byte_values() {
         (AttributionReason::ApplicationClaimMismatch, 22),
     ] {
         let encoded = to_bytes(context, &reason).expect("serialize attribution reason");
-        assert_eq!(AttributionReason::signature(), u8::signature());
+        assert_eq!(AttributionReason::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
         let decoded: AttributionReason = encoded
             .deserialize()
@@ -55,7 +55,7 @@ fn attribution_wire_enums_use_declared_one_byte_values() {
         (InlineReplyPolicy::Deny, 2),
     ] {
         let encoded = to_bytes(context, &policy).expect("serialize inline reply policy");
-        assert_eq!(InlineReplyPolicy::signature(), u8::signature());
+        assert_eq!(InlineReplyPolicy::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
     }
 
@@ -69,7 +69,7 @@ fn attribution_wire_enums_use_declared_one_byte_values() {
         (IdentityAssurance::Relay, 6),
     ] {
         let encoded = to_bytes(context, &assurance).expect("serialize identity assurance");
-        assert_eq!(IdentityAssurance::signature(), u8::signature());
+        assert_eq!(IdentityAssurance::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
     }
 
@@ -79,14 +79,14 @@ fn attribution_wire_enums_use_declared_one_byte_values() {
         (ApplicationActionPolicy::Deny, 2),
     ] {
         let encoded = to_bytes(context, &policy).expect("serialize application action policy");
-        assert_eq!(ApplicationActionPolicy::signature(), u8::signature());
+        assert_eq!(ApplicationActionPolicy::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
     }
 }
 
 #[test]
 fn attribution_wire_enums_reject_unknown_discriminants() {
-    let context = Context::new_dbus(LE, 0);
+    let context = Context::new(LE, 0);
     let unknown = to_bytes(context, &u8::MAX).expect("serialize unknown byte");
 
     assert!(unknown.deserialize::<AttributionStatus>().is_err());

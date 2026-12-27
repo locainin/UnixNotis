@@ -17,14 +17,13 @@ use crate::media::runtime::{MediaRefreshOrigin, MediaSignal};
 
 fn properties_changed_message<T>(body: &T) -> Message
 where
-    T: serde::Serialize + zbus::zvariant::DynamicType,
+    T: serde::Serialize + zbus::wire::DynamicType,
 {
     Message::signal(
         MPRIS_PATH,
         "org.freedesktop.DBus.Properties",
         "PropertiesChanged",
     )
-    .expect("property signal builder")
     .build(body)
     .expect("property signal message")
 }
@@ -43,19 +42,19 @@ fn signal_with_exact_body_len(target_len: usize) -> Message {
 #[test]
 fn relevant_media_change_detects_updates_and_invalidations() {
     let mut changed = HashMap::new();
-    changed.insert("Metadata", zbus::zvariant::Value::from("track"));
+    changed.insert("Metadata", zbus::wire::Variant::from("track"));
     let no_invalidations: [&str; 0] = [];
 
     assert!(is_relevant_media_change(&changed, &no_invalidations));
 
-    let no_changes: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
+    let no_changes: HashMap<&str, zbus::wire::Variant<'_>> = HashMap::new();
     assert!(is_relevant_media_change(&no_changes, &["CanPlay"]));
 }
 
 #[test]
 fn relevant_media_change_ignores_unrelated_properties() {
     let mut changed = HashMap::new();
-    changed.insert("Volume", zbus::zvariant::Value::from(0.5_f64));
+    changed.insert("Volume", zbus::wire::Variant::from(0.5_f64));
 
     assert!(!is_relevant_media_change(
         &changed,
@@ -99,7 +98,7 @@ fn properties_changed_entry_limit_bounds_changes_and_invalidations_together() {
 
 #[test]
 fn raw_properties_changed_decoder_accepts_normal_media_signals() {
-    let changed = HashMap::from([("Metadata", zbus::zvariant::Value::from("track"))]);
+    let changed = HashMap::from([("Metadata", zbus::wire::Variant::from("track"))]);
     let message = properties_changed_message(&(MPRIS_PLAYER, changed, Vec::<&str>::new()));
 
     assert_eq!(relevant_media_change_from_message(&message), Some(true));
@@ -108,7 +107,7 @@ fn raw_properties_changed_decoder_accepts_normal_media_signals() {
 #[test]
 fn raw_properties_changed_decoder_rejects_oversized_irrelevant_data_before_decode() {
     let oversized = "x".repeat(MAX_MPRIS_PROPERTIES_CHANGED_BODY_BYTES + 1_024);
-    let changed = HashMap::from([("Unrelated", zbus::zvariant::Value::from(oversized.as_str()))]);
+    let changed = HashMap::from([("Unrelated", zbus::wire::Variant::from(oversized.as_str()))]);
     let message = properties_changed_message(&(MPRIS_PLAYER, changed, Vec::<&str>::new()));
 
     assert!(message.body().len() > MAX_MPRIS_PROPERTIES_CHANGED_BODY_BYTES);

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
-use zbus::zvariant::{OwnedValue, Signature, Value};
+use zbus::wire::{OwnedVariant, Signature, Variant};
 
 use super::image_bytes::{BoundedImageBytes, WireImageData};
 use super::WireHints;
@@ -40,15 +40,15 @@ impl<'de> Visitor<'de> for WireHintsVisitor {
             // The optional progress extension accepts several integer widths. Ignore
             // unrelated uses of "value" without rejecting an otherwise valid notification
             if key == "value" {
-                let raw = map.next_value::<OwnedValue>()?;
+                let raw = map.next_value::<OwnedVariant>()?;
                 if let Some(percent) = progress_percent(&raw) {
-                    values.insert(key, OwnedValue::from(percent));
+                    values.insert(key, OwnedVariant::from(percent));
                 }
                 continue;
             }
             let Some(kind) = HintKind::for_key(&key) else {
                 // Raw preflight bounds unknown values before this owned fallback runs
-                map.next_value::<OwnedValue>()?;
+                map.next_value::<OwnedVariant>()?;
                 continue;
             };
             let decoded = map.next_value_seed(HintVariantSeed { kind })?;
@@ -58,10 +58,10 @@ impl<'de> Visitor<'de> for WireHintsVisitor {
                     values.insert(key, value);
                 }
                 DecodedHint::Bool(value) => {
-                    values.insert(key, OwnedValue::from(value));
+                    values.insert(key, OwnedVariant::from(value));
                 }
                 DecodedHint::Urgency(value) => {
-                    values.insert(key, OwnedValue::from(value));
+                    values.insert(key, OwnedVariant::from(value));
                 }
                 DecodedHint::Image(Some(image)) => {
                     // Keep each protocol alias separate so arrival order cannot change precedence
@@ -149,34 +149,26 @@ impl<'de> Visitor<'de> for HintVariantVisitor {
         A: SeqAccess<'de>,
     {
         let signature = sequence
-            .next_element::<Signature<'_>>()?
+            .next_element::<Signature>()?
             .ok_or_else(|| A::Error::invalid_length(0, &self))?;
         match self.kind {
-            HintKind::Text if signature.as_str() == "s" => {
-                sequence.next_element::<String>()?.map_or_else(
-                    || Err(A::Error::invalid_length(1, &self)),
-                    |value| Ok(DecodedHint::Text(value)),
-                )
-            }
-            HintKind::Bool if signature.as_str() == "b" => {
-                sequence.next_element::<bool>()?.map_or_else(
-                    || Err(A::Error::invalid_length(1, &self)),
-                    |value| Ok(DecodedHint::Bool(value)),
-                )
-            }
-            HintKind::Urgency if signature.as_str() == "y" => {
-                sequence.next_element::<u8>()?.map_or_else(
-                    || Err(A::Error::invalid_length(1, &self)),
-                    |value| Ok(DecodedHint::Urgency(u32::from(value))),
-                )
-            }
-            HintKind::Urgency if signature.as_str() == "u" => {
-                sequence.next_element::<u32>()?.map_or_else(
-                    || Err(A::Error::invalid_length(1, &self)),
-                    |value| Ok(DecodedHint::Urgency(value)),
-                )
-            }
-            HintKind::Image if signature.as_str() == "(iiibiiay)" => {
+            HintKind::Text if signature == "s" => sequence.next_element::<String>()?.map_or_else(
+                || Err(A::Error::invalid_length(1, &self)),
+                |value| Ok(DecodedHint::Text(value)),
+            ),
+            HintKind::Bool if signature == "b" => sequence.next_element::<bool>()?.map_or_else(
+                || Err(A::Error::invalid_length(1, &self)),
+                |value| Ok(DecodedHint::Bool(value)),
+            ),
+            HintKind::Urgency if signature == "y" => sequence.next_element::<u8>()?.map_or_else(
+                || Err(A::Error::invalid_length(1, &self)),
+                |value| Ok(DecodedHint::Urgency(u32::from(value))),
+            ),
+            HintKind::Urgency if signature == "u" => sequence.next_element::<u32>()?.map_or_else(
+                || Err(A::Error::invalid_length(1, &self)),
+                |value| Ok(DecodedHint::Urgency(value)),
+            ),
+            HintKind::Image if signature == "(iiibiiay)" => {
                 let raw = sequence
                     .next_element::<(i32, i32, i32, bool, i32, i32, BoundedImageBytes)>()?
                     .ok_or_else(|| A::Error::invalid_length(1, &self))?;
@@ -192,7 +184,7 @@ impl<'de> Visitor<'de> for HintVariantVisitor {
     }
 }
 
-fn progress_percent(raw: &OwnedValue) -> Option<u8> {
+fn progress_percent(raw: &OwnedVariant) -> Option<u8> {
     let percent = u8::try_from(raw)
         .ok()
         .or_else(|| i32::try_from(raw).ok().and_then(|n| u8::try_from(n).ok()))
@@ -200,8 +192,8 @@ fn progress_percent(raw: &OwnedValue) -> Option<u8> {
     (percent <= 100).then_some(percent)
 }
 
-fn owned_string(value: &str) -> zbus::zvariant::Result<OwnedValue> {
-    OwnedValue::try_from(Value::from(value))
+fn owned_string(value: &str) -> zbus::wire::Result<OwnedVariant> {
+    OwnedVariant::try_from(Variant::from(value))
 }
 
 #[cfg(test)]

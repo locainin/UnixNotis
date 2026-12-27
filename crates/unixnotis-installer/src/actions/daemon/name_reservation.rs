@@ -43,8 +43,7 @@ impl DaemonActivationReservation {
             rustix::process::getuid().as_raw()
         );
         let connection = runtime.block_on(async {
-            let builder = zbus::connection::Builder::address(address.as_str())
-                .context("prepare stable user-bus reservation connection")?;
+            let builder = zbus::connection::Builder::address(address.as_str());
             let connection = tokio::time::timeout(RESERVATION_TIMEOUT, builder.build())
                 .await
                 .context("daemon-activation reservation connection timed out")?
@@ -52,7 +51,7 @@ impl DaemonActivationReservation {
             for &name in names {
                 let reply = match tokio::time::timeout(
                     RESERVATION_TIMEOUT,
-                    connection.request_name_with_flags(name, RequestNameFlags::DoNotQueue.into()),
+                    connection.request_name_with_flags(name, RequestNameFlags::DO_NOT_QUEUE),
                 )
                 .await
                 .with_context(|| format!("D-Bus activation reservation for {name} timed out"))?

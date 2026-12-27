@@ -1,7 +1,7 @@
 //! Read-only notification explanation returned by the control service
 
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 use crate::{AttributionDiagnostics, IdentityAssurance, InteractionPolicies};
 

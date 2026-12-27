@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 /// Trust level of the desktop record selected by launch verification
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize_repr, Deserialize_repr, Type)]

@@ -184,7 +184,7 @@ pub(super) async fn owner_proxy<'a>(
     owner: &'a str,
 ) -> anyhow::Result<ControlProxy<'a>> {
     let proxy = ControlProxy::builder(connection)
-        .destination(owner)?
+        .destination(owner)
         .build()
         .await?;
     // A replacement may speak a different protocol on the same bus connection

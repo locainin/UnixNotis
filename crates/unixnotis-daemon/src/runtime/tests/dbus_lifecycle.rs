@@ -7,8 +7,8 @@ use unixnotis_core::{ControlProxy, NotificationsProxy, CONTROL_BUS_NAME, NOTIFIC
 use zbus::fdo::DBusProxy;
 use zbus::message::Type;
 use zbus::names::BusName;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, ConnectionBuilder, MatchRule, MessageStream};
+use zbus::wire::OwnedVariant;
+use zbus::{connection::Builder as ConnectionBuilder, Connection, MatchRule, MessageStream};
 
 use super::super::run_with_builder;
 use crate::cli::Args;
@@ -21,7 +21,6 @@ use private_bus::PrivateBus;
 
 async fn connect(address: &str) -> Connection {
     ConnectionBuilder::address(address)
-        .expect("parse private broker address")
         .build()
         .await
         .expect("connect to private broker")
@@ -42,8 +41,7 @@ fn spawn_daemon(
             &run_seconds.to_string(),
         ])
         .expect("parse bounded daemon command");
-        let builder = zbus::connection::Builder::address(address.as_str())
-            .expect("parse daemon broker address");
+        let builder = zbus::connection::Builder::address(address.as_str());
         Box::pin(run_with_builder(&args, startup, builder, trusted_sender)).await
     })
 }
@@ -197,7 +195,7 @@ async fn private_session_bus_accepts_full_notification_view_after_added_signal()
             "Complete notification view",
             "The private bus must accept the nested enum payload",
             Vec::new(),
-            HashMap::from([("urgency".to_string(), OwnedValue::from(2_u8))]),
+            HashMap::from([("urgency".to_string(), OwnedVariant::from(2_u8))]),
             2_000,
         )
         .await
@@ -255,7 +253,7 @@ async fn live_rule_edit_changes_new_arrivals_without_replacing_the_owner_or_queu
             "Build",
             "",
             Vec::new(),
-            HashMap::from([("urgency".to_string(), OwnedValue::from(1_u8))]),
+            HashMap::from([("urgency".to_string(), OwnedVariant::from(1_u8))]),
             0,
         )
     };
@@ -321,17 +319,15 @@ async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bu
     let close_rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(notifications_owner.as_str())
-        .expect("notification daemon sender")
         .path("/org/freedesktop/Notifications")
-        .expect("notification object path")
         .interface("org.freedesktop.Notifications")
-        .expect("notification interface")
         .member("NotificationClosed")
-        .expect("notification close member")
-        .build();
-    let mut closed = MessageStream::for_match_rule(close_rule, &client, Some(4))
-        .await
-        .expect("subscribe to freedesktop close signals before Notify");
+        .build()
+        .expect("valid signal match rule");
+    let mut closed =
+        MessageStream::for_match_rule(close_rule, &client, std::num::NonZeroUsize::new(4))
+            .await
+            .expect("subscribe to freedesktop close signals before Notify");
     let payload = (
         "DropAll wire test",
         0_u32,
@@ -339,7 +335,7 @@ async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bu
         "discarded summary",
         "discarded body",
         Vec::<String>::new(),
-        HashMap::<String, OwnedValue>::new(),
+        HashMap::<String, OwnedVariant>::new(),
         0_i32,
     );
 

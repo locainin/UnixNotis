@@ -150,7 +150,7 @@ async fn authorize_control_call_for_executables(
 #[cfg(target_os = "linux")]
 pub(super) fn required_linux_process_fd(
     credentials: &CallerCredentials,
-) -> zbus::fdo::Result<&zbus::zvariant::OwnedFd> {
+) -> zbus::fdo::Result<&zbus::wire::OwnedFd> {
     credentials.process_fd().ok_or_else(|| {
         zbus::fdo::Error::AccessDenied(
             "caller stable process handle is unavailable on Linux".to_string(),

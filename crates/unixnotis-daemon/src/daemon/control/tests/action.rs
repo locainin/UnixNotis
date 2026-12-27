@@ -10,7 +10,7 @@ use unixnotis_core::{
 };
 use zbus::fdo::DBusProxy;
 use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::super::ControlServer;
@@ -325,7 +325,7 @@ fn action_notification(sender: &Connection, key: &str) -> Notification {
         }],
         inline_reply: unixnotis_core::InlineReply::default(),
         inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
-        hints: HashMap::<String, OwnedValue>::new(),
+        hints: HashMap::<String, OwnedVariant>::new(),
         urgency: Urgency::Normal,
         category: None,
         is_transient: false,
@@ -350,13 +350,11 @@ async fn action_signal_stream(receiver: &Connection) -> MessageStream {
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .interface("org.freedesktop.Notifications")
-        .expect("notification interface")
         .member("ActionInvoked")
-        .expect("action member")
         .path(NOTIFICATIONS_OBJECT_PATH)
-        .expect("notification path")
-        .build();
-    MessageStream::for_match_rule(rule, receiver, Some(8))
+        .build()
+        .expect("valid signal match rule");
+    MessageStream::for_match_rule(rule, receiver, std::num::NonZeroUsize::new(8))
         .await
         .expect("action signal stream")
 }

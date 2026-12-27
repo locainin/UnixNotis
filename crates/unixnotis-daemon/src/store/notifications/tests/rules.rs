@@ -47,10 +47,9 @@ fn rules_require_all_filters_and_apply_every_mutation() {
     notification.body = "body text".to_string();
     notification.category = Some("chat.message".to_string());
     notification.urgency = unixnotis_core::Urgency::Normal;
-    notification.hints.insert(
-        "urgency".to_string(),
-        zbus::zvariant::OwnedValue::from(1_u32),
-    );
+    notification
+        .hints
+        .insert("urgency".to_string(), zbus::wire::OwnedVariant::from(1_u32));
 
     store.apply_rules(&mut notification);
 

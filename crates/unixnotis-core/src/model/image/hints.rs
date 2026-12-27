@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use zbus::zvariant::{Array, OwnedValue, Structure, Value};
+use zbus::wire::{Array, OwnedVariant, Structure, Variant};
 
 use super::{ImageData, NotificationImage, MAX_IMAGE_BYTES};
 
@@ -10,7 +10,7 @@ impl NotificationImage {
     pub fn from_hints(
         _app_name: &str,
         app_icon: &str,
-        hints: &HashMap<String, OwnedValue>,
+        hints: &HashMap<String, OwnedVariant>,
     ) -> Self {
         // Embedded pixels are already detached from the sender's filesystem
         let image_data = hints
@@ -62,7 +62,7 @@ impl NotificationImage {
         value.to_string()
     }
 
-    pub(super) fn parse_image_data(value: &OwnedValue) -> Option<ImageData> {
+    pub(super) fn parse_image_data(value: &OwnedVariant) -> Option<ImageData> {
         // The image-data hint is a struct of (iiibiiay) per the notification spec
         let structure = <&Structure>::try_from(value).ok()?;
         let fields = structure.fields();
@@ -89,7 +89,7 @@ impl NotificationImage {
         Self::normalize_image_data(image)
     }
 
-    pub(super) fn array_to_bytes(value: &Value<'_>) -> Option<Vec<u8>> {
+    pub(super) fn array_to_bytes(value: &Variant<'_>) -> Option<Vec<u8>> {
         let array = <&Array>::try_from(value).ok()?;
         let elements = array.inner();
         // Empty payloads are not useful, and oversized payloads would waste memory downstream

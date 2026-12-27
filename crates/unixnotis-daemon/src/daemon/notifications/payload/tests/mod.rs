@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 pub(super) use super::super::limits::{MAX_ACTIONS, MAX_BODY_BYTES, MAX_SUMMARY_BYTES};
 pub(super) use super::build::{build_notification, NotificationInput};

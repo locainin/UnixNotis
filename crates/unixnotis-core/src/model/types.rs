@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
-use zbus::zvariant::{OwnedValue, Type};
+use zbus::wire::{OwnedVariant, Type};
 
 /// Notification urgency levels defined by the specification
 // The protocol exposes urgency as one byte, including inside notification views
@@ -16,7 +16,7 @@ pub enum Urgency {
 
 impl Urgency {
     #[must_use]
-    pub fn from_hint(value: Option<&OwnedValue>) -> Self {
+    pub fn from_hint(value: Option<&OwnedVariant>) -> Self {
         let Some(value) = value else {
             return Self::Normal;
         };

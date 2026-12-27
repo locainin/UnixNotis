@@ -6,7 +6,7 @@ use super::super::metadata::{
 };
 use super::support::{build_player_state, MprisFixture, TEST_BRIDGE_PLAYER_NAME, TEST_PLAYER_NAME};
 use unixnotis_core::MediaConfig;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::wire::{OwnedVariant, Variant};
 
 const SOURCE_BROWSER_PID: u32 = 42_424;
 
@@ -19,9 +19,9 @@ fn bounded_metadata_strings_trim_and_preserve_utf8_boundaries() {
 
 #[test]
 fn metadata_fields_accept_expected_string_shapes() {
-    let title = OwnedValue::try_from(Value::from("A title")).expect("title value");
+    let title = OwnedVariant::try_from(Variant::from("A title")).expect("title value");
     let artists =
-        OwnedValue::try_from(Value::from(vec!["Artist".to_string()])).expect("artist value");
+        OwnedVariant::try_from(Variant::from(vec!["Artist".to_string()])).expect("artist value");
     let metadata = std::collections::HashMap::from([
         ("xesam:title".to_string(), title),
         ("xesam:artist".to_string(), artists),
@@ -38,11 +38,12 @@ fn metadata_fields_accept_expected_string_shapes() {
 fn metadata_pid_accepts_unsigned_values_and_rejects_negative_values() {
     let positive = std::collections::HashMap::from([(
         "kde:pid".to_string(),
-        OwnedValue::from(SOURCE_BROWSER_PID),
+        OwnedVariant::from(SOURCE_BROWSER_PID),
     )]);
     let negative =
-        std::collections::HashMap::from([("kde:pid".to_string(), OwnedValue::from(-1_i32))]);
-    let zero = std::collections::HashMap::from([("kde:pid".to_string(), OwnedValue::from(0_u32))]);
+        std::collections::HashMap::from([("kde:pid".to_string(), OwnedVariant::from(-1_i32))]);
+    let zero =
+        std::collections::HashMap::from([("kde:pid".to_string(), OwnedVariant::from(0_u32))]);
 
     assert_eq!(metadata_pid(&positive, "kde:pid"), Some(SOURCE_BROWSER_PID));
     assert_eq!(metadata_pid(&negative, "kde:pid"), None);
@@ -53,7 +54,7 @@ fn metadata_pid_accepts_unsigned_values_and_rejects_negative_values() {
 fn metadata_pid_accepts_positive_signed_values() {
     let positive = std::collections::HashMap::from([(
         "kde:pid".to_string(),
-        OwnedValue::from(i32::try_from(SOURCE_BROWSER_PID).expect("fixture PID fits")),
+        OwnedVariant::from(i32::try_from(SOURCE_BROWSER_PID).expect("fixture PID fits")),
     )]);
 
     assert_eq!(metadata_pid(&positive, "kde:pid"), Some(SOURCE_BROWSER_PID));
@@ -77,20 +78,20 @@ fn source_pid_hints_are_limited_to_plasma_bridge_names() {
 #[test]
 fn metadata_artist_rejects_empty_and_oversized_artist_lists() {
     let empty =
-        OwnedValue::try_from(Value::from(vec![" ".to_string()])).expect("empty artist value");
-    let oversized = OwnedValue::try_from(Value::from(
+        OwnedVariant::try_from(Variant::from(vec![" ".to_string()])).expect("empty artist value");
+    let oversized = OwnedVariant::try_from(Variant::from(
         (0..17)
             .map(|index| format!("Artist {index}"))
             .collect::<Vec<_>>(),
     ))
     .expect("oversized artist value");
-    let maximum = OwnedValue::try_from(Value::from(
+    let maximum = OwnedVariant::try_from(Variant::from(
         (0..16)
             .map(|index| format!("Artist {index}"))
             .collect::<Vec<_>>(),
     ))
     .expect("maximum artist value");
-    let scalar = OwnedValue::try_from(Value::from("Solo artist")).expect("scalar artist value");
+    let scalar = OwnedVariant::try_from(Variant::from("Solo artist")).expect("scalar artist value");
 
     let empty_metadata = std::collections::HashMap::from([("xesam:artist".to_string(), empty)]);
     let oversized_metadata =

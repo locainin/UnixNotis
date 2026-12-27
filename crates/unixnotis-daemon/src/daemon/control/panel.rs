@@ -4,7 +4,7 @@
 
 use unixnotis_core::{PanelRequest, CONTROL_OBJECT_PATH};
 use zbus::message::Header;
-use zbus::SignalContext;
+use zbus::object_server::SignalEmitter;
 
 use crate::daemon::to_fdo_error;
 
@@ -19,7 +19,7 @@ impl ControlServer {
     ) -> zbus::fdo::Result<()> {
         self.authorize_control_call(header, method).await?;
         self.ensure_panel_available()?;
-        let ctx = SignalContext::new(self.state.connection(), CONTROL_OBJECT_PATH)
+        let ctx = SignalEmitter::new(self.state.connection(), CONTROL_OBJECT_PATH)
             .map_err(to_fdo_error)?;
         // Panel requests are signaled so center keeps authority over local UI policy
         Self::panel_requested(&ctx, request)

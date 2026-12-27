@@ -20,8 +20,7 @@ pub fn enforce_service_readiness(ctx: &mut ActionContext) -> Result<()> {
         .context("create installer readiness runtime")?;
     let address = stable_user_bus_address();
     let result = runtime.block_on(async {
-        let builder = zbus::connection::Builder::address(address.as_str())
-            .context("prepare stable user-bus connection")?;
+        let builder = zbus::connection::Builder::address(address.as_str());
         let connection = tokio::time::timeout(DBUS_METHOD_TIMEOUT, builder.build())
             .await
             .context("stable user-bus connection timed out")?

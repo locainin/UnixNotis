@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 use unixnotis_core::Config;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 use super::backend::{detect_backend, SoundBackend};
 use super::command::{play_with_canberra, play_with_paplay, play_with_pw_play};
@@ -79,7 +79,7 @@ impl SoundSettings {
     }
 
     /// Resolve a sound source from hints or defaults and play if allowed
-    pub fn play_from_hints(&self, hints: &HashMap<String, OwnedValue>) -> bool {
+    pub fn play_from_hints(&self, hints: &HashMap<String, OwnedVariant>) -> bool {
         // Skip hint parsing when the configured backend is unavailable
         if !self.has_playback_backend() {
             return false;

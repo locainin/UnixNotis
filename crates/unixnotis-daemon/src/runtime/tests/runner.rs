@@ -27,8 +27,7 @@ fn trial_preparation_is_enabled_only_by_the_trial_flag() {
 #[tokio::test(flavor = "current_thread")]
 async fn runtime_reports_an_unreachable_session_bus() {
     let args = Args::try_parse_from(["unixnotis-daemon"]).expect("parse normal daemon command");
-    let builder = Builder::address("unix:path=/nonexistent/unixnotis-test-session-bus")
-        .expect("valid unreachable bus address");
+    let builder = Builder::address("unix:path=/nonexistent/unixnotis-test-session-bus");
 
     let root = crate::test_support::TempRoot::new("unreachable-session");
     let startup = Config::load_default_at(root.join("config.toml")).expect("default config");

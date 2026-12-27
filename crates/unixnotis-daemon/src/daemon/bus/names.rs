@@ -11,10 +11,10 @@ pub async fn request_well_known_name(
 ) -> zbus::Result<RequestNameReply> {
     let flags = if replace_existing {
         // Trial mode is allowed to take over so the original daemon can be restored later
-        zbus::fdo::RequestNameFlags::ReplaceExisting | zbus::fdo::RequestNameFlags::AllowReplacement
+        RequestNameFlags::REPLACE_EXISTING | RequestNameFlags::ALLOW_REPLACEMENT
     } else {
         // Avoid being replaceable in non-trial mode to prevent silent takeovers
-        zbus::fdo::RequestNameFlags::DoNotQueue.into()
+        RequestNameFlags::DO_NOT_QUEUE
     };
     connection
         .request_name_with_flags(NOTIFICATIONS_BUS_NAME, flags)
@@ -23,9 +23,9 @@ pub async fn request_well_known_name(
 
 pub async fn request_control_name(connection: &Connection) -> zbus::Result<RequestNameReply> {
     // Control commands should fail fast if another daemon already owns the interface
-    let flags = RequestNameFlags::DoNotQueue;
+    let flags = RequestNameFlags::DO_NOT_QUEUE;
     connection
-        .request_name_with_flags(CONTROL_BUS_NAME, flags.into())
+        .request_name_with_flags(CONTROL_BUS_NAME, flags)
         .await
 }
 

@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 /// Raw image data payload from notification hints
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Default, PartialEq, Eq)]

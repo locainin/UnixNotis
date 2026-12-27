@@ -10,12 +10,9 @@ use crate::test_support::{
 };
 
 fn control_header_message(method: &str) -> Message {
-    Message::method("/com/unixnotis/Control", method)
-        .expect("method builder")
+    Message::method_call("/com/unixnotis/Control", method)
         .interface("com.unixnotis.Control")
-        .expect("interface")
         .sender(":1.4242")
-        .expect("sender")
         .build(&())
         .expect("message")
 }

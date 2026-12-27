@@ -1,7 +1,7 @@
 //! Control-plane state shared across daemon and UI processes
 
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 use crate::NotificationView;
 

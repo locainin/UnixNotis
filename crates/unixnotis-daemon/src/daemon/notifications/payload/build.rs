@@ -6,7 +6,7 @@ use unixnotis_core::{
     util, Action, AttributionDiagnostics, ImageData, InlineReply, InlineReplyPolicy, Notification,
     NotificationAttribution, NotificationImage, NotificationVisualRole, Urgency,
 };
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 use super::super::limits::{
     MAX_APP_ICON_BYTES, MAX_APP_NAME_BYTES, MAX_BODY_BYTES, MAX_CATEGORY_BYTES, MAX_SUMMARY_BYTES,
@@ -22,7 +22,7 @@ pub(in crate::daemon::notifications) struct NotificationInput {
     pub(in crate::daemon::notifications) summary: String,
     pub(in crate::daemon::notifications) body: String,
     pub(in crate::daemon::notifications) actions: Vec<String>,
-    pub(in crate::daemon::notifications) hints: HashMap<String, OwnedValue>,
+    pub(in crate::daemon::notifications) hints: HashMap<String, OwnedVariant>,
     pub(in crate::daemon::notifications) image_data: Option<ImageData>,
     pub(in crate::daemon::notifications) sender_visual_data: Option<ImageData>,
     pub(in crate::daemon::notifications) sender_visual: Option<ImageData>,
@@ -157,7 +157,7 @@ pub(in crate::daemon::notifications) fn build_notification(
 fn build_image(
     app_name: &str,
     app_icon: &str,
-    hints: &HashMap<String, OwnedValue>,
+    hints: &HashMap<String, OwnedVariant>,
     input: ImageBuildInput,
     attribution: &NotificationAttribution,
 ) -> NotificationImage {
@@ -213,7 +213,7 @@ fn build_image(
     image
 }
 
-fn parse_inline_reply(actions: &[Action], hints: &HashMap<String, OwnedValue>) -> InlineReply {
+fn parse_inline_reply(actions: &[Action], hints: &HashMap<String, OwnedVariant>) -> InlineReply {
     let Some(action) = actions.iter().find(|action| action.key == "inline-reply") else {
         return InlineReply::default();
     };
@@ -227,7 +227,7 @@ fn parse_inline_reply(actions: &[Action], hints: &HashMap<String, OwnedValue>) -
     }
 }
 
-fn reply_hint_text(hints: &HashMap<String, OwnedValue>, key: &str) -> String {
+fn reply_hint_text(hints: &HashMap<String, OwnedVariant>, key: &str) -> String {
     let Some(value) = hints.get(key).and_then(owned_to_string) else {
         return String::new();
     };

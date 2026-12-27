@@ -14,10 +14,11 @@ use unixnotis_core::{log_session_bus_identity, StartupConfig, NOTIFICATIONS_BUS_
 
 use super::{daemon, trial_cleanup};
 
-const DAEMON_DBUS_QUEUE_CAPACITY: usize = 16;
+const DAEMON_DBUS_QUEUE_CAPACITY: std::num::NonZeroUsize =
+    std::num::NonZeroUsize::new(16).expect("positive queue capacity");
 
 pub async fn run(args: &Args, startup: StartupConfig) -> Result<()> {
-    let builder = Builder::session().context("create session bus connection")?;
+    let builder = Builder::session();
     Box::pin(run_with_builder(args, startup, builder, None)).await
 }
 

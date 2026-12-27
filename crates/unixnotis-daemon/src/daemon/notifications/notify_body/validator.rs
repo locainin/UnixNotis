@@ -17,13 +17,7 @@ pub(in crate::daemon::notifications) fn preflight_notify(
 ) -> Result<(), PreflightError> {
     let body = message.body();
     // The wire shape is checked before the typed interface creates owned containers
-    if body
-        .signature()
-        .as_ref()
-        .map(ToString::to_string)
-        .as_deref()
-        != Some(NOTIFY_SIGNATURE)
-    {
+    if body.signature() != NOTIFY_SIGNATURE {
         return Err(PreflightError::Malformed("Notify has an invalid signature"));
     }
 

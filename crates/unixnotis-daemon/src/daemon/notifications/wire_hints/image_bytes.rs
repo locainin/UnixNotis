@@ -206,7 +206,7 @@ impl Visitor<'_> for BoundedImageBytesVisitor {
     }
 
     fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
-        // zvariant lends the complete byte array, including its checked length
+        // zbus lends the complete byte array, including its checked length
         // Reject excessive input before reserving any owned pixel storage
         Ok(BoundedImageBytes {
             data: (bytes.len() <= MAX_NOTIFY_WIRE_IMAGE_BYTES).then(|| bytes.to_vec()),

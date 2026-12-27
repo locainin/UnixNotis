@@ -6,7 +6,7 @@ use std::time::Duration;
 use tracing::Level;
 use tracing_subscriber::filter::LevelFilter;
 use unixnotis_core::{CloseReason, Config};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::wire::{OwnedVariant, Variant};
 
 use crate::daemon::identity::{SenderMetadata, SenderMetadataStatus};
 use crate::daemon::notifications::payload::{
@@ -167,7 +167,7 @@ async fn ingest_notify_stores_notifications_and_returns_assigned_ids() {
     let state = daemon_state_for_test(false).await;
     let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
-    let category = OwnedValue::try_from(Value::from("im.received")).expect("category hint");
+    let category = OwnedVariant::try_from(Variant::from("im.received")).expect("category hint");
     let hints = HashMap::from([("category".to_string(), category)]);
 
     let id = ingest_notify(
@@ -234,7 +234,7 @@ async fn ingest_notify_schedules_expiration_for_positive_transient_timeout() {
     let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let mut hints = HashMap::new();
-    hints.insert("transient".to_string(), OwnedValue::from(true));
+    hints.insert("transient".to_string(), OwnedVariant::from(true));
 
     let id = ingest_notify(
         &server,

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{serialized::Context, to_bytes, Value, LE};
+use zbus::wire::{serialized::Context, to_bytes, Variant, LE};
 
 use super::{Notification, NotificationImage};
 use crate::{
@@ -12,7 +12,7 @@ fn notification_with_image(image: NotificationImage) -> Notification {
     let mut hints = HashMap::new();
     hints.insert(
         "category".to_string(),
-        Value::from("email").try_into().expect("category hint"),
+        Variant::from("email").try_into().expect("category hint"),
     );
 
     Notification {
@@ -98,7 +98,7 @@ fn notification_view_keeps_ui_fields_and_transient_policy_flag() {
 
 #[test]
 fn notification_view_round_trips_every_attribution_and_reply_policy_pair() {
-    let context = Context::new_dbus(LE, 0);
+    let context = Context::new(LE, 0);
     let cases = [
         (AttributionStatus::Verified, InlineReplyPolicy::Allow),
         (AttributionStatus::Recognized, InlineReplyPolicy::Deny),
@@ -339,7 +339,7 @@ fn card_overrides_survive_history_and_wire_round_trip() {
         ..Default::default()
     };
     for view in [item.to_view(), item.to_history().to_list_view()] {
-        let bytes = to_bytes(Context::new_dbus(LE, 0), &view).expect("encode");
+        let bytes = to_bytes(Context::new(LE, 0), &view).expect("encode");
         let (loaded, _): (crate::NotificationView, _) = bytes.deserialize().expect("decode");
         assert_eq!(loaded.card, item.card);
     }

@@ -23,15 +23,12 @@ async fn signal_stream(
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(sender.as_str())
-        .expect("sender")
         .path(path)
-        .expect("path")
         .interface(interface)
-        .expect("interface")
         .member(member)
-        .expect("member")
-        .build();
-    MessageStream::for_match_rule(rule, &receiver, Some(8))
+        .build()
+        .expect("valid signal match rule");
+    MessageStream::for_match_rule(rule, &receiver, std::num::NonZeroUsize::new(8))
         .await
         .expect("signal stream")
 }

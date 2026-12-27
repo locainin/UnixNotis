@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use zbus::proxy;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 #[proxy(
     interface = "org.freedesktop.Notifications",
@@ -30,7 +30,7 @@ pub trait Notifications {
         summary: &str,
         body: &str,
         actions: Vec<String>,
-        hints: HashMap<String, OwnedValue>,
+        hints: HashMap<String, OwnedVariant>,
         expire_timeout: i32,
     ) -> zbus::Result<u32>;
 }

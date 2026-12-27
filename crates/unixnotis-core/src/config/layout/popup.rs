@@ -8,11 +8,9 @@ use super::{Anchor, Margins};
 pub const MAX_POPUP_TIMEOUT_MS: u64 = 2_147_483_647;
 
 /// Controls where caller-supplied content images appear in a popup card
-#[derive(
-    Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::zvariant::Type,
-)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::wire::Type)]
 #[serde(rename_all = "snake_case")]
-#[zvariant(signature = "s")]
+#[zbus(signature = "s")]
 pub enum PopupImagePlacement {
     /// Keep the current message-first layout with media below text
     #[default]
@@ -24,11 +22,9 @@ pub enum PopupImagePlacement {
 }
 
 /// Chooses the GTK revealer animation used for popup entry and removal
-#[derive(
-    Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::zvariant::Type,
-)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::wire::Type)]
 #[serde(rename_all = "snake_case")]
-#[zvariant(signature = "s")]
+#[zbus(signature = "s")]
 pub enum PopupTransition {
     /// Fade the card in and out
     #[default]

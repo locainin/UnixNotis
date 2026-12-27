@@ -1,7 +1,7 @@
 //! Inline reply metadata shared by the daemon and notification UIs
 
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 /// KDE-compatible reply controls attached to one notification action
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type, PartialEq, Eq)]

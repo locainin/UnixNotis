@@ -9,7 +9,7 @@ use unixnotis_core::PanelDebugLevel;
 use zbus::fdo::PropertiesProxy;
 use zbus::message::Type;
 use zbus::names::InterfaceName;
-use zbus::zvariant::Value;
+use zbus::wire::Variant;
 use zbus::{MatchRule, Message, MessageStream};
 
 use super::constants::{
@@ -31,10 +31,10 @@ pub(in crate::media) fn spawn_properties_listener(
         let rule = match MatchRule::builder()
             .msg_type(Type::Signal)
             .sender(destination)
-            .and_then(|builder| builder.path(path))
-            .and_then(|builder| builder.interface("org.freedesktop.DBus.Properties"))
-            .and_then(|builder| builder.member("PropertiesChanged"))
-            .map(zbus::MatchRuleBuilder::build)
+            .path(path)
+            .interface("org.freedesktop.DBus.Properties")
+            .member("PropertiesChanged")
+            .build()
         {
             Ok(rule) => rule,
             Err(err) => {
@@ -42,13 +42,16 @@ pub(in crate::media) fn spawn_properties_listener(
                 return;
             }
         };
-        let mut stream = match MessageStream::for_match_rule(rule, &connection, Some(32)).await {
-            Ok(stream) => stream,
-            Err(err) => {
-                warn!(?err, "failed to subscribe to media properties");
-                return;
-            }
-        };
+        let mut stream =
+            match MessageStream::for_match_rule(rule, &connection, std::num::NonZeroUsize::new(32))
+                .await
+            {
+                Ok(stream) => stream,
+                Err(err) => {
+                    warn!(?err, "failed to subscribe to media properties");
+                    return;
+                }
+            };
         loop {
             tokio::select! {
                 result = cancel_rx.changed() => {
@@ -91,14 +94,14 @@ pub(in crate::media) fn spawn_properties_listener(
 
 pub(super) fn relevant_media_change_from_message(message: &Message) -> Option<bool> {
     // SECURITY: enforce the encoded signal-body budget before deserializing
-    // `a{sv}`. Dynamic zvariant values may allocate attacker-controlled memory
+    // `a{sv}`. Dynamic D-Bus values may allocate attacker-controlled memory
     if !properties_changed_body_allowed(message.body().len()) {
         return None;
     }
     let body = message.body();
     let (interface_name, changed, invalidated): (
         InterfaceName<'_>,
-        HashMap<&str, Value<'_>>,
+        HashMap<&str, Variant<'_>>,
         Vec<&str>,
     ) = body.deserialize().ok()?;
     if interface_name.as_str() != MPRIS_PLAYER
@@ -124,7 +127,7 @@ pub(super) const fn changed_property_count_allowed(
 }
 
 pub(super) fn is_relevant_media_change(
-    changed: &HashMap<&str, zbus::zvariant::Value<'_>>,
+    changed: &HashMap<&str, zbus::wire::Variant<'_>>,
     invalidated: &[&str],
 ) -> bool {
     // Only changes to properties read by fetch_media_info require a refresh

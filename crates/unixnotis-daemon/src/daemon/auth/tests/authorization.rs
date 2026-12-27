@@ -22,8 +22,7 @@ fn open_test_executable(path: &std::path::Path) -> OwnedFd {
 
 fn message_without_bus_sender() -> Message {
     // Locally built messages have no unique bus sender, which must fail auth early
-    Message::method("/", "Ping")
-        .expect("method call builder")
+    Message::method_call("/", "Ping")
         .build(&())
         .expect("method call message")
 }

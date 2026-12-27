@@ -3,7 +3,7 @@
 use std::future::Future;
 
 use unixnotis_core::NotificationKey;
-use zbus::SignalContext;
+use zbus::object_server::SignalEmitter;
 
 use crate::daemon::identity::resolve_callback_destination;
 use crate::daemon::{to_fdo_error, NotificationServer, NOTIFICATIONS_OBJECT_PATH};
@@ -76,7 +76,7 @@ impl ControlServer {
         }
 
         // Scope the signal to the stored owner so unrelated bus listeners cannot observe it
-        let context = SignalContext::new(self.state.connection(), NOTIFICATIONS_OBJECT_PATH)
+        let context = SignalEmitter::new(self.state.connection(), NOTIFICATIONS_OBJECT_PATH)
             .map_err(to_fdo_error)?
             .set_destination(bus_name.to_owned());
         NotificationServer::action_invoked(&context, notification.id, action_key)
