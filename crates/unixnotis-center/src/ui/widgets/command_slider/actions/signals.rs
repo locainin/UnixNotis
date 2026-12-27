@@ -14,7 +14,7 @@ use super::super::value::format_display_value;
 use super::super::view::build_icon_shell;
 use super::schedule::schedule_command;
 use crate::diagnostics::panel_debug as debug;
-use crate::ui::widgets::command_runtime::command::run_action_command_with_completion;
+use crate::ui::widgets::command_runtime::run_action_command_with_completion;
 
 pub(in super::super) fn attach_icon_action(
     root: &gtk::Box,

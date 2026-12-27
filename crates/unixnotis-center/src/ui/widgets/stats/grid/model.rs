@@ -1,6 +1,6 @@
 //! Retained statistic grid widget state
 
-use super::super::card::StatItem;
+use super::super::StatItem;
 
 pub struct StatGrid {
     // FlowBox root is embedded by the panel widget tree

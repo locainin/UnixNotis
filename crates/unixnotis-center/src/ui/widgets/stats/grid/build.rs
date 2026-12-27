@@ -4,7 +4,7 @@ use gtk::prelude::*;
 use gtk::Align;
 use unixnotis_core::{css::hooks, IconAssetResolver, StatWidgetConfig};
 
-use super::super::card::StatItem;
+use super::super::StatItem;
 use super::StatGrid;
 
 impl StatGrid {

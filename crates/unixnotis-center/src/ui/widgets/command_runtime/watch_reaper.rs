@@ -9,7 +9,7 @@ use unixnotis_core::{util, PanelDebugLevel};
 
 use crate::diagnostics::panel_debug as debug;
 
-use super::command::kill_process_group;
+use super::kill_process_group;
 
 struct CleanupJob {
     // Command text is kept for readable cleanup logs

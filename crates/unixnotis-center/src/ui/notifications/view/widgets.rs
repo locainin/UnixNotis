@@ -15,7 +15,7 @@ use crate::control::{UiCommand, UiEvent};
 
 use super::item::{RowData, RowItem, RowKind};
 use super::row::group::{build_group_row, clear_group_identity, update_group_row, GroupRowWidgets};
-use super::row::notification::{
+use super::row::{
     build_notification_row, clear_notification_row, update_notification_row, NotificationRowWidgets,
 };
 use crate::ui::icons::IconResolver;

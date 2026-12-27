@@ -168,7 +168,7 @@ fn refresh_gate_runs_one_queued_follow_up() {
 
 fn request(cmd: &str) -> SliderRefreshRequest {
     SliderRefreshRequest {
-        cmd: unixnotis_core::parse_legacy_command(cmd).expect("valid test command"),
+        cmd: unixnotis_core::CommandSpec::shell(cmd),
         min: 0.0,
         max: 100.0,
         step: 1.0,

@@ -338,7 +338,7 @@ fn action_notification(sender: &Connection, key: &str) -> Notification {
         sender_name: sender.unique_name().map(ToString::to_string),
         sender_pid: Some(std::process::id()),
         sender_start_time: Some(
-            crate::daemon::notifications::identity::read_process_start_time(std::process::id())
+            crate::daemon::identity::read_process_start_time(std::process::id())
                 .expect("test process should expose a start time"),
         ),
         sender_executable: None,

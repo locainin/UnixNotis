@@ -5,7 +5,7 @@ use std::future::Future;
 use unixnotis_core::NotificationKey;
 use zbus::SignalContext;
 
-use crate::daemon::notifications::identity::resolve_callback_destination;
+use crate::daemon::identity::resolve_callback_destination;
 use crate::daemon::{to_fdo_error, NotificationServer, NOTIFICATIONS_OBJECT_PATH};
 
 use super::ControlServer;

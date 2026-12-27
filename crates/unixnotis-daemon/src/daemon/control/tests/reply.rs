@@ -380,7 +380,7 @@ fn reply_notification(is_resident: bool, sender: &Connection) -> Notification {
         ),
         sender_pid: Some(std::process::id()),
         sender_start_time: Some(
-            crate::daemon::notifications::identity::read_process_start_time(std::process::id())
+            crate::daemon::identity::read_process_start_time(std::process::id())
                 .expect("test process should expose a start time"),
         ),
         sender_executable: Some("/usr/bin/test-app".to_string()),

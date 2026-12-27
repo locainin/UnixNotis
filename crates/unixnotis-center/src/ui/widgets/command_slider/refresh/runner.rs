@@ -12,7 +12,7 @@ use unixnotis_core::{util, PanelDebugLevel};
 use super::apply::{apply_successful_output, note_slider_error};
 use super::{SliderRefreshRequest, SliderRefreshState};
 use crate::diagnostics::{panel_debug as debug, performance as perf_probe};
-use crate::ui::widgets::command_runtime::command::run_command_capture_status_async;
+use crate::ui::widgets::command_runtime::run_command_capture_status_async;
 
 pub(in super::super) fn request_refresh(
     request: SliderRefreshRequest,

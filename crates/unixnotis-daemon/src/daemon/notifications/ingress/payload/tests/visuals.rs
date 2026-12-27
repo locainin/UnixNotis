@@ -17,7 +17,7 @@ fn associated_sender_role_accepts_inline_reply_and_message_categories() {
         "associated executable",
         "recognized:system-app:org.example.Messages:sender".to_string(),
     );
-    let index = super::super::super::super::identity::DesktopIdentityIndex::default();
+    let index = crate::daemon::identity::DesktopIdentityIndex::default();
 
     assert_eq!(
         sender_visual_role(
@@ -89,7 +89,7 @@ fn associated_noncommunication_path_is_a_small_application_visual() {
     );
     let role = sender_visual_role(
         &attribution,
-        &super::super::super::super::identity::DesktopIdentityIndex::default(),
+        &crate::daemon::identity::DesktopIdentityIndex::default(),
         &HashMap::new(),
         &[],
         "/tmp/application-icon.png",
@@ -139,7 +139,7 @@ fn portal_communication_keeps_wire_avatar_role_without_allowing_host_path_access
     assert!(!may_materialize_application_icon(&attribution));
     let role = sender_visual_role(
         &attribution,
-        &super::super::super::super::identity::DesktopIdentityIndex::default(),
+        &crate::daemon::identity::DesktopIdentityIndex::default(),
         &HashMap::new(),
         &["inline-reply".to_string(), "Reply".to_string()],
         "/tmp/untrusted-avatar.png",
@@ -159,7 +159,7 @@ fn unresolved_communication_role_never_authorizes_sender_filesystem_paths() {
     );
     let role = sender_visual_role(
         &attribution,
-        &super::super::super::super::identity::DesktopIdentityIndex::default(),
+        &crate::daemon::identity::DesktopIdentityIndex::default(),
         &HashMap::from([(
             "category".to_string(),
             string_to_owned_value("im.received").expect("category value"),

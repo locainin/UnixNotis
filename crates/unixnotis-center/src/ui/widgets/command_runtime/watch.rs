@@ -14,8 +14,8 @@ use unixnotis_core::{util, CommandSpec, PanelDebugLevel};
 
 use crate::diagnostics::{panel_debug as debug, performance as perf_probe};
 
-use super::command::{resolve_command_plan, CommandKind};
 use super::watch_reaper::enqueue_watch_cleanup;
+use super::{resolve_command_plan, CommandKind};
 
 pub(in crate::ui::widgets) struct CommandWatch {
     // Command string retained for diagnostics during shutdown

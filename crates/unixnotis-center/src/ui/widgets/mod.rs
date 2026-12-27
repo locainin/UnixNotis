@@ -15,5 +15,5 @@ pub mod volume;
 pub use command_slider::CommandSlider;
 
 pub fn configure_command_config_dir(config_dir: std::path::PathBuf) {
-    command_runtime::command::configure_command_config_dir(config_dir);
+    command_runtime::configure_command_config_dir(config_dir);
 }

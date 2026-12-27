@@ -16,7 +16,7 @@ use unixnotis_core::{
 use url::Url;
 use zbus::zvariant::OwnedValue;
 
-use crate::daemon::notifications::identity::DesktopIdentityIndex;
+use crate::daemon::identity::DesktopIdentityIndex;
 
 use super::owned_to_string;
 

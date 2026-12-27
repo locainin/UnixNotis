@@ -5,10 +5,10 @@ use unixnotis_core::{ImageData, Notification, NotificationKey};
 use zbus::message::Header;
 use zbus::zvariant::OwnedValue;
 
-use crate::daemon::notifications::identity::{
+use crate::daemon::identity::{
     resolve_attribution_owned, resolve_attribution_with_deadline, SenderMetadata,
 };
-use crate::daemon::notifications::identity::{
+use crate::daemon::identity::{
     resolve_sender_metadata, SenderMetadataStatus, SENDER_CREDENTIAL_TIMEOUT,
 };
 use crate::daemon::notifications::ingress::payload::{
