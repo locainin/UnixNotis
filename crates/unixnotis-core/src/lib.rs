@@ -32,6 +32,7 @@ pub mod service_manager;
 #[cfg(test)]
 #[path = "tests/support.rs"]
 mod test_support;
+pub mod time;
 pub mod util;
 
 pub use bus_call::*;

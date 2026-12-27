@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use zbus::wire::{OwnedVariant, Type};
 
@@ -94,7 +94,7 @@ pub struct Notification {
     pub card: NotificationCard,
     pub image: NotificationImage,
     pub expire_timeout: i32,
-    pub received_at: DateTime<Utc>,
+    pub received_at: Timestamp,
     // D-Bus unique sender name for ownership checks in daemon-side operations
     pub sender_name: Option<String>,
     // Sender process metadata is retained for diagnostics and audit logging
@@ -151,7 +151,7 @@ impl Notification {
             // Center and popup policy both need the transient bit to stay in sync
             is_transient: self.is_transient,
             // Relative popup time needs the original commit time after reconnect and seed
-            received_at_unix_seconds: self.received_at.timestamp(),
+            received_at_unix_seconds: self.received_at.as_second(),
             // UIs only need the text, actions, and image payload used for rendering
             image,
             card: self.card.clone(),

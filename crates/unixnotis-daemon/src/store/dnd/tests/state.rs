@@ -4,7 +4,7 @@ use super::support::*;
 fn plain_dnd_enable_replaces_a_timed_deadline_with_indefinite_state() {
     let state_dir = make_temp_state_dir("dnd-timed-to-indefinite");
     let mut store = NotificationStore::new_with_state_dir(Config::default(), state_dir.clone());
-    let expires_at = chrono::Utc::now().timestamp() + 600;
+    let expires_at = jiff::Timestamp::now().as_second() + 600;
 
     let timed = store.set_dnd_until(expires_at);
     assert!(timed.changed);
@@ -127,7 +127,7 @@ fn dnd_rollback_restores_state_when_write_is_still_current() {
 fn failed_timed_write_rollback_restores_the_previous_deadline() {
     let state_dir = make_temp_state_dir("dnd-timed-rollback");
     let mut store = NotificationStore::new_with_state_dir(Config::default(), state_dir.clone());
-    let original = chrono::Utc::now().timestamp() + 600;
+    let original = jiff::Timestamp::now().as_second() + 600;
     let replacement = original + 600;
     store.set_dnd_until(original);
 

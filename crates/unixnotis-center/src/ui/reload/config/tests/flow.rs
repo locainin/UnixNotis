@@ -252,7 +252,7 @@ fn live_heading_and_actions_reload_without_widget_polling() {
         ConfigReloadOutcome::Applied { .. }
     ));
     let header = &state.panel.header;
-    assert!(chrono::NaiveTime::parse_from_str(&header.title.text(), "%H:%M").is_ok());
+    assert!(jiff::civil::Time::strptime("%H:%M", header.title.text().as_str()).is_ok());
     assert_eq!(header.subtitle.text(), "Local 100%");
     assert_eq!(
         header.action_row.parent(),

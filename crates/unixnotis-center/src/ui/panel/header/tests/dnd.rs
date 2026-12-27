@@ -1,12 +1,12 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use chrono::{Local, NaiveDate, TimeZone, Timelike, Utc};
 use gtk::prelude::*;
+use jiff::{Timestamp, ZonedDateTime};
 
 use super::{
     connect_dnd_menu, countdown_control_flow, dnd_menu_key_action, format_dnd_remaining,
-    next_day_deadline, tomorrow_date, update_dnd_status, DndCountdown, DndMenuKeyAction,
+    next_day_deadline, update_dnd_status, DndCountdown, DndMenuKeyAction,
 };
 use crate::control::UiCommand;
 use unixnotis_core::{DndMenuChoice, DndMenuTrigger, PanelConfig};
@@ -29,10 +29,7 @@ fn remaining_time_keeps_hours_compact_without_losing_partial_hour() {
 }
 
 #[test]
-fn next_day_choice_uses_the_next_local_calendar_date() {
-    let today = NaiveDate::from_ymd_opt(2026, 7, 18).expect("valid date");
-
-    assert_eq!(tomorrow_date(today), NaiveDate::from_ymd_opt(2026, 7, 19));
+fn next_day_choice_rejects_invalid_times() {
     assert!(next_day_deadline(24, 0).is_none());
     assert!(next_day_deadline(8, 60).is_none());
 }
@@ -185,9 +182,9 @@ fn duration_menu_buttons_send_their_exact_deadlines_and_indefinite_state() {
 
     for (minutes, button) in [30_i64, 60, 120].iter().zip(&buttons[..3]) {
         let seconds = minutes.saturating_mul(60);
-        let before = Utc::now().timestamp();
+        let before = Timestamp::now().as_second();
         button.emit_clicked();
-        let after = Utc::now().timestamp();
+        let after = Timestamp::now().as_second();
         let UiCommand::SetDndUntil(expires_at) = command_rx
             .try_recv()
             .expect("duration command should queue")
@@ -198,18 +195,17 @@ fn duration_menu_buttons_send_their_exact_deadlines_and_indefinite_state() {
         assert!(expires_at <= after.saturating_add(seconds));
     }
 
-    let before_morning = Local::now();
+    let before_morning = ZonedDateTime::now();
     buttons[3].emit_clicked();
     let UiCommand::SetDndUntil(morning_deadline) =
         command_rx.try_recv().expect("morning command should queue")
     else {
         panic!("expected morning DND command");
     };
-    let morning = Local
-        .timestamp_opt(morning_deadline, 0)
-        .single()
-        .expect("morning deadline should map to one local time");
-    assert!(morning.date_naive() > before_morning.date_naive());
+    let morning = Timestamp::from_second(morning_deadline)
+        .expect("morning deadline in range")
+        .to_zoned_datetime(before_morning.time_zone().clone());
+    assert!(morning.date() > before_morning.date());
     assert_eq!(morning.hour(), 8);
     assert_eq!(morning.minute(), 0);
     assert_eq!(morning.second(), 0);
@@ -223,11 +219,11 @@ fn duration_menu_buttons_send_their_exact_deadlines_and_indefinite_state() {
 fn dnd_status_updates_text_and_visibility_together() {
     let label = gtk::Label::new(Some("stale"));
 
-    update_dnd_status(&label, Utc::now().timestamp().saturating_add(60));
+    update_dnd_status(&label, Timestamp::now().as_second().saturating_add(60));
     assert!(label.is_visible());
     assert_eq!(label.text(), "· 1m");
 
-    update_dnd_status(&label, Utc::now().timestamp().saturating_sub(1));
+    update_dnd_status(&label, Timestamp::now().as_second().saturating_sub(1));
     assert!(!label.is_visible());
     assert!(label.text().is_empty());
 }

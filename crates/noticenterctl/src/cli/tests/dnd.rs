@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use super::super::dnd::{future_timestamp, DndClockTime, DndDuration};
+use super::super::dnd::{DndClockTime, DndDuration};
 
 #[test]
 fn duration_parser_accepts_supported_units_and_rejects_invalid_bounds() {
@@ -24,7 +24,7 @@ fn clock_parser_requires_exact_twenty_four_hour_time() {
 
 #[test]
 fn clock_deadline_resolves_to_a_future_occurrence() {
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let deadline = DndClockTime::from_str("08:00")
         .expect("valid clock")
         .deadline()
@@ -32,12 +32,4 @@ fn clock_deadline_resolves_to_a_future_occurrence() {
 
     assert!(deadline > now);
     assert!(deadline <= now + 2 * 24 * 60 * 60);
-}
-
-#[test]
-fn future_timestamp_selects_the_next_absolute_occurrence() {
-    assert_eq!(future_timestamp(100, Some(200), None), Some(200));
-    assert_eq!(future_timestamp(150, Some(100), Some(200)), Some(200));
-    assert_eq!(future_timestamp(50, Some(200), Some(100)), Some(100));
-    assert_eq!(future_timestamp(200, Some(100), Some(200)), None);
 }

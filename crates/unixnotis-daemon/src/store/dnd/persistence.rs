@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use unixnotis_core::filesystem::write_file_atomic;
 use unixnotis_core::util;
@@ -56,7 +56,7 @@ impl DndStateStore {
             dnd_enabled: enabled,
             // Disabled state never keeps a stale deadline on disk
             expires_at: enabled.then_some(expires_at).flatten(),
-            updated_at: Some(Utc::now().to_rfc3339()),
+            updated_at: Some(Timestamp::now().to_string()),
         };
         let body = serde_json::to_vec(&payload)?;
         // State is private to the current user and durable across sudden restarts

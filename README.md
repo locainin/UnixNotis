@@ -207,7 +207,9 @@ fit_content = true
 activity_strip = true
 ```
 
-- With `clock = true`, the title and subtitle accept Chrono strftime formats.
+- With `clock = true`, the title and subtitle accept [Jiff strftime formats](https://docs.rs/jiff/latest/jiff/fmt/strtime/).
+  The panel also supports `%+` for a full timestamp and `%v` for a short date.
+  `%f` prints nine fractional digits and `%Z` shows the numeric UTC offset.
   Use `%-I:%M %p` for 12-hour time and `%%` for a percent sign. A clock refreshes
   at minute boundaries, or once per second for formats that show seconds.
   It runs only while the panel is open. Static headings stay literal by default.

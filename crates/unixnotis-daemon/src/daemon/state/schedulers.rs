@@ -57,7 +57,7 @@ impl DaemonState {
         expires_at: i64,
     ) -> zbus::fdo::Result<()> {
         let _write_guard = self.lock_dnd_write().await;
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let duration = expires_at.saturating_sub(now);
         if duration <= 0 || duration > MAX_DND_DURATION_SECONDS {
             return Err(zbus::fdo::Error::InvalidArgs(
@@ -86,7 +86,7 @@ impl DaemonState {
         let write = {
             let mut store = self.store.lock().await;
             // Stale timers cannot disable a newer timed or indefinite DND value
-            store.expire_dnd_if_current(expires_at, chrono::Utc::now().timestamp())
+            store.expire_dnd_if_current(expires_at, jiff::Timestamp::now().as_second())
         };
         self.finalize_dnd_write(write).await
     }

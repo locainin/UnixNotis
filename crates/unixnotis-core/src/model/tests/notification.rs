@@ -48,7 +48,7 @@ fn notification_with_image(image: NotificationImage) -> Notification {
         suppress_sound: true,
         image,
         expire_timeout: 5000,
-        received_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+        received_at: jiff::Timestamp::from_second(1_700_000_000)
             .expect("fixed notification timestamp"),
         sender_name: Some(":1.42".to_string()),
         sender_pid: Some(1234),

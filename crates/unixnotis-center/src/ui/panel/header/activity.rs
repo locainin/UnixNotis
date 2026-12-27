@@ -1,8 +1,8 @@
 //! Arrival histogram with a stable, half-open time filter across list updates
 
 use crate::control::UiEvent;
-use chrono::{Local, TimeZone};
 use gtk::prelude::*;
+use jiff::{tz::TimeZone, Timestamp};
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 const BINS: usize = 20;
@@ -48,11 +48,16 @@ fn interval(range: &Range<i64>) -> String {
     } else {
         "%H:%M"
     };
+    let zone = TimeZone::system();
     let label = |time| {
-        Local
-            .timestamp_opt(time, 0)
-            .single()
-            .map_or_else(|| "—".to_owned(), |t| t.format(format).to_string())
+        Timestamp::from_second(time).map_or_else(
+            |_| "—".to_owned(),
+            |t| {
+                t.to_zoned_datetime(zone.clone())
+                    .strftime(format)
+                    .to_string()
+            },
+        )
     };
     format!("{} – {}", label(range.start), label(range.end - 1))
 }

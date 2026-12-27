@@ -1,7 +1,7 @@
 //! Secure preset selection, rewrite, and archive flow
 
 use anyhow::{anyhow, Context, Result};
-use chrono::Local;
+use jiff::ZonedDateTime;
 use std::path::{Path, PathBuf};
 
 use super::assets::collect_existing_icon_assets;
@@ -245,7 +245,9 @@ pub(in crate::preset) fn export_preset_from_with_confirm(
     // Manifest metadata is lightweight and lets inspect work without unpacking to disk
     let manifest = PresetManifest::new(
         bundle_name_from_path(output_path)?,
-        Local::now().to_rfc3339(),
+        ZonedDateTime::now()
+            .strftime("%Y-%m-%dT%H:%M:%S%.f%:z")
+            .to_string(),
         env!("CARGO_PKG_VERSION").to_string(),
         manifest_files,
     );

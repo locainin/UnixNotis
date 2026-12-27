@@ -91,7 +91,7 @@ fn dnd_state_persists_on_change() {
 fn timed_dnd_persists_the_absolute_deadline() {
     let state_dir = make_temp_state_dir("dnd-timed-write");
     let mut store = NotificationStore::new_with_state_dir(Config::default(), state_dir.clone());
-    let expires_at = chrono::Utc::now().timestamp() + 3_600;
+    let expires_at = jiff::Timestamp::now().as_second() + 3_600;
     let write = store.set_dnd_until(expires_at);
     write
         .persist
@@ -138,7 +138,7 @@ fn dnd_state_persistence_rejects_symlink_without_touching_outside_file() {
 #[test]
 fn future_timed_dnd_is_loaded_with_its_deadline() {
     let state_dir = make_temp_state_dir("dnd-future-deadline");
-    let expires_at = chrono::Utc::now().timestamp() + 3_600;
+    let expires_at = jiff::Timestamp::now().as_second() + 3_600;
     let state = PersistedDndState {
         version: DND_STATE_VERSION,
         dnd_enabled: true,
@@ -166,7 +166,7 @@ fn expired_timed_dnd_is_disabled_during_startup_and_cleared_on_disk() {
     let state = PersistedDndState {
         version: DND_STATE_VERSION,
         dnd_enabled: true,
-        expires_at: Some(chrono::Utc::now().timestamp() - 1),
+        expires_at: Some(jiff::Timestamp::now().as_second() - 1),
         updated_at: None,
     };
     let path = state_dir.join("unixnotis").join(DND_STATE_FILE);

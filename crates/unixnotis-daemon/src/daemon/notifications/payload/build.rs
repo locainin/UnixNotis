@@ -146,7 +146,7 @@ pub(in crate::daemon::notifications) fn build_notification(
         suppress_sound: false,
         image,
         expire_timeout,
-        received_at: chrono::Utc::now(),
+        received_at: jiff::Timestamp::now(),
         sender_name: sender.sender_name,
         sender_pid: sender.sender_pid,
         sender_start_time: sender.sender_start_time,
