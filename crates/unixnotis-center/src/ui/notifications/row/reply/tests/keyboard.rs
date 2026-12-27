@@ -7,7 +7,7 @@ use gtk::prelude::*;
 use crate::ui::notifications::test_support::init_gtk;
 use crate::ui::panel::behavior::keyboard::editable_has_focus;
 
-use super::{build_inline_reply, build_notification_row, cancel_inline_reply};
+use super::{build_inline_reply, cancel_inline_reply};
 
 #[gtk::test]
 fn inline_reply_escape_clears_an_idle_draft_and_collapses_the_form() {
@@ -67,12 +67,13 @@ fn inline_reply_key_controller_cancels_only_escape() {
 fn inline_reply_entry_focus_is_recognized_as_editable_panel_input() {
     init_gtk();
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(4);
-    let (root, row) = build_notification_row(command_tx);
+    let editor = build_inline_reply(command_tx);
+    editor.revealer.set_reveal_child(true);
     let window = gtk::Window::new();
-    window.set_child(Some(&root));
+    window.set_child(Some(&editor.revealer));
     window.set_visible(true);
 
-    row.inline_reply.entry.grab_focus();
+    editor.entry.grab_focus();
 
     assert!(editable_has_focus(&window));
 }

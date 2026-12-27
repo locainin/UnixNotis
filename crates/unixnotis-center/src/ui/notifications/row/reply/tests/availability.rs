@@ -58,9 +58,10 @@ fn inline_reply_is_available_only_for_a_live_explicit_reply_action() {
         .expect("reply child should be a button");
     assert!(button.next_sibling().is_none());
     button.emit_clicked();
-    assert!(row.inline_reply.revealer.reveals_child());
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    assert!(editor.revealer.reveals_child());
     assert_eq!(
-        row.inline_reply.entry.placeholder_text().as_deref(),
+        editor.entry.placeholder_text().as_deref(),
         Some("Write back")
     );
 
@@ -70,12 +71,12 @@ fn inline_reply_is_available_only_for_a_live_explicit_reply_action() {
         &IconResolver::new(),
         &command_tx,
     );
-    assert!(!row.inline_reply.revealer.reveals_child());
+    assert!(!editor.revealer.reveals_child());
     assert!(row.actions_box.first_child().is_none());
 }
 
 #[gtk::test]
-fn inline_reply_action_does_not_open_an_unbound_or_submitted_form() {
+fn reply_action_ignores_unbound_submitted_and_replaced_forms() {
     init_gtk();
     let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(4);
     let widgets = build_inline_reply(command_tx);
@@ -92,76 +93,96 @@ fn inline_reply_action_does_not_open_an_unbound_or_submitted_form() {
             ..InlineReply::default()
         },
     );
-    configure_inline_reply(&widgets, &notification, true);
+    configure_inline_reply(&widgets, &notification);
+    let live = gtk::Button::new();
+    connect_inline_reply_button(&live, &widgets);
     widgets.entry.set_text("Pending");
     widgets.entry.emit_activate();
     let _pending = command_rx.try_recv().expect("pending reply command");
-    action.emit_clicked();
-
+    live.emit_clicked();
     assert!(!widgets.revealer.reveals_child());
+
+    let mut next = notification;
+    Rc::make_mut(&mut next).generation += 1;
+    configure_inline_reply(&widgets, &next);
+    live.emit_clicked();
+    assert!(
+        !widgets.revealer.reveals_child(),
+        "a delayed click targets the old generation"
+    );
 }
 
 #[gtk::test]
-fn denied_inline_reply_policy_never_binds_the_form() {
+fn reply_editor_is_created_only_for_live_allowed_replies() {
     init_gtk();
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
-    let widgets = build_inline_reply(command_tx);
+    let (tx, _rx) = tokio::sync::mpsc::channel(4);
+    let (_root, row) = build_notification_row(tx.clone());
+    let resolver = IconResolver::new();
     let mut notification = reply_notification(
-        41,
+        19,
         InlineReply {
             available: true,
-            ..InlineReply::default()
+            ..Default::default()
         },
+    );
+    let bind = |snapshot: &Rc<unixnotis_core::NotificationView>, is_active| {
+        let data = row_data(
+            snapshot.clone(),
+            RowFlags {
+                is_active,
+                ..Default::default()
+            },
+        );
+        update_notification_row(&row, &data, &resolver, &tx);
+    };
+    let editor = || row.card.last_child().and_downcast::<gtk::Revealer>();
+    bind(&notification, false);
+    assert!(
+        editor().is_none(),
+        "history must not construct a hidden editor"
     );
     Rc::make_mut(&mut notification).inline_reply_policy = InlineReplyPolicy::Deny;
+    bind(&notification, true);
+    assert!(editor().is_none(), "denied replies need no editor");
 
-    configure_inline_reply(&widgets, &notification, true);
-
-    assert_eq!(widgets.state.bound_id.get(), 0);
-    assert!(!widgets.send_button.is_sensitive());
-    assert!(!widgets.revealer.reveals_child());
+    Rc::make_mut(&mut notification).inline_reply_policy = InlineReplyPolicy::Allow;
+    let action = Rc::make_mut(&mut notification)
+        .actions
+        .pop()
+        .expect("reply action");
+    bind(&notification, true);
+    assert!(editor().is_none(), "metadata alone must not grant replies");
+    Rc::make_mut(&mut notification).actions.push(action);
+    bind(&notification, true);
+    let first = editor().expect("an enabled reply must have a form");
+    let form = row.inline_reply.get().expect("reply editor");
+    form.entry.set_text("Live draft");
+    first.set_reveal_child(true);
+    bind(&notification, false);
+    assert!(form.entry.text().is_empty());
+    assert!(form.state.bound.get().is_none());
+    assert!(!form.send_button.is_sensitive());
+    assert!(!first.reveals_child());
+    assert!(
+        !first.get_visible(),
+        "recycled rows must release the form's spacing"
+    );
+    bind(&notification, true);
+    assert_eq!(editor().as_ref(), Some(&first));
+    assert!(first.get_visible());
 }
 
 #[gtk::test]
-fn reply_metadata_without_explicit_action_never_binds_the_form() {
+fn dropping_form_releases_widgets_and_command_channel() {
     init_gtk();
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
-    let widgets = build_inline_reply(command_tx);
-    let mut notification = reply_notification(
-        41,
-        InlineReply {
-            available: true,
-            ..InlineReply::default()
-        },
-    );
-    Rc::make_mut(&mut notification).actions.clear();
-
-    configure_inline_reply(&widgets, &notification, true);
-
-    assert_eq!(widgets.state.bound_id.get(), 0);
-    assert!(!widgets.send_button.is_sensitive());
-    assert!(!widgets.revealer.reveals_child());
-}
-
-#[gtk::test]
-fn inactive_inline_reply_binding_clears_the_live_draft() {
-    init_gtk();
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(4);
-    let widgets = build_inline_reply(command_tx);
-    let notification = reply_notification(
-        41,
-        InlineReply {
-            available: true,
-            ..InlineReply::default()
-        },
-    );
-    configure_inline_reply(&widgets, &notification, true);
-    widgets.entry.set_text("Live draft");
-    widgets.revealer.set_reveal_child(true);
-
-    configure_inline_reply(&widgets, &notification, false);
-
-    assert!(widgets.entry.text().is_empty());
-    assert!(!widgets.revealer.reveals_child());
-    assert!(!widgets.send_button.is_sensitive());
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    let form = build_inline_reply(tx);
+    let entry = form.entry.downgrade();
+    let button = form.send_button.downgrade();
+    let revealer = form.revealer.downgrade();
+    drop(form);
+    assert!(revealer.upgrade().is_none());
+    assert!(button.upgrade().is_none());
+    assert!(entry.upgrade().is_none());
+    assert!(rx.is_closed());
 }

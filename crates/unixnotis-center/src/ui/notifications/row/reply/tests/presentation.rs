@@ -40,6 +40,8 @@ fn inline_reply_submit_label_is_bounded_without_splitting_unicode() {
 
     let content = row
         .inline_reply
+        .get()
+        .expect("eligible reply editor")
         .send_button
         .child()
         .expect("submit content")
@@ -81,6 +83,8 @@ fn inline_reply_submit_icon_is_rendered_before_the_label() {
 
     let content = row
         .inline_reply
+        .get()
+        .expect("eligible reply editor")
         .send_button
         .child()
         .expect("submit content")

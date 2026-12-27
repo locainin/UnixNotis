@@ -18,7 +18,6 @@ use unixnotis_ui::CutCorner;
 use crate::control::UiCommand;
 use crate::ui::try_send_command;
 
-use super::reply::build_inline_reply;
 use super::stack::append_stack_layers;
 use super::state::NotificationRowWidgets;
 
@@ -193,15 +192,12 @@ pub(in crate::ui::notifications) fn build_notification_row(
     actions_box.add_css_class("unixnotis-notification-actions");
     actions_box.set_visible(false);
     mark_interactive(&actions_box);
-    let inline_reply = build_inline_reply(command_tx.clone());
 
-    // Keep the card tree fully built up front
-    // Row refreshes then only replace content instead of rebuilding containers
+    // The optional reply form joins the card only on its first eligible binding
     card.append(&meta_top);
     card.append(&header);
     card.append(&body_row);
     card.append(&footer);
-    card.append(&inline_reply.revealer);
     // Actions share the message column with the avatar instead of adding a second full row
     text_stack.append(&actions_box);
 
@@ -275,18 +271,9 @@ pub(in crate::ui::notifications) fn build_notification_row(
             footer_left,
             footer_right,
             actions_box,
-            inline_reply,
+            inline_reply: Default::default(),
             notify_key,
-            action_cache_key: Cell::new(NotificationKey {
-                id: 0,
-                generation: 0,
-            }),
-            action_cache: RefCell::new(Vec::new()),
-            reply_cache: RefCell::new((
-                unixnotis_core::InlineReply::default(),
-                unixnotis_core::InlineReplyPolicy::Deny,
-                false,
-            )),
+            action_snapshot: RefCell::default(),
             icon_sig: RefCell::new(None),
         },
     )

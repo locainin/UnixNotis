@@ -38,8 +38,9 @@ fn inline_reply_dead_sender_error_uses_the_stable_user_message() {
         &IconResolver::new(),
         &command_tx,
     );
-    row.inline_reply.entry.set_text("Hello?");
-    row.inline_reply.send_button.emit_clicked();
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    editor.entry.set_text("Hello?");
+    editor.send_button.emit_clicked();
     let UiCommand::Reply { outcome, .. } = command_rx.try_recv().expect("reply command") else {
         panic!("expected inline reply command");
     };
@@ -51,10 +52,10 @@ fn inline_reply_dead_sender_error_uses_the_stable_user_message() {
     drain_main_context();
 
     assert_eq!(
-        row.inline_reply.error_label.text(),
+        editor.error_label.text(),
         "Could not send: The application is no longer available"
     );
-    assert!(row.inline_reply.error_label.is_visible());
+    assert!(editor.error_label.is_visible());
 }
 
 #[gtk::test]
@@ -67,7 +68,7 @@ fn inline_reply_rebind_clears_draft_and_prior_error() {
         ..InlineReply::default()
     };
     let first_notification = reply_notification(41, reply.clone());
-    configure_inline_reply(&widgets, &first_notification, true);
+    configure_inline_reply(&widgets, &first_notification);
     widgets.entry.set_text("Old draft");
     widgets.send_button.emit_clicked();
     let _pending_reply = command_rx.try_recv().expect("pending reply command");
@@ -77,7 +78,7 @@ fn inline_reply_rebind_clears_draft_and_prior_error() {
     widgets.revealer.set_reveal_child(true);
 
     let second_notification = reply_notification(42, reply);
-    configure_inline_reply(&widgets, &second_notification, true);
+    configure_inline_reply(&widgets, &second_notification);
 
     assert!(widgets.entry.text().is_empty());
     assert!(widgets.error_label.text().is_empty());

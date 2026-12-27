@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use unixnotis_core::{hooks, Action, ApplicationActionPolicy, InlineReply, NotificationView};
+use unixnotis_core::{hooks, Action, InlineReply, NotificationView};
 use unixnotis_ui::presentation::NotificationPresentation;
 
 use crate::control::UiCommand;
@@ -23,7 +23,7 @@ fn visible_action_count(notification: &NotificationView, is_active: bool) -> usi
 }
 
 #[gtk::test]
-fn update_notification_row_rebuilds_actions_only_when_signature_changes() {
+fn action_buttons_survive_refresh_and_rebind_to_new_snapshots() {
     let (_root, row) = notification_row();
     let mut notification = sample_notification();
     notification.actions = vec![Action {
@@ -44,21 +44,18 @@ fn update_notification_row_rebuilds_actions_only_when_signature_changes() {
     assert_eq!(child_count(&row.actions_box), 1);
     assert!(row.card.has_css_class(hooks::panel_card::HAS_ACTIONS));
     assert!(!row.card.has_css_class(hooks::panel_card::NO_ACTIONS));
-    assert_eq!(
-        row.action_cache.borrow().as_slice(),
-        &[(
-            "open".to_string(),
-            "Open".to_string(),
-            ApplicationActionPolicy::Allow,
-        )]
-    );
+    let action_button = || {
+        row.actions_box
+            .first_child()
+            .and_downcast::<gtk::Button>()
+            .expect("current action")
+    };
+    let first_button = action_button();
+    assert_eq!(first_button.label().as_deref(), Some("Open"));
 
     update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
     assert_eq!(child_count(&row.actions_box), 1);
-    let original_button = row
-        .actions_box
-        .first_child()
-        .expect("original action button");
+    assert_eq!(action_button(), first_button);
 
     notification.actions[0].label = "Open notification details now".to_string();
     let data = row_data(
@@ -72,8 +69,10 @@ fn update_notification_row_rebuilds_actions_only_when_signature_changes() {
     update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
 
     assert_eq!(child_count(&row.actions_box), 1);
-    assert!(row.action_cache.borrow()[0]
-        .1
+    let renamed_button = action_button();
+    assert!(renamed_button
+        .label()
+        .expect("action label")
         .starts_with("Open notification"));
 
     notification = sample_notification();
@@ -92,16 +91,7 @@ fn update_notification_row_rebuilds_actions_only_when_signature_changes() {
     update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
 
     assert_eq!(child_count(&row.actions_box), 1);
-    assert_eq!(row.action_cache.borrow()[0].0, "reply");
-
-    // Repeating the unchanged update keeps the existing GTK action child
-    let stable_button = row.actions_box.first_child().expect("stable action button");
-    assert_ne!(stable_button, original_button);
-    update_notification_row(&row, &data, &IconResolver::new(), &command_tx);
-    assert_eq!(
-        row.actions_box.first_child().expect("reused action button"),
-        stable_button
-    );
+    assert_ne!(action_button(), renamed_button);
 }
 
 #[gtk::test]
@@ -613,4 +603,45 @@ fn visible_action_count_includes_primary_and_overflow_actions() {
 
     assert_eq!(visible_action_count(&notification, true), 3);
     assert_eq!(visible_action_count(&notification, false), 0);
+}
+
+#[gtk::test]
+fn rebinding_updates_reply_fallback_and_keeps_live_drafts() {
+    let (_root, row) = notification_row();
+    let (tx, _rx) = tokio::sync::mpsc::channel(4);
+    let resolver = IconResolver::new();
+    let mut notification = sample_notification();
+    notification.inline_reply.available = true;
+    notification.actions.push(Action {
+        key: "inline-reply".into(),
+        label: "Respond".into(),
+    });
+    let bind = |snapshot| {
+        let data = row_data(
+            snapshot,
+            RowFlags {
+                is_active: true,
+                ..Default::default()
+            },
+        );
+        update_notification_row(&row, &data, &resolver, &tx);
+        row.actions_box
+            .first_child()
+            .and_downcast::<gtk::Button>()
+            .expect("reply button")
+    };
+
+    let first = bind(Rc::new(notification.clone()));
+    assert_eq!(first.label().as_deref(), Some("Respond"));
+    notification.actions[0].label = "Write".into();
+    let latest = Rc::new(notification);
+    let current = bind(latest.clone());
+    assert_eq!(current.label().as_deref(), Some("Write"));
+    current.emit_clicked();
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    editor.entry.set_text("Draft");
+    let submit_content = editor.send_button.child();
+    assert_eq!(bind(latest), current);
+    assert_eq!(editor.entry.text(), "Draft");
+    assert_eq!(editor.send_button.child(), submit_content);
 }

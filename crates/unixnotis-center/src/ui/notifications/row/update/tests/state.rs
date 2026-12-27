@@ -132,7 +132,7 @@ fn clearing_a_recycled_row_removes_old_content_and_controls() {
     assert!(row.app_label.text().is_empty());
     assert!(!row.card.get_visible());
     assert!(!row.header.get_visible());
-    assert!(row.action_cache.borrow().is_empty());
+    assert!(row.actions_box.first_child().is_none());
     assert_eq!(row.notify_key.get().id, 0);
 }
 

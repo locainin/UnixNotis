@@ -11,7 +11,7 @@ use crate::control::UiCommand;
 use crate::ui::icons::IconResolver;
 
 use super::super::state::{IconSignature, NotificationRowWidgets};
-use super::actions::{update_actions, visible_action_count_from};
+use super::actions::{clear_actions, update_actions};
 use super::labels::update_notification_text;
 use super::metadata::update_metadata_labels;
 use super::thumbnail::{has_content_thumbnail, panel_lead_visual, PanelLeadVisual};
@@ -30,18 +30,8 @@ pub(in crate::ui::notifications) fn clear_notification_row(
         id: 0,
         generation: 0,
     });
-    row.action_cache_key.set(unixnotis_core::NotificationKey {
-        id: 0,
-        generation: 0,
-    });
-    row.action_cache.borrow_mut().clear();
-    *row.reply_cache.borrow_mut() = (
-        unixnotis_core::InlineReply::default(),
-        unixnotis_core::InlineReplyPolicy::Deny,
-        false,
-    );
+    clear_actions(row);
     row.icon_sig.borrow_mut().take();
-    row.inline_reply.reset_for_recycle();
     row.thumbnail
         .remove_css_class(hooks::panel_card::CONTENT_IMAGE);
     row.thumbnail
@@ -53,7 +43,6 @@ pub(in crate::ui::notifications) fn clear_notification_row(
         row.header.upcast_ref::<gtk::Widget>(),
         row.meta_top.upcast_ref::<gtk::Widget>(),
         row.footer.upcast_ref::<gtk::Widget>(),
-        row.actions_box.upcast_ref::<gtk::Widget>(),
         row.thumbnail.upcast_ref::<gtk::Widget>(),
         row.popup_status.upcast_ref::<gtk::Widget>(),
         row.stack_middle.upcast_ref::<gtk::Widget>(),
@@ -79,9 +68,6 @@ pub(in crate::ui::notifications) fn clear_notification_row(
         label.set_visible(false);
     }
     row.app_label.set_tooltip_text(None);
-    while let Some(child) = row.actions_box.first_child() {
-        row.actions_box.remove(&child);
-    }
 }
 
 pub(in crate::ui::notifications) fn update_notification_row(
@@ -90,8 +76,6 @@ pub(in crate::ui::notifications) fn update_notification_row(
     icon_resolver: &IconResolver,
     command_tx: &mpsc::Sender<UiCommand>,
 ) {
-    row.inline_reply
-        .set_reduced_motion(data.presentation.reduced_motion);
     // Model changes may briefly update a recycled row without notification data
     let Some(notification_snapshot) = data.notification.as_ref() else {
         clear_notification_row(row, icon_resolver);
@@ -116,7 +100,6 @@ pub(in crate::ui::notifications) fn update_notification_row(
     // a previous notification generation
     row.default_activation.set_target(default_target);
     let show_identity = !data.group_owns_identity();
-    let has_actions = visible_action_count_from(&presentation, data.is_active) > 0;
     // The daemon has already assigned the visual role after attribution and safe decoding
     let lead_visual = panel_lead_visual(
         &presentation,
@@ -161,33 +144,36 @@ pub(in crate::ui::notifications) fn update_notification_row(
     );
     update_metadata_labels(row, data, notification, &presentation);
     row.notify_key.set(notification.key());
-    update_actions(
+    let has_actions = update_actions(
         row,
         command_tx,
         notification_snapshot,
         &presentation,
         data.is_active,
     );
-
-    // Text and action changes must not restart an unchanged icon pipeline
-    let next_sig = IconSignature::from_presentation(notification, &presentation);
-    let mut sig_guard = row.icon_sig.borrow_mut();
-    if show_identity && sig_guard.as_ref() != Some(&next_sig) {
-        let scale = row.card.scale_factor();
-        icon_resolver.apply_identity_badge(
-            &row.icon,
-            notification,
-            presentation.identity.badge,
-            presentation.trust.level,
-            20,
-            scale,
-        );
-        *sig_guard = Some(next_sig);
-    } else if !show_identity {
-        // Grouped rows do not own the application icon anymore
-        icon_resolver.clear_identity_badge(&row.icon);
-        *sig_guard = None;
+    if let Some(editor) = row.inline_reply.get() {
+        editor.set_reduced_motion(data.presentation.reduced_motion);
     }
+
+    // Grouped rows defer all badge work to the shared header
+    let mut signature = row.icon_sig.borrow_mut();
+    if show_identity {
+        let next = IconSignature::from_presentation(notification, &presentation);
+        if signature.as_ref() != Some(&next) {
+            icon_resolver.apply_identity_badge(
+                &row.icon,
+                notification,
+                presentation.identity.badge,
+                presentation.trust.level,
+                20,
+                row.card.scale_factor(),
+            );
+            *signature = Some(next);
+        }
+    } else if signature.take().is_some() {
+        icon_resolver.clear_identity_badge(&row.icon);
+    }
+    drop(signature);
     set_widget_visible_if_changed(&row.icon, show_identity);
     set_widget_visible_if_changed(&row.app_label, show_identity);
     // Group rows keep the measured top lane so dismiss never covers message text
@@ -261,7 +247,7 @@ pub(in crate::ui::notifications) fn update_notification_row(
         has_actions,
         has_thumbnail,
     );
-    // Keep malformed or empty rasters out of the visible lead lane
+    // GTK propagates changes in label, media and visibility requests up the row tree
     set_widget_visible_if_changed(&row.thumbnail, has_thumbnail);
     set_widget_visible_if_changed(&row.card_plate, true);
     set_widget_visible_if_changed(&row.card, true);

@@ -16,7 +16,9 @@ use crate::control::UiCommand;
 use crate::ui::panel::behavior::input::ClickCooldown;
 use crate::ui::try_send_command;
 
-use super::super::reply::{configure_inline_reply, connect_inline_reply_button};
+use super::super::reply::{
+    build_inline_reply, configure_inline_reply, connect_inline_reply_button,
+};
 use super::super::state::{NotificationRowWidgets, MAX_ACTION_LABEL_CHARS};
 use super::labels::clamp_label_text;
 
@@ -34,49 +36,36 @@ pub(super) fn update_actions(
     notification: &Rc<NotificationView>,
     presentation: &NotificationPresentation,
     is_active: bool,
-) {
-    configure_inline_reply(&row.inline_reply, notification, is_active);
-    let has_actions = visible_action_count_from(presentation, is_active) > 0;
-    // Recycled rows may have hidden this container before the current bind
-    row.actions_box.set_visible(has_actions);
-    let action_signature = action_signature(presentation, is_active);
-    // Fast path skips button rebuilding when the action set is unchanged
-    {
-        let cached = row.action_cache.borrow();
-        let reply_cached = row.reply_cache.borrow();
-        if row.action_cache_key.get() == notification.key()
-            && cached.as_slice() == action_signature.as_slice()
-            && reply_cached.0 == notification.inline_reply
-            && reply_cached.1 == notification.inline_reply_policy
-            && reply_cached.2 == is_active
-        {
-            return;
+) -> bool {
+    if visible_action_count_from(presentation, is_active) == 0 {
+        if row.actions_box.get_visible() {
+            clear_actions(row);
         }
+        return false;
     }
 
+    // Reuse only bindings for the exact immutable snapshot. A replacement may keep
+    // its id and labels while changing an action target, permission or reply draft
+    if row
+        .action_snapshot
+        .borrow()
+        .upgrade()
+        .is_some_and(|bound| Rc::ptr_eq(&bound, notification))
     {
-        // Cache the current action signature for the next update cycle
-        let mut cached = row.action_cache.borrow_mut();
-        cached.clear();
-        cached.extend(action_signature);
-        row.action_cache_key.set(notification.key());
-        *row.reply_cache.borrow_mut() = (
-            notification.inline_reply.clone(),
-            notification.inline_reply_policy,
-            is_active,
-        );
+        return true;
     }
-
-    // Old buttons leave before rebuilding the current action set
-    while let Some(child) = row.actions_box.first_child() {
-        row.actions_box.remove(&child);
-    }
-    // Archived rows always have a zero visible action count
-    if !has_actions {
-        return;
-    }
+    clear_actions(row);
+    *row.action_snapshot.borrow_mut() = Rc::downgrade(notification);
+    row.actions_box.set_visible(true);
 
     if presentation.trust.reply == ReplyPresentation::Available {
+        let editor = row.inline_reply.get_or_init(|| {
+            let editor = build_inline_reply(command_tx.clone());
+            row.card.append(&editor.revealer);
+            editor
+        });
+        configure_inline_reply(editor, notification);
+        editor.revealer.set_visible(true);
         let action_label = notification
             .actions
             .iter()
@@ -93,7 +82,7 @@ pub(super) fn update_actions(
         let button = gtk::Button::with_label(clamp_action_label_text(label).as_ref());
         button.add_css_class("unixnotis-panel-action");
         button.add_css_class("unixnotis-notification-action");
-        connect_inline_reply_button(&button, &row.inline_reply);
+        connect_inline_reply_button(&button, editor);
         row.actions_box.append(&button);
     }
 
@@ -115,31 +104,20 @@ pub(super) fn update_actions(
             default_key,
         ));
     }
+    true
 }
 
-fn action_signature(
-    presentation: &NotificationPresentation,
-    is_active: bool,
-) -> Vec<(String, String, unixnotis_core::ApplicationActionPolicy)> {
-    if !is_active {
-        return Vec::new();
+pub(super) fn clear_actions(row: &NotificationRowWidgets) {
+    // Discard the snapshot before invalidating any widget-bound callbacks
+    row.action_snapshot.take();
+    if let Some(editor) = row.inline_reply.get() {
+        editor.reset_for_recycle();
+        editor.revealer.set_visible(false);
     }
-    let mut signature = presentation
-        .actions
-        .primary
-        .iter()
-        .chain(&presentation.actions.overflow)
-        .map(|action| (action.key.clone(), action.label.clone(), action.policy))
-        .collect::<Vec<_>>();
-    if let Some(default_key) = hidden_default_action_key(presentation) {
-        // The empty label distinguishes the compact icon-only default control
-        signature.push((
-            default_key.to_string(),
-            String::new(),
-            unixnotis_core::ApplicationActionPolicy::Allow,
-        ));
+    row.actions_box.set_visible(false);
+    while let Some(child) = row.actions_box.first_child() {
+        row.actions_box.remove(&child);
     }
-    signature
 }
 
 fn hidden_default_action_key(presentation: &NotificationPresentation) -> Option<&str> {
