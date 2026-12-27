@@ -40,7 +40,7 @@ fn legacy_managed_bootstrap_is_replaced_in_lua_and_hyprlang_without_touching_man
         let _config_home = EnvGuard::set("XDG_CONFIG_HOME", &config_home);
         let paths = InstallPaths {
             repo_root: root.join("repo"),
-            bin_dir: root.join("bin"),
+            bin_dir: root.join("local bin"),
             service: ServiceManager::systemd_user(root.join("systemd")),
         };
         let mut ctx = test_context(&paths, ActionMode::Install);
@@ -50,7 +50,11 @@ fn legacy_managed_bootstrap_is_replaced_in_lua_and_hyprlang_without_touching_man
             fs::read_to_string(&config_path).expect("migrated config should be readable");
         assert!(migrated.contains(HYPR_BOOTSTRAP_START));
         assert!(migrated.contains(HYPR_BOOTSTRAP_END));
-        assert!(migrated.contains("noticenterctl doctor repair-session --service-manager systemd"));
+        // A display manager can start Hyprland without the user bin directory on PATH
+        assert!(migrated.contains(&format!(
+            "'{}'/noticenterctl doctor repair-session --service-manager systemd",
+            paths.bin_dir.display()
+        )));
         assert!(!migrated.contains("unset-environment"));
         let (manual_before, manual_after) = match syntax {
             HyprlandConfigSyntax::Lua => {
