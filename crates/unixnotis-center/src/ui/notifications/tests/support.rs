@@ -76,6 +76,7 @@ pub(in crate::ui) fn notification(id: u32, app_name: &str) -> NotificationView {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 0,
     }

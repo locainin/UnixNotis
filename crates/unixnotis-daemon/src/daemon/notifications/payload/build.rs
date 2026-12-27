@@ -67,6 +67,9 @@ pub(in crate::daemon::notifications) fn build_notification(
         expire_timeout,
     } = input;
 
+    let progress = hints
+        .get("value")
+        .and_then(|value| u8::try_from(value).ok());
     let urgency = Urgency::from_hint(hints.get("urgency"));
     let category = hints
         .get("category")
@@ -136,6 +139,10 @@ pub(in crate::daemon::notifications) fn build_notification(
         is_transient,
         is_resident,
         suppress_popup: false,
+        card: unixnotis_core::NotificationCard {
+            progress,
+            ..Default::default()
+        },
         suppress_sound: false,
         image,
         expire_timeout,

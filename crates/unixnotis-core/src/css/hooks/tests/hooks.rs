@@ -176,6 +176,8 @@ fn hook_names_stay_unique() {
         info_card::LAYOUT_IMAGE_ROW,
         info_card::HAS_ICON,
         info_card::NO_ICON,
+        popup_card::PROGRESS,
+        popup_card::CUSTOM_ROW,
         popup_card::HAS_ACTIONS,
         popup_card::HAS_BODY,
         popup_card::HAS_ICON,

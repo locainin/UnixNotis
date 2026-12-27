@@ -14,6 +14,15 @@ const DENSITY: &str =
 ";
 const TRANSITIONS: &str = "# Choose fade, slide_up, slide_down, slide_left, slide_right or none\n";
 
+const POPUP_EXAMPLE: &str = r#"# Optional message layout and rule. Omitted parts take no space
+# [popups.layout]
+# rows = [["summary", "progress"], ["body"], ["image"]]
+# [[rules]]
+# category = "transfer"
+# style = "download"
+# popup_timeout_ms = 2200
+"#;
+
 const HEADER: &str = "# Check edits with `noticenterctl config check`
 # Omitted settings use built-in defaults. Each [section] can appear only once
 ";
@@ -66,7 +75,8 @@ max_entries = {}
 # claimed_app = "Example"
 # no_popup = true
 # silent = true
-"#,
+
+{POPUP_EXAMPLE}"#,
         config.panel.width,
         config.panel.height,
         config.panel.search_visible,
@@ -114,6 +124,7 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
         ("panel", "actions_in_header", "# Put controls beside the heading. Icon-only actions fit best on narrow panels\n"),
         ("panel", "activity_strip", "# Click a bar to filter by arrival time, or click it again to reset\n"),
         ("panel", "fit_content", "# Let the panel shrink to fit the feed, using the height above as a ceiling\n"),
+        ("panel", "count_format", "# Use {total} in the count and {matching} in the filtered count\n"),
         ("panel", "count_visible", "# Show the notification count beside the title\n"),
         ("panel", "reduced_motion", "# Disable panel animation and moving text, including popup transitions\n"),
         ("panel", "reveal_duration_ms", "# Search and quick settings reveal duration, from 0 to 5000 milliseconds\n"),
@@ -150,7 +161,12 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
             .leaf_decor_mut()
             .set_prefix(comment);
     }
-    Ok(format!("{HEADER}\n{document}"))
+    let example = if config.popups.layout.is_none() {
+        POPUP_EXAMPLE
+    } else {
+        ""
+    };
+    Ok(format!("{HEADER}\n{document}\n{example}"))
 }
 
 #[cfg(test)]

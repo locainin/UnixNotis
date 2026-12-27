@@ -22,6 +22,7 @@ pub(in crate::ui::notifications) fn clear_notification_row(
     row: &NotificationRowWidgets,
     icon_resolver: &IconResolver,
 ) {
+    super::visual::apply_rule_class(row, None);
     row.decoration
         .set_config(unixnotis_core::NotificationDecorationConfig::default());
     // Clear every visible lane before a recycled row can be painted again

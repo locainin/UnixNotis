@@ -100,7 +100,7 @@ fn resolve_cargo_path(home: &Path) -> Result<PathBuf> {
     ))
 }
 
-/// Build a Cargo command with a stable argv[0] and a sanitized build environment
+/// Build a Cargo command with a stable `argv[0]` and a sanitized build environment
 pub fn cargo_command(path: &Path) -> Result<Command> {
     let home = account_home_dir()?;
     let tools = resolve_toolchain_from_cargo(&home, path)?;

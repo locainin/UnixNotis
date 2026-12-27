@@ -3,14 +3,17 @@ use unixnotis_core::{IdentityAssurance, Notification, RuleConfig, Urgency};
 use crate::store::NotificationStore;
 
 impl NotificationStore {
-    pub(super) fn apply_rules(&self, notification: &mut Notification) {
+    pub(super) fn apply_rules(&self, notification: &mut Notification) -> Option<u64> {
+        let mut popup_timeout = None;
         // Rules are evaluated in config order so later rules can override earlier fields
         for rule in &self.config.rules {
             if !rule_matches(rule, notification) {
                 continue;
             }
             apply_rule(rule, notification);
+            popup_timeout = rule.popup_timeout_ms.or(popup_timeout);
         }
+        popup_timeout
     }
 }
 
@@ -72,6 +75,16 @@ pub(super) const fn assurance_allows_app_rule(assurance: IdentityAssurance) -> b
 }
 
 fn apply_rule(rule: &RuleConfig, notification: &mut Notification) {
+    let card = &mut notification.card;
+    if let Some(style) = &rule.style {
+        card.style = Some(style.clone());
+    }
+    card.title_lines = rule.title_lines.or(card.title_lines);
+    card.body_lines = rule.body_lines.or(card.body_lines);
+    card.timestamp_visible = rule.timestamp_visible.or(card.timestamp_visible);
+    card.transition = rule.transition.or(card.transition);
+    card.transition_duration_ms = rule.transition_duration_ms.or(card.transition_duration_ms);
+    card.image_placement = rule.image_placement.or(card.image_placement);
     // Optional fields mutate only when set in the matching rule
     if let Some(no_popup) = rule.no_popup {
         notification.suppress_popup = no_popup;

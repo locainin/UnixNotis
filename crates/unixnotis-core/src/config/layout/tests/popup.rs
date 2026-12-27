@@ -63,3 +63,17 @@ fn popup_avatar_size_is_bounded_and_zero_disables_it() {
         assert_eq!(config.popups.avatar_size, expected);
     }
 }
+
+#[test]
+fn popup_layout_requires_unique_parts_and_a_summary() {
+    let layout = |rows: &str| crate::Config::parse(&format!("[popups.layout]\nrows = {rows}"));
+    layout("[['summary','progress'],['body'],['image']]").expect("custom message");
+    for rows in [
+        "[[]]",
+        "[['body']]",
+        "[['summary'],['summary']]",
+        "[['summary','typo']]",
+    ] {
+        assert!(layout(rows).is_err(), "{rows}");
+    }
+}

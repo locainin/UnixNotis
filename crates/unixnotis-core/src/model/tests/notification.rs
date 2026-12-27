@@ -44,6 +44,7 @@ fn notification_with_image(image: NotificationImage) -> Notification {
         is_transient: true,
         is_resident: true,
         suppress_popup: true,
+        card: crate::NotificationCard::default(),
         suppress_sound: true,
         image,
         expire_timeout: 5000,
@@ -323,4 +324,23 @@ fn history_projection_clears_sender_visual_role_with_sender_pixels() {
         crate::NotificationVisualRole::None
     );
     assert!(history.image.sender_visual.data.is_empty());
+}
+
+#[test]
+fn card_overrides_survive_history_and_wire_round_trip() {
+    let mut item = notification_with_image(NotificationImage::default());
+    item.card = crate::NotificationCard {
+        style: Some("build-failed".into()),
+        progress: Some(0),
+        transition: Some(crate::PopupTransition::SlideDown),
+        transition_duration_ms: Some(0),
+        timestamp_visible: Some(false),
+        image_placement: Some(crate::PopupImagePlacement::Hidden),
+        ..Default::default()
+    };
+    for view in [item.to_view(), item.to_history().to_list_view()] {
+        let bytes = to_bytes(Context::new_dbus(LE, 0), &view).expect("encode");
+        let (loaded, _): (crate::NotificationView, _) = bytes.deserialize().expect("decode");
+        assert_eq!(loaded.card, item.card);
+    }
 }

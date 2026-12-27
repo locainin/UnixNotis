@@ -35,6 +35,21 @@ pub(super) fn deserialize_config(contents: &str) -> Result<(Config, Vec<String>)
     })
     .map_err(|error| error.to_string())?;
     restore_brightness_optional_defaults(&mut config, missing_brightness_options);
+    config.widgets.validate_ids()?;
+    if let Some(layout) = &config.popups.layout {
+        layout.validate()?;
+    }
+    for (index, rule) in config.rules.iter().enumerate() {
+        if rule
+            .style
+            .as_deref()
+            .is_some_and(|id| !crate::valid_style_id(id))
+        {
+            return Err(format!(
+                "rules[{index}].style requires 1–64 ASCII letters, digits, underscores or hyphens"
+            ));
+        }
+    }
     if config.panel.clock {
         // Trial rendering also catches parse-only directives such as %#z
         for (field, pattern) in [

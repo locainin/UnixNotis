@@ -42,7 +42,11 @@ fn close_button_dispatches_only_the_notification_dismissal() {
     let close = gtk::Button::new();
     let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(1);
     let notification = notification();
-    connect_close_action(&close, notification.key(), &command_tx);
+    connect_close_action(
+        &close,
+        std::rc::Rc::new(std::cell::Cell::new(notification.key())),
+        &command_tx,
+    );
 
     close.emit_clicked();
 
@@ -57,7 +61,11 @@ fn card_level_motion_controller_emits_generation_keyed_hover_state() {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let notification = notification();
     let (event_tx, event_rx) = async_channel::bounded(2);
-    connect_hover_events(&root, notification.key(), &event_tx);
+    connect_hover_events(
+        &root,
+        std::rc::Rc::new(std::cell::Cell::new(notification.key())),
+        &event_tx,
+    );
 
     let controllers = root.observe_controllers();
     assert_eq!(controllers.n_items(), 1);
@@ -93,7 +101,11 @@ fn saturated_hover_queue_coalesces_to_one_final_pointer_state() {
     event_tx
         .try_send(UiEvent::Disconnected)
         .expect("prefill hover event queue");
-    connect_hover_events(&root, notification.key(), &event_tx);
+    connect_hover_events(
+        &root,
+        std::rc::Rc::new(std::cell::Cell::new(notification.key())),
+        &event_tx,
+    );
     let motion = root
         .observe_controllers()
         .item(0)

@@ -1,4 +1,13 @@
-//! Widget kind CSS class helpers
+//! Shared CSS hooks for widget kinds and individual instances
+
+use gtk::prelude::*;
+
+pub(super) fn apply_widget_id(root: &impl IsA<gtk::Widget>, id: Option<&str>) {
+    if let Some(id) = id {
+        // Validated IDs retain case and punctuation so distinct selectors cannot collapse
+        root.add_css_class(&format!("unixnotis-widget-id-{id}"));
+    }
+}
 
 pub(super) fn widget_kind_css_class(prefix: &str, kind: &str) -> Option<String> {
     let token = css_safe_kind_token(kind)?;

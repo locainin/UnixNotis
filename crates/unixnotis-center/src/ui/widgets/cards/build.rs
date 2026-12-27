@@ -56,6 +56,7 @@ impl CardItem {
         let is_calendar = matches!(config.kind.as_deref(), Some("calendar"));
         let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
         root.add_css_class(hooks::info_card::ROOT);
+        crate::ui::widgets::kind_css::apply_widget_id(&root, config.id.as_deref());
         // Kind classes are applied early so header and body nodes inherit the final card state
         apply_card_kind_classes(&root, &config);
         apply_card_layout_classes(&root, config.layout);

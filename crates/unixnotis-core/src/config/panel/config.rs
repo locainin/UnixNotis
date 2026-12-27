@@ -40,6 +40,10 @@ pub struct PanelConfig {
     pub search_visible: bool,
     /// Show the total and filtered count beside the title
     pub count_visible: bool,
+    /// Counter template beside the heading with `{total}` for all notifications
+    pub count_format: String,
+    /// Filtered count template with `{matching}` and `{total}`
+    pub filtered_count_format: String,
     /// Initial state of the quick settings area
     pub widgets_collapsed: bool,
     /// Place the utility controls beside the heading instead of below it
@@ -141,6 +145,8 @@ impl Default for PanelConfig {
             search_magnifier_icon: "system-search-symbolic".to_string(),
             search_visible: false,
             count_visible: true,
+            count_format: "{total}".into(),
+            filtered_count_format: "{matching} / {total}".into(),
             widgets_collapsed: false,
             action_row_visible: true,
             activity_strip: false,

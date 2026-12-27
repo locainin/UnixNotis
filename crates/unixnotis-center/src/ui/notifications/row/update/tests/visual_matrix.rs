@@ -423,3 +423,28 @@ fn paintable_rgba(image: &gtk::Image) -> Option<Vec<u8>> {
     gtk::gdk::prelude::TextureExtManual::download(&texture, &mut pixels, stride);
     Some(pixels)
 }
+
+#[gtk::test]
+fn recycled_cards_drop_previous_rule_style() {
+    let (_root, row) = notification_row();
+    let (tx, _rx) = tokio::sync::mpsc::channel(2);
+    let icons = IconResolver::new();
+    for style in [Some("build"), Some("failed"), None] {
+        let mut item = sample_notification();
+        item.card.style = style.map(str::to_string);
+        update_notification_row(
+            &row,
+            &row_data(Rc::new(item), RowFlags::default()),
+            &icons,
+            &tx,
+        );
+        assert_eq!(
+            row.card.has_css_class("unixnotis-rule-build"),
+            style == Some("build")
+        );
+        assert_eq!(
+            row.card.has_css_class("unixnotis-rule-failed"),
+            style == Some("failed")
+        );
+    }
+}

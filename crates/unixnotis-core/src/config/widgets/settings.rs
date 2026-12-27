@@ -49,6 +49,36 @@ pub struct WidgetsConfig {
 }
 
 impl WidgetsConfig {
+    pub(in crate::config) fn validate_ids(&self) -> Result<(), String> {
+        // Reserve IDs even for disabled widgets so enabling one cannot retarget a style
+        let mut used = std::collections::HashSet::new();
+        let mut check = |id, section: &str, index: Option<usize>| {
+            let Some(id) = id else { return Ok(()) };
+            if !crate::valid_style_id(id) {
+                let slot = index.map(|i| format!("[{i}]")).unwrap_or_default();
+                return Err(format!("widgets.{section}{slot}.id requires 1–64 ASCII letters, digits, underscores or hyphens"));
+            }
+            if !used.insert(id) {
+                return Err(format!(
+                    "duplicate widget id '{id}', use unique IDs across all widget sections"
+                ));
+            }
+            Ok(())
+        };
+        check(self.volume.id.as_deref(), "volume", None)?;
+        check(self.brightness.id.as_deref(), "brightness", None)?;
+        for (i, item) in self.toggles.iter().enumerate() {
+            check(item.id.as_deref(), "toggles", Some(i))?;
+        }
+        for (i, item) in self.stats.iter().enumerate() {
+            check(item.id.as_deref(), "stats", Some(i))?;
+        }
+        for (i, item) in self.cards.iter().enumerate() {
+            check(item.id.as_deref(), "cards", Some(i))?;
+        }
+        Ok(())
+    }
+
     // Reset individual grids without constructing the full set of stock widgets
     pub(in crate::config) const DEFAULT_TOGGLE_COLUMNS: usize = 2;
     pub(in crate::config) const DEFAULT_STAT_COLUMNS: usize = 3;

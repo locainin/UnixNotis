@@ -51,6 +51,15 @@ impl UiState {
             for index in 0..retained {
                 self.rebuild_materialized_popup(self.visible_popups[index]);
             }
+        } else if previous.popups.max_visible == self.config.popups.max_visible
+            && !self.visible_popups.iter().any(|id| {
+                self.popups
+                    .get(id)
+                    .is_some_and(|entry| entry.icons_changed(self.icon_source_generation))
+            })
+        {
+            // The window handles placement and pointer changes without restacking cards
+            return;
         }
         // Newly visible rows are built directly from the accepted configuration
         self.update_popup_visibility(true);
@@ -153,7 +162,8 @@ impl UiState {
 fn card_settings_changed(previous: &Config, current: &Config) -> bool {
     let old = &previous.popups;
     let new = &current.popups;
-    old.title_lines != new.title_lines
+    old.layout != new.layout
+        || old.title_lines != new.title_lines
         || old.body_lines != new.body_lines
         || old.timestamp_visible != new.timestamp_visible
         || old.avatar_size != new.avatar_size

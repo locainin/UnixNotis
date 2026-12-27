@@ -142,10 +142,29 @@ pub struct RuleConfig {
     pub force_urgency: Option<RuleUrgency>,
     /// Override expire timeout in milliseconds (-1 for default, 0 for no expire)
     pub expire_timeout_ms: Option<i64>,
+    /// Local popup lifetime only. Zero leaves the banner until dismissed
+    pub popup_timeout_ms: Option<u64>,
+    /// CSS identifier fixed when this generation is committed
+    pub style: Option<String>,
+    pub title_lines: Option<u8>,
+    pub body_lines: Option<u8>,
+    pub timestamp_visible: Option<bool>,
+    pub transition: Option<crate::PopupTransition>,
+    pub transition_duration_ms: Option<u32>,
+    pub image_placement: Option<crate::PopupImagePlacement>,
     /// Override resident flag when set
     pub resident: Option<bool>,
     /// Override transient flag when set
     pub transient: Option<bool>,
+}
+
+/// Identifiers are appended to a fixed namespace before use in GTK CSS
+#[must_use]
+pub fn valid_style_id(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 #[cfg(test)]

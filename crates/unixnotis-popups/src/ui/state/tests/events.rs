@@ -95,6 +95,7 @@ fn hover_notification() -> NotificationView {
         is_transient: false,
         received_at_unix_seconds: 0,
         image: NotificationImage::default(),
+        card: unixnotis_core::NotificationCard::default(),
         popup_decision: unixnotis_core::PopupDecisionRecord::default(),
         popup_hide_after_ms: 5_000,
     }
@@ -127,4 +128,21 @@ fn smaller_visible_limit_skips_rebuilding_rows_leaving_the_stack() {
     while let Ok(command) = rx.try_recv() {
         assert!(!matches!(command, crate::dbus::UiCommand::Materialized(key) if key == first_key));
     }
+}
+
+#[gtk::test]
+fn policy_edits_preserve_popup_window_geometry() {
+    use gtk::prelude::*;
+
+    let folder = tempfile::tempdir().expect("temporary config directory");
+    let (mut state, _rx) = popup_state("org.unixnotis.PopupPolicyReload", Config::default());
+    state.config_path = folder.path().join("config.toml");
+    state.popup_window.set_default_size(313, -1);
+    std::fs::write(&state.config_path, "[popups]\ndefault_timeout_ms = 1200").expect("config");
+    state.handle_event(UiEvent::ConfigReload(Default::default()));
+    assert_eq!(state.config.popups.default_timeout_ms, 1200);
+    assert_eq!(state.popup_window.default_width(), 313);
+    std::fs::write(&state.config_path, "[popups]\nwidth = 270").expect("new width");
+    state.handle_event(UiEvent::ConfigReload(Default::default()));
+    assert_ne!(state.popup_window.default_width(), 313);
 }

@@ -123,7 +123,7 @@ fn same_generation_changes_refresh_visible_content() {
     changed.summary = "edited".into();
     state.update_popup(changed.clone(), true);
     let refreshed = popup_root(&state, 11);
-    assert_ne!(refreshed, initial);
+    assert_eq!(refreshed, initial);
     assert!(descendant_has_text(refreshed.upcast_ref(), "edited"));
 
     // A completed icon refresh invalidates the old row even after the dirty flag clears
@@ -577,7 +577,7 @@ fn paused_popup_resumes_before_moving_to_hidden_backlog() {
 }
 
 #[gtk::test]
-fn visible_popup_materialization_and_rebuild_replace_the_exact_widget_generation() {
+fn text_replacement_reuses_the_card_and_acknowledges_the_new_generation() {
     let (mut state, mut command_rx) =
         popup_state_with_commands("org.unixnotis.PopupMaterialization", 1);
     let original = notification(21, 1, "original");
@@ -601,7 +601,7 @@ fn visible_popup_materialization_and_rebuild_replace_the_exact_widget_generation
     let replacement = notification(21, 2, "replacement");
     state.update_popup(replacement.clone(), true);
     let replacement_root = popup_root(&state, replacement.id);
-    assert_ne!(original_root, replacement_root);
+    assert_eq!(original_root, replacement_root);
     assert!(descendant_has_text(
         replacement_root.upcast_ref(),
         "replacement"
@@ -1041,4 +1041,56 @@ fn locally_hidden_generation_blocks_older_add_update_and_seed() {
     state.add_popup(notification(70, 3, "replacement"));
     assert_eq!(state.popups[&70].notification.generation, 3);
     assert!(state.hidden_popups.is_empty());
+}
+
+#[gtk::test]
+fn reused_close_control_targets_the_current_generation() {
+    let (mut state, mut commands) = popup_state_with_commands("org.unixnotis.ReuseClose", 1);
+    state.add_popup(notification(11, 1, "Original"));
+    let root = popup_root(&state, 11);
+    let close = root
+        .first_child()
+        .expect("overlay")
+        .last_child()
+        .and_downcast::<gtk::Button>()
+        .expect("close button");
+    let mut next = notification(11, 2, "Changed");
+    next.received_at_unix_seconds += 1;
+    state.update_popup(next.clone(), true);
+    assert_eq!(root, popup_root(&state, 11));
+    while commands.try_recv().is_ok() {}
+    close.emit_clicked();
+    assert!(
+        matches!(commands.try_recv(),Ok(crate::dbus::UiCommand::Dismiss(key)) if key==next.key())
+    );
+    next.generation += 1;
+    next.card.style = Some("alert".into());
+    next.card.transition = Some(unixnotis_core::PopupTransition::None);
+    state.update_popup(next, true);
+    assert_ne!(root, popup_root(&state, 11));
+    assert!(popup_root(&state, 11).has_css_class("unixnotis-rule-alert"));
+    assert_eq!(
+        state.popups[&11]
+            .widgets
+            .as_ref()
+            .expect("popup")
+            .revealer
+            .transition_duration(),
+        0
+    );
+}
+
+#[gtk::test]
+fn action_changes_replace_generation_bound_callbacks() {
+    let (mut state, _commands) = popup_state_with_commands("org.unixnotis.ReuseActions", 1);
+    let mut item = notification(42, 1, "Ready");
+    item.actions.push(unixnotis_core::Action {
+        key: "default".into(),
+        label: "Open".into(),
+    });
+    state.add_popup(item.clone());
+    let root = popup_root(&state, 42);
+    item.generation += 1;
+    state.update_popup(item, true);
+    assert_ne!(root, popup_root(&state, 42));
 }

@@ -8,8 +8,11 @@ use super::{Anchor, Margins};
 pub const MAX_POPUP_TIMEOUT_MS: u64 = 2_147_483_647;
 
 /// Controls where caller-supplied content images appear in a popup card
-#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[derive(
+    Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::zvariant::Type,
+)]
 #[serde(rename_all = "snake_case")]
+#[zvariant(signature = "s")]
 pub enum PopupImagePlacement {
     /// Keep the current message-first layout with media below text
     #[default]
@@ -21,8 +24,11 @@ pub enum PopupImagePlacement {
 }
 
 /// Chooses the GTK revealer animation used for popup entry and removal
-#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[derive(
+    Debug, Clone, Copy, Default, Deserialize, Serialize, Eq, PartialEq, zbus::zvariant::Type,
+)]
 #[serde(rename_all = "snake_case")]
+#[zvariant(signature = "s")]
 pub enum PopupTransition {
     /// Fade the card in and out
     #[default]
@@ -39,6 +45,9 @@ pub enum PopupTransition {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PopupConfig {
+    /// Ordered message rows inside the fixed identity and control frame
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<PopupLayout>,
     pub anchor: Anchor,
     pub margin: Margins,
     pub width: i32,
@@ -70,6 +79,7 @@ pub struct PopupConfig {
 impl Default for PopupConfig {
     fn default() -> Self {
         Self {
+            layout: None,
             anchor: Anchor::TopRight,
             margin: Margins {
                 top: 14,
@@ -94,5 +104,42 @@ impl Default for PopupConfig {
             transition: PopupTransition::Fade,
             transition_duration_ms: 200,
         }
+    }
+}
+
+/// A part can be placed once, and unavailable content occupies no space
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PopupPart {
+    Summary,
+    Body,
+    Image,
+    Progress,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PopupLayout {
+    pub rows: Vec<Vec<PopupPart>>,
+}
+
+impl PopupLayout {
+    pub(in crate::config) fn validate(&self) -> Result<(), String> {
+        let mut seen = Vec::new();
+        for row in &self.rows {
+            if row.is_empty() {
+                return Err("popups.layout.rows cannot contain an empty row".into());
+            }
+            for part in row {
+                if seen.contains(part) {
+                    return Err(format!("popups.layout.rows repeats {part:?}"));
+                }
+                seen.push(*part);
+            }
+        }
+        if !seen.contains(&PopupPart::Summary) {
+            return Err("popups.layout.rows must include summary".into());
+        }
+        Ok(())
     }
 }

@@ -48,3 +48,22 @@ fn editing_guides_include_the_available_layout_choices() {
         assert!(text.contains("grouping = \"collapsed\""));
     }
 }
+
+#[test]
+fn commented_popup_example_is_ready_to_enable() {
+    for template in [
+        crate::render_starter_config_toml().expect("starter"),
+        render_default_config_toml(&Config::default()).expect("full"),
+    ] {
+        let example = template
+            .lines()
+            .skip_while(|line| *line != "# [popups.layout]")
+            .take_while(|line| line.starts_with("# "))
+            .map(|line| line.trim_start_matches("# "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let config = Config::parse(&example).expect("parse popup example");
+        assert!(config.popups.layout.is_some());
+        assert_eq!(config.rules[0].popup_timeout_ms, Some(2200));
+    }
+}

@@ -37,6 +37,15 @@ impl<'de> Visitor<'de> for WireHintsVisitor {
         let mut legacy_icon = None;
 
         while let Some(key) = map.next_key::<String>()? {
+            // The optional progress extension accepts several integer widths. Ignore
+            // unrelated uses of "value" without rejecting an otherwise valid notification
+            if key == "value" {
+                let raw = map.next_value::<OwnedValue>()?;
+                if let Some(percent) = progress_percent(&raw) {
+                    values.insert(key, OwnedValue::from(percent));
+                }
+                continue;
+            }
             let Some(kind) = HintKind::for_key(&key) else {
                 // Raw preflight bounds unknown values before this owned fallback runs
                 map.next_value::<OwnedValue>()?;
@@ -181,6 +190,14 @@ impl<'de> Visitor<'de> for HintVariantVisitor {
             ),
         }
     }
+}
+
+fn progress_percent(raw: &OwnedValue) -> Option<u8> {
+    let percent = u8::try_from(raw)
+        .ok()
+        .or_else(|| i32::try_from(raw).ok().and_then(|n| u8::try_from(n).ok()))
+        .or_else(|| u32::try_from(raw).ok().and_then(|n| u8::try_from(n).ok()))?;
+    (percent <= 100).then_some(percent)
 }
 
 fn owned_string(value: &str) -> zbus::zvariant::Result<OwnedValue> {

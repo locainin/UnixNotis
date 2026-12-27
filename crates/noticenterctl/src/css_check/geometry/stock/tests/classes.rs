@@ -80,3 +80,18 @@ fn mixed_widget_and_panel_state_selectors_are_known() {
     }
     assert!(!is_known_unixnotis_class(".unixnotis-layout-"));
 }
+
+#[test]
+fn custom_popup_and_widget_hooks_follow_config_identifiers() {
+    for class in [".unixnotis-popup-progress", ".unixnotis-popup-custom-row"] {
+        assert!(is_known_unixnotis_class(class), "{class}");
+    }
+    for prefix in [".unixnotis-rule-", ".unixnotis-widget-id-"] {
+        assert!(is_known_unixnotis_class(&format!("{prefix}Job_1-failed")));
+        assert!(!is_known_unixnotis_class(prefix));
+        assert!(!is_known_unixnotis_class(&format!(
+            "{prefix}{}",
+            "a".repeat(65)
+        )));
+    }
+}

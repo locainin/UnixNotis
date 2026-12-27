@@ -59,7 +59,7 @@ impl NotificationStore {
         }
 
         // Dropped payloads never need rule matching or timeout calculations
-        self.apply_rules(&mut notification);
+        let popup_timeout = self.apply_rules(&mut notification);
         let timeout_policy = resolve_timeout_policy(&self.config, &notification);
 
         // replaces_id is valid only when it points to an existing, owned notification
@@ -101,7 +101,8 @@ impl NotificationStore {
             notification.key(),
             popup_admission,
             ui_health,
-            timeout_policy.popup_hide_after_ms,
+            // A shorter banner never retires the application action target
+            popup_timeout.unwrap_or(timeout_policy.popup_hide_after_ms),
             admitted_at,
         );
         // Immediate eviction must retire the new popup state too when storage is disabled

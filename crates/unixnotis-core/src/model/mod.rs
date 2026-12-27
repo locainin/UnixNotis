@@ -19,6 +19,6 @@ pub use diagnostics::{
 };
 pub use image::{ImageData, NotificationImage, NotificationVisualRole};
 pub use interaction::{ApplicationActionPolicy, InlineReplyPolicy, InteractionPolicies};
-pub use notification::{Notification, NotificationKey, NotificationView};
+pub use notification::{Notification, NotificationCard, NotificationKey, NotificationView};
 pub use reply::InlineReply;
 pub use types::{Action, Urgency};

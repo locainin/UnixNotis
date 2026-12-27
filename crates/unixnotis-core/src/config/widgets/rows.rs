@@ -149,11 +149,7 @@ impl WidgetsConfig {
                                 "widgets.rows group name '{group}' is reserved for layout styles"
                             ));
                         }
-                        if !(1..=48).contains(&group.len())
-                            || !group
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                        {
+                        if group.len() > 48 || !crate::valid_style_id(group) {
                             return Err("widgets.rows group names need 1–48 letters, digits, underscores or hyphens".into());
                         }
                         self.check_group(rows, depth + 1, used)?;

@@ -29,6 +29,7 @@ pub(in super::super) fn build_slider_widgets(
     // Root combines base style with caller-provided variant class
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     root.add_css_class(hooks::slider::ROOT);
+    crate::ui::widgets::kind_css::apply_widget_id(&root, config.id.as_deref());
     root.add_css_class(extra_class);
 
     // Resolve icon upfront so themes without exact names still render valid glyphs

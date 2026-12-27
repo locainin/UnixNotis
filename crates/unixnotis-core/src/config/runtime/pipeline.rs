@@ -34,6 +34,18 @@ pub(in crate::config) fn sanitize_config(config: &mut Config) {
     sanitize_panel_geometry(config);
     sanitize_popup_geometry(config);
     sanitize_popup_timeouts(config);
+    for rule in &mut config.rules {
+        rule.popup_timeout_ms = rule.popup_timeout_ms.map(|ms| ms.min(MAX_POPUP_TIMEOUT_MS));
+        rule.transition_duration_ms = rule
+            .transition_duration_ms
+            .map(|ms| ms.min(MAX_TRANSITION_DURATION_MS));
+        for lines in [&mut rule.title_lines, &mut rule.body_lines]
+            .into_iter()
+            .flatten()
+        {
+            *lines = (*lines).clamp(1, MAX_POPUP_TEXT_LINES);
+        }
+    }
 
     // Media, plugin, and theme rules live in their own files because each has
     // enough edge cases to test directly

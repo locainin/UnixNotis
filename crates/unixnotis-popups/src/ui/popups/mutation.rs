@@ -76,10 +76,9 @@ impl UiState {
             entry.notification.popup_hide_after_ms = notification.popup_hide_after_ms;
         }
         let same_payload = !new_generation && entry.notification == notification;
-        if same_payload
-            && !self.icon_sources_dirty.get()
-            && !entry.icons_changed(self.icon_source_generation)
-        {
+        let current_icons =
+            !self.icon_sources_dirty.get() && !entry.icons_changed(self.icon_source_generation);
+        if same_payload && current_icons {
             if refresh_visibility {
                 // Duplicate signals can repair a lost acknowledgement, but a snapshot
                 // must not re-acknowledge every unchanged card
@@ -94,6 +93,27 @@ impl UiState {
         if new_generation {
             // Even queued rows may have a running timer from an earlier appearance
             entry.clear_hide_state();
+        }
+        if let Some(widgets) = entry
+            .widgets
+            .as_ref()
+            .filter(|_| current_icons && reusable_content(&entry.notification, &notification))
+        {
+            widgets.rendered.refresh(&notification);
+            widgets.report_materialization(key, &self.popup_window, &self.command_tx);
+            entry.notification = notification;
+            // Reflow can change the input region, but the visible order and GTK roots remain stable
+            if refresh_visibility {
+                super::super::window::refresh_popup_input_region(
+                    &self.popup_window,
+                    &self.popup_stack,
+                    &self.popup_input_region,
+                );
+            }
+            if new_generation {
+                self.schedule_popup_hide(key);
+            }
+            return true;
         }
         if !same_payload {
             // A new payload must pass the current reply policy and own a fresh submission target
@@ -182,7 +202,7 @@ impl UiState {
             .reply
             .as_ref()
             .is_some_and(|editor| editor.root.focus_child().is_some());
-        let new_root = self.build_popup_root(&entry.notification, &mut widgets.reply);
+        let (new_root, rendered) = self.build_popup_root(&entry.notification, &mut widgets.reply);
         let was_visible = old_root.is_visible();
         let rebuilt_visible_row = was_visible || revealer.reveals_child();
         if was_visible {
@@ -192,7 +212,8 @@ impl UiState {
             new_root.add_css_class("unixnotis-popup-visible");
         }
         // Preserve the revealer and timer while rebuilding configured content and decoration
-        self.configure_popup_revealer(revealer, &new_root);
+        self.configure_popup_revealer(revealer, &new_root, &entry.notification);
+        widgets.rendered = rendered;
         widgets.root = new_root;
         widgets.icon_source_generation = self.icon_source_generation;
         if had_focus {
@@ -200,13 +221,11 @@ impl UiState {
                 editor.input.grab_focus();
             }
         }
-        let key = entry.notification.key();
-        try_send_command(&self.command_tx, UiCommand::Materialized(key));
-        // Replacements reuse one revealer but never reuse its generation identity
-        widgets.visibility.bind_generation(key);
-        widgets
-            .visibility
-            .report_if_visible(revealer, &self.popup_window, &self.command_tx);
+        widgets.report_materialization(
+            entry.notification.key(),
+            &self.popup_window,
+            &self.command_tx,
+        );
         self.popups.insert(id, entry);
         rebuilt_visible_row
     }
@@ -242,4 +261,28 @@ impl UiState {
             self.popup_stack.remove(&revealer);
         }
     }
+}
+
+// Action and reply closures own their original generation. Only plain cards can rebind
+// their dismissal and hover handlers while retaining the identity and media widgets
+fn reusable_content(old: &NotificationView, next: &NotificationView) -> bool {
+    use unixnotis_ui::presentation::has_visible_text;
+    old.actions.is_empty()
+        && next.actions.is_empty()
+        && !old.inline_reply.available
+        && !next.inline_reply.available
+        && old.inline_reply_policy == next.inline_reply_policy
+        && old.attribution == next.attribution
+        && old.app_name == next.app_name
+        && old.category == next.category
+        && old.urgency == next.urgency
+        && has_visible_text(&old.summary) == has_visible_text(&next.summary)
+        && has_visible_text(&old.body) == has_visible_text(&next.body)
+        && old.card.progress.is_some() == next.card.progress.is_some()
+        && next.card
+            == unixnotis_core::NotificationCard {
+                progress: next.card.progress,
+                ..old.card.clone()
+            }
+        && old.image == next.image
 }
