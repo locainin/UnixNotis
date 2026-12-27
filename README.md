@@ -118,7 +118,7 @@ filtered_count_format = "{matching} of {total}"
 id = "speakers"
 
 [popups.layout]
-rows = [["summary", "progress"], ["body"], ["image"]]
+rows = [["summary", "progress"], "body", "image"]
 
 [[rules]]
 category = "transfer"
@@ -136,7 +136,12 @@ transition = "slide_down"
 transition_duration_ms = 200
 ```
 
-Each inner array makes one horizontal row. Include `summary` once and place
+Write a single part as a string and put parts that share a row in brackets.
+For example, `rows = ["summary", "body"]` gives you a text-only banner.
+Use `rows = [["image", "summary"], "body", "progress"]` to keep a small image
+beside the title and give progress its own line.
+
+Include `summary` once and place
 `body`, `image` and `progress` at most once each. Omitted parts stay hidden.
 Empty rows collapse when their data is missing. The progress bar reads an
 integer `value` hint from 0 to 100. Identity, trust indicators, dismissal, reply
@@ -296,6 +301,8 @@ notification_thumbnails_visible = true
 [panel.notification_layout]
 grouping = "flat"
 row_spacing = 4
+text_spacing = 3
+image_spacing = 10
 avatar_size = 36
 thumbnail_size = 72
 
@@ -308,13 +315,21 @@ slider_spacing = 8
 transition = "slide_up"
 transition_duration_ms = 140
 avatar_size = 32
+thumbnail_size = 40
+text_spacing = 1
+image_spacing = 6
 timestamp_visible = false
 ```
 
 - **Grouping** defaults to `"collapsed"`. Use `"expanded"` to open each app's
   group initially. Both modes let you toggle individual groups. In `"flat"` mode
   each card shows its own app identity, with live notifications before history.
-- **Spacing** defaults to 8 logical pixels. Set `row_spacing` from 0 to 32.
+- **Space inside a card** is configured separately under `[popups]` and
+  `[panel.notification_layout]`. Set `text_spacing` between message rows
+  (default 2) and `image_spacing` between the lead visual and the message
+  (default 8). Both accept 0–32 logical pixels. In popups the lead visual is
+  the conversation avatar. Horizontal groups in `rows` have their own gap.
+- **Space between panel cards** defaults to 8 logical pixels. Set `row_spacing` from 0 to 32.
   In grouped layouts, `stack_layers` controls how many cards peek out behind a
   collapsed group. The default is 2. Set it to 0 to hide the effect.
 - **Panel images** default to 56 logical pixels. Set `avatar_size` from 16 to 96
@@ -343,6 +358,8 @@ timestamp_visible = false
   Popup transitions include `"fade"` (the default), `"slide_up"`, `"slide_down"`,
   `"slide_left"`, `"slide_right"` and `"none"`. Set `reduced_motion = true` under
   `[panel]` to disable transitions in both surfaces.
+- **Popup thumbnails** default to 64 logical pixels. Set `thumbnail_size` to
+  16–192 in `[popups]`. Use `image_placement = "hidden"` to hide content images.
 - **Popup avatars** default to 46 logical pixels. Set `avatar_size` from 16 to 96,
   or use 0 to hide the conversation avatar. App identity and warnings stay visible.
 
