@@ -5,23 +5,13 @@ use super::super::contract::{CommandSpec, ServiceArtifact};
 use super::model::{ServiceManager, ServiceManagerKind};
 
 impl ServiceManager {
-    pub const fn import_variable_names(&self) -> &'static [&'static str] {
-        // Backend-specific policy prevents transient shell state from reaching systemd
-        unixnotis_core::service_manager::variables_for_backend(self.shared_kind())
-    }
-
-    pub fn hyprland_startup_commands(&self, import_vars: &[&str]) -> Vec<String> {
-        // Startup lines mirror the selected manager instead of assuming systemd
-        match self.kind {
-            ServiceManagerKind::Systemd => systemd::hyprland_startup_commands(import_vars),
-            ServiceManagerKind::Dinit => dinit::hyprland_startup_commands(import_vars),
-            ServiceManagerKind::Runit => {
-                runit::hyprland_startup_commands(&self.artifact_root, import_vars)
-            }
-            ServiceManagerKind::S6 => {
-                s6::hyprland_startup_commands(&self.artifact_root, self.live_root(), import_vars)
-            }
-        }
+    pub fn hyprland_startup_commands(&self) -> Vec<String> {
+        // One repair process validates the session, imports its allowlisted variables, and
+        // restarts the selected service in order, so Hyprland cannot race those steps
+        vec![format!(
+            "noticenterctl doctor repair-session --service-manager {}",
+            self.kind.repair_session_argument()
+        )]
     }
 
     pub fn environment_sync_commands(

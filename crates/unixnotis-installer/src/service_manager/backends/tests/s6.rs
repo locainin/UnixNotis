@@ -201,9 +201,7 @@ fn s6_backend_hyprland_startup_lines_update_envdir_and_start_service() {
         PathBuf::from("/tmp/s6 data"),
         PathBuf::from("/run/user/s6 rc"),
     );
-    let vars = ["WAYLAND_DISPLAY", "PATH"];
-
-    let commands = manager.hyprland_startup_commands(&vars);
+    let commands = manager.hyprland_startup_commands();
 
     assert_eq!(commands.len(), 1);
     assert_eq!(

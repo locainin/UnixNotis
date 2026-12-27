@@ -1,23 +1,14 @@
 //! Session variables shared by service-manager backends
 
+use std::env;
 use std::ffi::OsString;
 
 use anyhow::{bail, Result};
 use unixnotis_core::service_manager::{
-    validate_session_bus_address, variables_for_backend, ServiceManagerKind,
+    validate_session_bus_address, SESSION_ENVIRONMENT_VARIABLES,
 };
 
-pub(super) const fn import_variables(kind: ServiceManagerKind) -> &'static [&'static str] {
-    variables_for_backend(kind)
-}
-
-pub(super) fn validate_persisted_bus_address(
-    kind: ServiceManagerKind,
-    address: Option<OsString>,
-) -> Result<()> {
-    if !import_variables(kind).contains(&"DBUS_SESSION_BUS_ADDRESS") {
-        return Ok(());
-    }
+pub(super) fn validate_persisted_bus_address(address: Option<OsString>) -> Result<()> {
     let Some(address) = address else {
         return Ok(());
     };
@@ -26,6 +17,20 @@ pub(super) fn validate_persisted_bus_address(
         .ok_or_else(|| anyhow::anyhow!("session bus address is not valid UTF-8"))?;
     // Repair commands use the same stable-bus rule as fresh installations
     validate_session_bus_address(address, rustix::process::getuid().as_raw()).map_err(Into::into)
+}
+
+pub(super) fn present_import_variables() -> Result<Vec<&'static str>> {
+    // Missing optional values stay in the manager instead of being cleared by a repair
+    let present = SESSION_ENVIRONMENT_VARIABLES
+        .iter()
+        .copied()
+        .filter(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
+        .collect::<Vec<_>>();
+    if present.is_empty() {
+        bail!("no session environment variables found to import for the service manager");
+    }
+    // An empty argument list would make systemd import the complete process environment
+    Ok(present)
 }
 
 pub(super) fn validate_session_environment(

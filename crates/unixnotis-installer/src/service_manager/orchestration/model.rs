@@ -22,6 +22,16 @@ impl ServiceManagerKind {
             Self::S6 => "s6-rc user services",
         }
     }
+
+    pub(super) const fn repair_session_argument(self) -> &'static str {
+        // Keep generated Hyprland commands aligned with the CLI's accepted enum values
+        match self {
+            Self::Systemd => "systemd",
+            Self::Dinit => "dinit",
+            Self::Runit => "runit",
+            Self::S6 => "s6",
+        }
+    }
 }
 
 pub struct ServiceManager {
@@ -70,18 +80,6 @@ impl ServiceManager {
 
     pub const fn label(&self) -> &'static str {
         self.kind.label()
-    }
-
-    pub const fn shared_kind(&self) -> unixnotis_core::service_manager::ServiceManagerKind {
-        // Environment policy lives in core so installers and repair commands cannot drift
-        match self.kind {
-            ServiceManagerKind::Systemd => {
-                unixnotis_core::service_manager::ServiceManagerKind::Systemd
-            }
-            ServiceManagerKind::Dinit => unixnotis_core::service_manager::ServiceManagerKind::Dinit,
-            ServiceManagerKind::Runit => unixnotis_core::service_manager::ServiceManagerKind::Runit,
-            ServiceManagerKind::S6 => unixnotis_core::service_manager::ServiceManagerKind::S6,
-        }
     }
 
     pub const fn is_systemd(&self) -> bool {

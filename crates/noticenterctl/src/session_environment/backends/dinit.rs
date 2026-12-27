@@ -1,14 +1,13 @@
 //! Dinit user-manager environment import and start flow
 
 use anyhow::Result;
-use unixnotis_core::service_manager::ServiceManagerKind;
 use unixnotis_core::CommandSpec;
 
 use super::super::process::{require_success, run};
-use super::super::variables::import_variables;
+use super::super::variables::present_import_variables;
 
 pub(in crate::session_environment) fn sync_dinit() -> Result<()> {
-    let import_variables = import_variables(ServiceManagerKind::Dinit);
+    let import_variables = present_import_variables()?;
     // Dinit imports named values directly from the current process environment
     require_success(&CommandSpec::direct(
         "dinitctl",

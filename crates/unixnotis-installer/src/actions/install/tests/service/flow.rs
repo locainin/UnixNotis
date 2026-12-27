@@ -38,12 +38,15 @@ fn systemd_install_flow_runs_reload_env_import_and_enable() {
         &calls,
         &[
             "program=systemctl argv=[--user][daemon-reload]",
-            "program=systemctl argv=[--user][unset-environment][DBUS_SESSION_BUS_ADDRESS]",
-            "program=dbus-update-activation-environment argv=[WAYLAND_DISPLAY]",
-            "program=systemctl argv=[--user][--no-pager][import-environment][WAYLAND_DISPLAY]",
+            "program=dbus-update-activation-environment argv=[WAYLAND_DISPLAY][DISPLAY][XDG_RUNTIME_DIR][XDG_CURRENT_DESKTOP][XDG_SESSION_TYPE][XDG_SESSION_DESKTOP][DBUS_SESSION_BUS_ADDRESS]",
+            "program=systemctl argv=[--user][--no-pager][import-environment][WAYLAND_DISPLAY][DISPLAY][XDG_RUNTIME_DIR][XDG_CURRENT_DESKTOP][XDG_SESSION_TYPE][XDG_SESSION_DESKTOP][DBUS_SESSION_BUS_ADDRESS]",
             "program=systemctl argv=[--user][--runtime][unmask][unixnotis-daemon.service]",
             "program=systemctl argv=[--user][enable][--now][unixnotis-daemon.service]",
         ],
+    );
+    assert!(
+        !calls.iter().any(|call| call.contains("unset-environment")),
+        "install must never clear the shared session bus address"
     );
     let _ = fs::remove_dir_all(&root);
 }

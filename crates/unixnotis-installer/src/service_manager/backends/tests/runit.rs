@@ -248,9 +248,7 @@ fn runit_enabled_state_requires_managed_marker() {
 #[test]
 fn runit_backend_hyprland_startup_lines_update_envdir_and_restart() {
     let manager = ServiceManager::runit_user(PathBuf::from("/tmp/service root"));
-    let vars = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "PATH"];
-
-    let commands = manager.hyprland_startup_commands(&vars);
+    let commands = manager.hyprland_startup_commands();
 
     assert_eq!(commands.len(), 1);
     assert_eq!(

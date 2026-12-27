@@ -1,19 +1,9 @@
-//! Backend-specific session environment policy
+//! Shared session environment policy
 
 use std::fmt;
 
-use super::ServiceManagerKind;
-
-const GRAPHICAL_SESSION_VARIABLES: [&str; 6] = [
-    "WAYLAND_DISPLAY",
-    "DISPLAY",
-    "XDG_RUNTIME_DIR",
-    "XDG_CURRENT_DESKTOP",
-    "XDG_SESSION_TYPE",
-    "XDG_SESSION_DESKTOP",
-];
-
-const DIRECT_MANAGER_VARIABLES: [&str; 7] = [
+/// Explicit session variables published to service managers and D-Bus activation
+pub const SESSION_ENVIRONMENT_VARIABLES: &[&str] = &[
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XDG_RUNTIME_DIR",
@@ -22,19 +12,6 @@ const DIRECT_MANAGER_VARIABLES: [&str; 7] = [
     "XDG_SESSION_DESKTOP",
     "DBUS_SESSION_BUS_ADDRESS",
 ];
-
-/// Return the narrow environment allowlist for one service manager
-#[must_use]
-pub const fn variables_for_backend(kind: ServiceManagerKind) -> &'static [&'static str] {
-    match kind {
-        // systemd resolves the stable user bus through its own user-manager context
-        ServiceManagerKind::Systemd => &GRAPHICAL_SESSION_VARIABLES,
-        // Direct supervisors may need the stable user-bus address persisted explicitly
-        ServiceManagerKind::Dinit | ServiceManagerKind::Runit | ServiceManagerKind::S6 => {
-            &DIRECT_MANAGER_VARIABLES
-        }
-    }
-}
 
 /// Error returned when an installer shell points at a transient or nonstandard bus
 #[derive(Debug, Clone, Eq, PartialEq)]
