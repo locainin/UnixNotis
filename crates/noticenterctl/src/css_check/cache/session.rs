@@ -1,5 +1,5 @@
-use super::super::files::Stylesheet;
-use super::super::report::CssCheckDiagnostic;
+use super::super::files::{format_display_path, Stylesheet};
+use super::super::report::{CssCheckCategory, CssCheckDiagnostic};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
@@ -38,8 +38,26 @@ where
     let mut cache = cache_path.map(|path| CssParseCacheState::load(path.to_path_buf()));
     let mut diagnostics = Vec::new();
 
-    for sheet in files {
-        let mut current = build_parse_work_item(sheet)?;
+    'layers: for sheet in files {
+        // Capture errors belong to this layer even when a dependency disappears during validation
+        let display_path = format_display_path(config_dir, display_root, &sheet.path);
+        let mut capture = |result: Result<CssParseWorkItem>| match result {
+            Ok(item) => Some(item),
+            Err(error) => {
+                diagnostics.push(CssCheckDiagnostic::error(
+                    CssCheckCategory::Parse,
+                    display_path.clone(),
+                    None,
+                    None,
+                    format!("{error:#}"),
+                    None,
+                ));
+                None
+            }
+        };
+        let Some(mut current) = capture(build_parse_work_item(sheet)) else {
+            continue;
+        };
         // Cached hits still get rendered into fresh user-facing diagnostics
         if let Some(cached_diagnostics) = cache
             .as_mut()
@@ -48,8 +66,9 @@ where
             .flatten()
         {
             // A cache hit is usable only while the live path still matches its captured key
-            *sheet = Stylesheet::read(&current.load_path)?;
-            let refreshed = build_parse_work_item(sheet)?;
+            let Some(refreshed) = capture(refresh_parse_work_item(sheet)) else {
+                continue;
+            };
             if refreshed == current {
                 let cached_diagnostics = render_cached_diagnostics(
                     cached_diagnostics,
@@ -63,12 +82,12 @@ where
             current = refreshed;
         }
 
-        let mut completed = false;
         for attempt in 0..2 {
             // The helper may read a live path, so its result needs a matching post-parse snapshot
             let fresh_diagnostics = parse_file(&current)?;
-            *sheet = Stylesheet::read(&current.load_path)?;
-            let after_parse = build_parse_work_item(sheet)?;
+            let Some(after_parse) = capture(refresh_parse_work_item(sheet)) else {
+                continue 'layers;
+            };
             if after_parse == current {
                 diagnostics.extend(render_cached_diagnostics(
                     &fresh_diagnostics,
@@ -79,8 +98,7 @@ where
                 if let Some(cache) = cache.as_mut() {
                     cache.store(&current, fresh_diagnostics)?;
                 }
-                completed = true;
-                break;
+                continue 'layers;
             }
 
             if attempt == 0 {
@@ -89,18 +107,11 @@ where
             }
         }
 
-        if !completed {
-            let display_path = super::super::files::format_display_path(
-                config_dir,
-                display_root,
-                &current.load_path,
-            );
-            diagnostics.push(super::super::report::CssCheckDiagnostic::warning(
-                super::super::report::CssCheckCategory::Parse,
-                display_path,
-                "stylesheet changed repeatedly during validation; run css-check again after edits settle",
-            ));
-        }
+        diagnostics.push(CssCheckDiagnostic::warning(
+            CssCheckCategory::Parse,
+            display_path,
+            "stylesheet changed repeatedly during validation; run css-check again after edits settle",
+        ));
     }
 
     if let Some(cache) = cache {
@@ -108,6 +119,11 @@ where
     }
 
     Ok(diagnostics)
+}
+
+fn refresh_parse_work_item(sheet: &mut Stylesheet) -> Result<CssParseWorkItem> {
+    *sheet = Stylesheet::read(&sheet.path)?;
+    build_parse_work_item(sheet)
 }
 
 fn build_parse_work_item(sheet: &Stylesheet) -> Result<CssParseWorkItem> {

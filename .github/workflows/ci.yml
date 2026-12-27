@@ -154,27 +154,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Check shipped shell scripts
+      - name: Check shell scripts
         run: |
           set -euo pipefail
-          shellcheck \
-            scripts/package-release.sh \
-            tests/package-release.sh \
-            tests/check-release-hardening.sh \
-            tests/check-test-placement.sh \
-            tests/test-placement-cases.sh \
-            tests/check-no-personal-paths.sh \
-            crates/unixnotis-core/assets/scripts/unixnotis-blue-light-lib \
-            crates/unixnotis-core/assets/scripts/unixnotis-blue-light-state \
-            crates/unixnotis-core/assets/scripts/unixnotis-blue-light-on \
-            crates/unixnotis-core/assets/scripts/unixnotis-blue-light-off
-          shellharden --check \
-            scripts/package-release.sh \
-            tests/package-release.sh \
-            tests/check-release-hardening.sh \
-            tests/check-test-placement.sh \
-            tests/test-placement-cases.sh \
-            tests/check-no-personal-paths.sh
+          scripts=(scripts/*.sh tests/*.sh crates/unixnotis-core/assets/scripts/unixnotis-blue-light-*)
+          shellcheck "${scripts[@]}"
+          shellharden --check "${scripts[@]}"
 
       - name: Check test code placement
         run: |
@@ -221,6 +206,14 @@ jobs:
               fi
               cargo test --workspace --all-targets --all-features
             '
+
+      - name: Check showcase import in an empty profile
+        run: |
+          set -euo pipefail
+          profile=$(mktemp -d)
+          trap 'rm -rf -- "$profile"' EXIT
+          XDG_CONFIG_HOME="$profile" cargo run --locked -p noticenterctl -- \
+            preset import presets/showcase.unixnotis --dry-run --allow-exec
 
       - name: Run dependency audit
         run: cargo audit --deny warnings

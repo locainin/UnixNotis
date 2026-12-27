@@ -28,17 +28,21 @@ fn dependency_walk_stops_at_cycles_and_skips_nonlocal_imports() {
 }
 
 #[test]
-fn url_imports_leave_the_asset_budget_available() {
+fn shared_stylesheets_keep_import_and_asset_budgets_separate() {
     let dir = std::env::temp_dir().join(format!("unixnotis-css-budget-{}", std::process::id()));
     fs::create_dir_all(&dir).expect("create theme");
     let sheet = dir.join("theme.css");
     let mut css = String::new();
-    for index in 0..MAX_IMPORT_FILES {
+    for index in 0..=MAX_IMPORT_FILES {
         use std::fmt::Write;
         writeln!(css, "@import url(part-{index}.css);").expect("append import");
     }
     css.push_str(".badge { background-image: url(images/badge.png); }");
     fs::write(&sheet, css).expect("write theme");
-    assert!(stylesheet_paths(&[sheet]).contains(&dir.join("images/badge.png")));
+    // Two layers can share one root without increasing its import allowance
+    let paths = stylesheet_paths(&[sheet.clone(), sheet]);
+    assert!(paths.contains(&dir.join("images/badge.png")));
+    assert!(paths.contains(&dir.join(format!("part-{}.css", MAX_IMPORT_FILES - 1))));
+    assert!(!paths.contains(&dir.join(format!("part-{MAX_IMPORT_FILES}.css"))));
     fs::remove_dir_all(dir).expect("remove theme");
 }

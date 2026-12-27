@@ -108,3 +108,60 @@ fn loader_environment_and_command_cwd_share_the_same_config_root() {
     assert_eq!(command.get_current_dir(), Some(config_dir.as_path()));
     assert_eq!(preload, "./assets/libprobe.so");
 }
+
+#[test]
+fn relative_command_root_survives_a_working_directory_change() {
+    use std::os::unix::fs::symlink;
+    use std::process::{Command, Stdio};
+
+    const CHILD: &str = "UNIXNOTIS_TEST_RELATIVE_COMMAND_ROOT";
+    let binary = std::env::current_exe().expect("test binary");
+    if std::env::var_os(CHILD).as_deref() == Some(binary.as_os_str()) {
+        let root = Path::new("profiles/active/..");
+        assert!(set_command_config_dir(root));
+        let original = std::env::current_dir().expect("initial directory");
+        let selected = original.join(root);
+        let probe = CommandSpec::direct("scripts/probe", [] as [&str; 0]);
+        let result = build_command(&probe, Stdio::piped())
+            .output()
+            .expect("run profile script");
+        assert!(result.status.success());
+        let mut expected = original
+            .join("selected")
+            .into_os_string()
+            .into_encoded_bytes();
+        expected.push(b'\n');
+        assert_eq!(result.stdout, expected);
+
+        // A later working directory change must not move the root or resolve its alias
+        std::env::set_current_dir(original.join("profiles")).expect("change working directory");
+        let command = build_command(&probe, Stdio::piped());
+        assert_eq!(command.get_current_dir(), Some(selected.as_path()));
+        assert_eq!(command.get_program(), selected.join("scripts/probe"));
+        return;
+    }
+
+    // The command root is process-wide and cannot be reset between tests
+    let fixture = tempfile::tempdir().expect("test root");
+    let root = fixture.path();
+    std::fs::create_dir(root.join("profiles")).expect("profiles directory");
+    std::fs::create_dir_all(root.join("selected/scripts")).expect("selected profile");
+    std::fs::create_dir(root.join("selected/child")).expect("profile child");
+    symlink("../selected/child", root.join("profiles/active")).expect("profile alias");
+    symlink(
+        unixnotis_core::util::trusted_system_program_path("pwd").expect("system pwd"),
+        root.join("selected/scripts/probe"),
+    )
+    .expect("probe command");
+    let result = Command::new(&binary)
+        .arg("relative_command_root_survives_a_working_directory_change")
+        .env(CHILD, &binary)
+        .current_dir(root)
+        .output()
+        .expect("test subprocess");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+}

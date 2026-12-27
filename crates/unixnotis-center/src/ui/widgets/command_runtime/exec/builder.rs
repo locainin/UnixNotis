@@ -18,8 +18,16 @@ const SHELL_FALLBACK_CACHE_LIMIT: usize = 64;
 static COMMAND_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn set_command_config_dir(config_dir: &Path) -> bool {
-    // Concurrent initializers agree when they request the same immutable root
-    COMMAND_CONFIG_DIR.get_or_init(|| config_dir.to_path_buf()) == config_dir
+    // Anchor relative profiles once, before a child changes into the profile directory
+    // Keep symlink components intact so the working directory and script use the same alias
+    let root = match std::path::absolute(config_dir) {
+        Ok(root) => root,
+        Err(error) => {
+            warn!(%error, "cannot resolve widget command directory");
+            return false;
+        }
+    };
+    COMMAND_CONFIG_DIR.get_or_init(|| root.clone()) == &root
 }
 
 pub(in crate::ui::widgets::command_runtime) fn spawn_watch_command(
@@ -133,7 +141,8 @@ fn resolve_direct_program_from_root(config_dir: Option<&Path>, program: &Path) -
             );
             return config_dir.join(BLOCKED_OUTSIDE_ROOT_PROGRAM);
         };
-        return contained.absolute();
+        // Keep the original root so a parent component after a symlink follows filesystem semantics
+        return config_dir.join(contained.relative());
     }
 
     program.to_path_buf()

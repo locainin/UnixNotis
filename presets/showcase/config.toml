@@ -1,0 +1,101 @@
+# A complete preset uses stock behavior for settings omitted here
+
+# Keep the panel focused on current notifications rather than closed copies
+[history]
+max_entries = 0
+
+# Demo messages stay in the panel so their popups do not cover the showcase
+[[rules]]
+name = "Panel showcase samples"
+claimed_app = "Showcase ·"
+no_popup = true
+silent = true
+
+[panel]
+title = "Notification center"
+subtitle = "A little more personality"
+width = 480
+height = 92
+anchor = "right"
+search_visible = true
+search_placeholder = "Find a notification"
+notification_metadata_visible = true
+notification_thumbnails_visible = true
+notification_avatars_visible = true
+notification_section_visible = false
+section_order = ["notifications", "widgets"]
+widget_order = ["media", "sliders", "toggles", "stats", "cards"]
+action_order = ["widgets", "dnd", "clear", "search"]
+empty_text = "All caught up\nNew notifications will appear here"
+no_matching_text = "No matching notifications\nTry another app, title, or message"
+quick_actions_label = "Quick controls"
+system_status_label = "System"
+close_on_click_outside = true
+respect_work_area = true
+
+# Text and image placement are real layout options, independent of CSS
+[panel.notification_layout]
+title_lines = 3
+body_lines = 7
+image_placement = "above"
+
+[panel.margin]
+top = 16
+right = 16
+bottom = 16
+left = 16
+
+[panel.clear_action]
+label = "Clear all"
+icon = "user-trash-symbolic"
+tooltip = "Dismiss all notifications"
+
+# The critical badge already conveys urgency without a second matching label
+[panel.notification_metadata]
+critical_label = ""
+normal_label = ""
+low_label = "Low priority"
+live_label = ""
+history_label = "History"
+
+[popups]
+width = 380
+anchor = "top-left"
+pause_on_hover = true
+title_lines = 3
+body_lines = 6
+image_placement = "above_body"
+max_primary_actions = 1
+transition = "slide_down"
+transition_duration_ms = 260
+
+[widgets]
+density = "compact"
+toggle_layout = "horizontal"
+toggle_columns = 2
+stat_columns = 3
+toggle_tooltips = true
+
+[media]
+layout = "carousel"
+show_source = true
+show_position = true
+
+[theme]
+base_css = "base.css"
+panel_css = "showcase-panel.css"
+popup_css = "showcase-popup.css"
+widgets_css = "widgets.css"
+media_css = "media.css"
+card_radius = 16
+border_width = 1
+surface_alpha = 1.0
+surface_strong_alpha = 1.0
+card_alpha = 1.0
+shadow_soft_alpha = 0.18
+shadow_strong_alpha = 0.36
+
+# The decoration slots reserve measured space, so CSS artwork never covers text
+[theme.notification_decoration]
+top_height = 26
+bottom_height = 10

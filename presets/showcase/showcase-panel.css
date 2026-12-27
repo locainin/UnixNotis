@@ -1,0 +1,68 @@
+@import url("panel.css");
+
+/* Layout custom properties remain scoped to the panel */
+.unixnotis-panel {
+  --unixnotis-ui-font-family: "Noto Sans", sans-serif;
+  --unixnotis-panel-radius: 24px;
+  --unixnotis-panel-padding: 18px;
+  --unixnotis-panel-header-padding: 14px;
+  --unixnotis-panel-card-padding-x: 14px;
+  --unixnotis-panel-card-padding-y: 12px;
+  border-color: @unixnotis-card-border;
+}
+
+.unixnotis-panel-header {
+  background: @unixnotis-surface-strong;
+  box-shadow: none;
+}
+
+/* Decorative search markers stay quiet in this preset */
+.unixnotis-panel-search-star {
+  opacity: 0;
+}
+
+/* Sentence case and ordinary spacing keep long empty messages readable */
+.unixnotis-empty-label {
+  color: @unixnotis-muted;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.unixnotis-empty {
+  margin: 16px;
+  padding: 20px;
+  background: @unixnotis-surface-soft;
+  box-shadow: none;
+}
+
+.unixnotis-panel-title {
+  font-size: 18px;
+}
+
+.unixnotis-panel-summary {
+  font-size: 15px;
+}
+
+.unixnotis-panel-body {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* The top slot carries a small silhouette without changing card content width */
+.unixnotis-notification-decoration-top {
+  background-image: url("assets/cat-ears.svg");
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+/* A quiet lower mark makes the second slot visible without crowding the card */
+.unixnotis-notification-decoration-bottom {
+  background-image: url("assets/cat-whiskers.svg");
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: 92px 10px;
+  opacity: 0.82;
+}

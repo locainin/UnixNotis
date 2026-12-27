@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="20" viewBox="0 0 184 20" fill="none">
+  <!-- Thin whisker lines add a lower anchor without imitating a full character -->
+  <path d="M88 10H58c-10 0-19-3-28-7M88 11H58c-10 0-19 3-28 7M96 10h30c10 0 19-3 28-7M96 11h30c10 0 19 3 28 7" stroke="#B7A7E8" stroke-linecap="round" stroke-width="1.5" opacity=".85"/>
+  <circle cx="92" cy="10.5" r="3" fill="#E887B9"/>
+</svg>

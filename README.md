@@ -85,6 +85,12 @@ The watcher tracks the active stylesheets, nested local imports and local files
 referenced by `url(...)`. Each surface scans up to 64 MiB of stylesheets and tracks
 up to 256 extra imports and 256 local URL targets.
 
+For a complete example, see the [Charcoal / Lavender showcase](presets/showcase/README.md).
+It includes a short [config](presets/showcase/config.toml), editable CSS, local
+decorations, and a [ready-to-inspect bundle](presets/showcase.unixnotis).
+Run `noticenterctl preset inspect presets/showcase.unixnotis` from the repository
+root to see what it contains without changing your setup.
+
 ### Notification layouts
 
 For a compact list with a search box and individual cards, merge these keys into

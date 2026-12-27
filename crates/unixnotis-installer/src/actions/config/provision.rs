@@ -24,14 +24,21 @@ pub fn ensure_config(ctx: &mut ActionContext) -> Result<()> {
         format!("Config directory: {}", format_with_home(&config_dir)),
     );
 
-    // Create exclusively so a concurrent edit can never be replaced during setup
     create_directory_all(&config_dir, 0o700).context("create config directory")?;
-    let created = write_file_if_missing(
-        &config_path,
-        render_starter_config_toml()?.as_bytes(),
-        0o600,
-    )
-    .context("provision config.toml")?;
+    // Existing profiles may be symlinks, so leave target validation to the config reader
+    let created = match config_path.symlink_metadata() {
+        Ok(_) => false,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            // Exclusive creation preserves a profile published after the metadata check
+            write_file_if_missing(
+                &config_path,
+                render_starter_config_toml()?.as_bytes(),
+                0o600,
+            )
+            .context("provision config.toml")?
+        }
+        Err(error) => return Err(error).context("inspect config.toml"),
+    };
     let status = if created { "created" } else { "present" };
     log_line(
         ctx,

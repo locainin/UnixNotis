@@ -16,9 +16,16 @@ const MAX_ASSET_FILES: usize = 256;
 const MAX_IMPORT_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(super) fn stylesheet_paths(roots: &[PathBuf]) -> HashSet<PathBuf> {
-    let mut paths: HashSet<_> = roots.iter().cloned().collect();
+    // Preserve layer order while counting each shared file once against both limits
+    let mut paths = HashSet::new();
+    let mut pending = Vec::with_capacity(roots.len());
+    for root in roots {
+        if paths.insert(root.clone()) {
+            pending.push(root.clone());
+        }
+    }
+    let path_limit = paths.len() + MAX_IMPORT_FILES;
     let mut assets = HashSet::new();
-    let mut pending = roots.to_vec();
     let mut remaining = MAX_IMPORT_BYTES;
     while let Some(sheet) = pending.pop() {
         let Ok(bytes) = read_regular_file_bounded(&sheet, remaining.min(MAX_CSS_FILE_BYTES)) else {
@@ -36,7 +43,7 @@ pub(super) fn stylesheet_paths(roots: &[PathBuf]) -> HashSet<PathBuf> {
         };
         collect_assets(css, &sheet, &imports, &mut assets);
         for import in imports {
-            if paths.len() >= roots.len() + MAX_IMPORT_FILES {
+            if paths.len() >= path_limit {
                 break;
             }
             let CssImportReference::Target(target) = import else {
