@@ -1,6 +1,6 @@
 use crate::ui::notifications::NotificationCounts;
 
-use super::format_counts;
+use super::{format_counts, PanelConfig};
 
 #[test]
 fn count_text_shows_total_when_search_is_inactive() {
@@ -11,7 +11,7 @@ fn count_text_shows_total_when_search_is_inactive() {
         filter_active: false,
     };
 
-    assert_eq!(format_counts(counts), "42");
+    assert_eq!(format_counts(&PanelConfig::default(), counts), "42");
 }
 
 #[test]
@@ -29,8 +29,9 @@ fn count_text_shows_matches_over_total_during_search() {
         filter_active: true,
     };
 
-    assert_eq!(format_counts(matches), "3 / 42");
-    assert_eq!(format_counts(no_matches), "0 / 42");
+    let panel = PanelConfig::default();
+    assert_eq!(format_counts(&panel, matches), "3 / 42");
+    assert_eq!(format_counts(&panel, no_matches), "0 / 42");
 }
 
 #[gtk::test]
@@ -92,4 +93,35 @@ fn panel_hooks_follow_keyboard_focus_within() {
     assert!(root.has_css_class("unixnotis-focused"));
     root.unset_state_flags(gtk::StateFlags::FOCUS_WITHIN);
     assert!(!root.has_css_class("unixnotis-focused"));
+}
+
+#[gtk::test]
+fn count_formats_reload_without_changing_notifications() {
+    use crate::control::UiEvent;
+    use crate::ui::notifications::test_support::notification;
+    use gtk::prelude::*;
+
+    let (_dir, mut state) = crate::ui::test_state::state();
+    state.handle_event(UiEvent::ActiveNotification(Box::new(notification(
+        1, "Mail",
+    ))));
+    state.apply_panel_request(unixnotis_core::PanelRequest::open());
+    assert_eq!(state.panel.header.count.text(), "1");
+    let mut config = state.config.clone();
+    config.panel.count_format = "Inbox · {total}".into();
+    config.panel.filtered_count_format = "{matching} of {total}".into();
+    std::fs::write(
+        &state.config_path,
+        toml::to_string(&config).expect("serialize panel settings"),
+    )
+    .expect("write panel config");
+    assert!(matches!(
+        state.reload_config(),
+        crate::ui::reload::ConfigReloadOutcome::Applied { .. }
+    ));
+    assert_eq!(state.panel.header.count.text(), "Inbox · 1");
+
+    state.panel.header.search.entry.set_text("missing");
+    state.handle_event(UiEvent::FilterChanged);
+    assert_eq!(state.panel.header.count.text(), "0 of 1");
 }

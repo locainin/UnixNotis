@@ -28,6 +28,9 @@ pub(in crate::ui::panel) fn build_panel_header(config: &PanelConfig) -> PanelHea
     let count = gtk::Label::new(Some("0"));
     // Count stays centered so one and three digit values do not jump left
     count.set_visible(config.count_visible);
+    // A custom count template must leave the window free to shrink
+    count.set_single_line_mode(true);
+    count.set_ellipsize(gtk::pango::EllipsizeMode::End);
     count.set_xalign(0.5);
     count.set_valign(Align::Center);
     count.add_css_class(hooks::panel_shell::COUNT);

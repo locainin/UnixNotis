@@ -1,9 +1,9 @@
 //! Panel content and daemon-state synchronization
 
 use gtk::prelude::*;
-use unixnotis_core::hooks::panel_shell;
+use unixnotis_core::{hooks::panel_shell, PanelConfig};
 
-use crate::ui::UiState;
+use crate::ui::{notifications::NotificationCounts, UiState};
 
 // Return whether the class changed so refresh scheduling can respond to transitions
 pub(in crate::ui) fn set_class_state(
@@ -123,15 +123,28 @@ impl UiState {
             return;
         }
         self.last_count = Some(counts);
-        self.panel.header.count.set_text(&format_counts(counts));
+        self.panel
+            .header
+            .count
+            .set_text(&format_counts(&self.config.panel, counts));
     }
 }
 
-fn format_counts(counts: crate::ui::notifications::NotificationCounts) -> String {
-    if counts.filter_active {
-        return format!("{} / {}", counts.matching, counts.total);
+fn format_counts(config: &PanelConfig, counts: NotificationCounts) -> String {
+    let template = if counts.filter_active {
+        &config.filtered_count_format
+    } else {
+        &config.count_format
+    };
+    // Common counter formats need only one allocation when the count changes
+    match template.as_str() {
+        "{total}" => counts.total.to_string(),
+        "{matching}" => counts.matching.to_string(),
+        "{matching} / {total}" => format!("{} / {}", counts.matching, counts.total),
+        custom => custom
+            .replace("{matching}", &counts.matching.to_string())
+            .replace("{total}", &counts.total.to_string()),
     }
-    counts.total.to_string()
 }
 
 #[cfg(test)]

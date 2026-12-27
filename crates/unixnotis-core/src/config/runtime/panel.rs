@@ -31,6 +31,8 @@ pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
         panel.search_magnifier_icon = PanelConfig::default().search_magnifier_icon;
     }
     truncate_chars(&mut panel.search_magnifier_icon, MAX_ICON_NAME_CHARS);
+    truncate_chars(&mut panel.count_format, MAX_METADATA_TEXT_CHARS);
+    truncate_chars(&mut panel.filtered_count_format, MAX_METADATA_TEXT_CHARS);
     sanitize_action_config(&mut panel.focus_action, PanelActionConfig::widgets);
     sanitize_action_config(&mut panel.dnd_action, PanelActionConfig::dnd);
     sanitize_action_config(&mut panel.clear_action, PanelActionConfig::clear);

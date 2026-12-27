@@ -209,6 +209,8 @@ fn sanitize_bounds_popup_composition_without_changing_omitted_defaults() {
 fn sanitize_bounds_every_custom_notification_metadata_string() {
     let mut config = Config::default();
     let oversized = "界".repeat(160);
+    config.panel.count_format = oversized.clone();
+    config.panel.filtered_count_format = oversized.clone();
     config.panel.notification_metadata.critical_label = oversized.clone();
     config.panel.notification_metadata.low_label = oversized.clone();
     config.panel.notification_metadata.normal_label = oversized.clone();
@@ -225,6 +227,8 @@ fn sanitize_bounds_every_custom_notification_metadata_string() {
     sanitize_config(&mut config);
 
     for text in [
+        &config.panel.count_format,
+        &config.panel.filtered_count_format,
         &config.panel.notification_metadata.critical_label,
         &config.panel.notification_metadata.low_label,
         &config.panel.notification_metadata.normal_label,

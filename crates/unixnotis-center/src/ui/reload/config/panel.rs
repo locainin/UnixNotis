@@ -12,6 +12,11 @@ impl UiState {
         if old.clock != new.clock || old.title != new.title || old.subtitle != new.subtitle {
             self.clock_due = self.panel.refresh_heading(new);
         }
+        if old.count_format != new.count_format
+            || old.filtered_count_format != new.filtered_count_format
+        {
+            self.last_count = None;
+        }
         self.apply_reloaded_actions(new);
         if old.reduced_motion != new.reduced_motion
             || old.reveal_duration_ms != new.reveal_duration_ms
