@@ -103,6 +103,12 @@ impl UiState {
             .as_ref()
             .filter(|_| current_icons && reusable_content(&entry.notification, &notification))
         {
+            // A reused controller gets no second enter. Its latest state also covers a queued leave
+            let hovered = widgets
+                .rendered
+                .hover
+                .as_ref()
+                .is_some_and(|state| state.get().1);
             widgets.rendered.refresh(&notification);
             widgets.report_materialization(key, &self.popup_window, &self.command_tx);
             entry.notification = notification;
@@ -116,6 +122,9 @@ impl UiState {
             }
             if new_generation {
                 self.schedule_popup_hide(key);
+                if hovered {
+                    self.pause_popup_hide(key);
+                }
             }
             return true;
         }

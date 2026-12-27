@@ -104,7 +104,7 @@ impl UiState {
             root.add_css_class(&class);
         }
         let close = build_close_button();
-        let rendered = build_popup_content(self, notification, &view);
+        let mut rendered = build_popup_content(self, notification, &view);
         if rendered.has_image {
             root.add_css_class(hooks::popup_card::HAS_IMAGE);
         }
@@ -159,7 +159,7 @@ impl UiState {
         connect_close_action(&close, rendered.key.clone(), &self.command_tx);
         connect_default_action(&root, notification.key(), &view, &self.command_tx);
         if let Some(sender) = self.popup_event_tx.as_ref() {
-            connect_hover_events(&root, rendered.key.clone(), sender);
+            rendered.hover = Some(connect_hover_events(&root, rendered.key.clone(), sender));
         }
         (root, rendered)
     }
@@ -290,7 +290,7 @@ fn connect_hover_events(
     root: &gtk::Box,
     key: Rc<Cell<NotificationKey>>,
     sender: &async_channel::Sender<crate::dbus::UiEvent>,
-) {
+) -> Rc<Cell<(NotificationKey, bool)>> {
     // One controller on the full card avoids enter/leave churn between child widgets
     let motion = gtk::EventControllerMotion::new();
     let latest_hovered = Rc::new(Cell::new((key.get(), false)));
@@ -315,6 +315,7 @@ fn connect_hover_events(
         queue_hover_event(&left_sender, key.get(), &left_latest, &left_pending, false);
     });
     root.add_controller(motion);
+    latest_hovered
 }
 
 fn queue_hover_event(
