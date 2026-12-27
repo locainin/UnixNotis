@@ -9,11 +9,19 @@ impl UiState {
     pub(in crate::ui) fn apply_reloaded_panel(&mut self, config: &Config) {
         // Geometry goes first so later sections can size themselves from the final panel width
         panel::geometry::apply_panel_config(&self.panel, config, self.work_area);
-        panel::motion::apply_reduced_motion(&self.panel, config.panel.reduced_motion);
+        panel::motion::apply_motion(&self.panel, &config.panel);
         let activity = &self.panel.header.activity;
         activity.root.set_visible(config.panel.activity_strip);
-        if !config.panel.activity_strip && activity.reset_selection() {
+        if !config.panel.activity_strip {
+            activity.reset_selection();
             self.list.set_time_slice(None);
+        }
+        self.panel
+            .header
+            .count
+            .set_visible(config.panel.count_visible);
+        if config.panel.widgets_collapsed != self.config.panel.widgets_collapsed {
+            self.set_widgets_collapsed(config.panel.widgets_collapsed);
         }
         self.panel.header.title.set_label(&config.panel.title);
         self.panel.header.subtitle.set_label(&config.panel.subtitle);
@@ -36,15 +44,19 @@ impl UiState {
             .search
             .clear_button
             .set_visible(!self.panel.header.search.entry.text().is_empty());
-        let search_open =
-            config.panel.search_visible || self.panel.header.actions.search_toggle.is_active();
-        panel::header::search::set_search_open(
-            &self.panel.header.actions.search_toggle,
-            &self.panel.header.search.revealer,
-            &self.panel.header.search.entry,
-            self.search_toggle_guard.as_ref(),
-            search_open,
-        );
+        // Preserve manual search changes across unrelated theme edits
+        if config.panel.search_visible != self.config.panel.search_visible {
+            panel::header::search::set_search_open(
+                &self.panel.header.actions.search_toggle,
+                &self.panel.header.search.revealer,
+                &self.panel.header.search.entry,
+                self.search_toggle_guard.as_ref(),
+                config.panel.search_visible,
+            );
+            if !config.panel.search_visible {
+                self.list.set_filter_query("");
+            }
+        }
         self.panel
             .header
             .action_row

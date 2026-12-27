@@ -31,8 +31,6 @@ pub struct NotificationList {
     // Tracks the row span for each group to support incremental list updates
     pub(in crate::ui::notifications) group_ranges: HashMap<Rc<str>, GroupRange>,
     pub(in crate::ui::notifications) interned: HashSet<Rc<str>>,
-    pub(in crate::ui::notifications) current_keys: Vec<RowKey>,
-    pub(in crate::ui::notifications) keys_scratch: Vec<RowKey>,
     pub(in crate::ui::notifications) items_scratch: Vec<RowItem>,
     pub(in crate::ui::notifications) needs_rebuild: bool,
     // Groups with pending content or visibility changes since the last flush
@@ -73,6 +71,27 @@ pub struct NotificationListConfig {
     pub empty_alignment: EmptyStateAlignment,
 }
 
+impl From<&unixnotis_core::Config> for NotificationListConfig {
+    fn from(config: &unixnotis_core::Config) -> Self {
+        Self {
+            max_entries: config.history.max_entries,
+            transient_to_history: config.history.transient_to_history,
+            show_notification_metadata: config.panel.notification_metadata_visible,
+            notification_metadata: config.panel.notification_metadata.clone(),
+            notification_corners: config.theme.notification_corners,
+            notification_decoration: config.theme.notification_decoration,
+            notification_layout: config.panel.notification_layout,
+            show_notification_thumbnails: config.panel.notification_thumbnails_visible,
+            show_notification_avatars: config.panel.notification_avatars_visible,
+            reduced_motion: config.panel.reduced_motion,
+            empty_text: config.panel.empty_text.clone(),
+            no_matching_text: config.panel.no_matching_text.clone(),
+            empty_offset_top: config.panel.empty_offset_top,
+            empty_alignment: config.panel.empty_alignment,
+        }
+    }
+}
+
 /// Counts used by the panel header for normal and filtered list states
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct NotificationCounts {
@@ -101,12 +120,6 @@ pub(in crate::ui::notifications) struct FilterQuery {
     pub(in crate::ui::notifications) text: Box<str>,
     // ASCII queries can use a byte-wise fast path without allocating a lowered haystack
     pub(in crate::ui::notifications) ascii_only: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(in crate::ui::notifications) enum RowKey {
-    GroupHeader { group: Rc<str> },
-    Notification { id: u32 },
 }
 
 #[cfg(test)]

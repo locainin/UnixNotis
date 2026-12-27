@@ -18,8 +18,9 @@ pub enum UiEvent {
         active: Vec<NotificationView>,
         history: Vec<NotificationView>,
     },
-    NotificationAdded(NotificationView),
-    NotificationUpdated(NotificationView),
+    /// New and replaced notifications share one generation-aware update path
+    // Keep the full payload out of the channel slots for small UI events
+    ActiveNotification(Box<NotificationView>),
     NotificationClosed(NotificationKey, CloseReason),
     /// A notification action completed through the current daemon generation
     ActionCompleted,
@@ -35,11 +36,11 @@ pub enum UiEvent {
     /// Hyprland reserved work area update for panel sizing.
     WorkAreaUpdated(Option<Margins>),
     RefreshWidgets,
-    /// Search/filter query entered in the panel header.
-    FilterChanged(String),
+    /// Read the current search entry when the UI handles this event
+    FilterChanged,
     TimeSlice(Option<std::ops::Range<i64>>),
-    /// Toggle compact mode that hides non-notification widgets.
-    WidgetsCollapsed(bool),
+    /// Synchronize quick settings visibility with the current toggle
+    WidgetsToggled,
     CssReload,
     ConfigReload,
 }

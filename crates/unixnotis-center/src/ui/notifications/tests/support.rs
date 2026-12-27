@@ -80,3 +80,40 @@ pub(in crate::ui) fn notification(id: u32, app_name: &str) -> NotificationView {
         popup_hide_after_ms: 0,
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RowKey {
+    GroupHeader { group: Rc<str> },
+    Notification { id: u32 },
+}
+
+impl From<&crate::ui::notifications::item::RowItem> for RowKey {
+    fn from(item: &crate::ui::notifications::item::RowItem) -> Self {
+        use crate::ui::notifications::item::RowKind;
+        let data = item.data();
+        match data.kind {
+            RowKind::GroupHeader => Self::GroupHeader {
+                group: data.group_key,
+            },
+            RowKind::Notification => Self::Notification { id: data.id },
+        }
+    }
+}
+
+pub(super) fn rendered_rows(list: &NotificationList) -> Vec<RowKey> {
+    use crate::ui::notifications::item::RowItem;
+    use gio::prelude::ListModelExt;
+    use gtk::prelude::CastNone;
+
+    // Assert what GTK actually received, including the order of headers and cards
+    (0..list.store.n_items())
+        .map(|index| {
+            let item = list
+                .store
+                .item(index)
+                .and_downcast::<RowItem>()
+                .expect("rendered row");
+            RowKey::from(&item)
+        })
+        .collect()
+}

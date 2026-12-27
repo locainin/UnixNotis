@@ -132,8 +132,8 @@ impl Activity {
         }
     }
 
-    pub(in crate::ui) fn reset_selection(&self) -> bool {
-        self.state.borrow_mut().selected.take().is_some()
+    pub(in crate::ui) fn reset_selection(&self) {
+        self.state.borrow_mut().selected = None;
     }
 
     pub(in crate::ui) fn refresh(&self, timestamps: impl Iterator<Item = i64>) {

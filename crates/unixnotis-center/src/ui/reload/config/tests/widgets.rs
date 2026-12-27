@@ -12,7 +12,8 @@ fn reloaded_list_applies_explicit_empty_alignment() {
     config.panel.empty_alignment = EmptyStateAlignment::End;
     config.panel.empty_offset_top = 44;
 
-    state.apply_list_config_after_reload(&config);
+    state.config = config;
+    state.apply_list_config_after_reload();
 
     assert_eq!(state.list.empty_text, "Nothing pending");
     assert_eq!(state.list.no_matching_text, "Nothing found");

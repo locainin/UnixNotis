@@ -42,7 +42,6 @@ pub(in crate::ui::notifications) fn build_group_row(
     root.set_hexpand(true);
     root.set_halign(gtk::Align::Fill);
     root.set_vexpand(false);
-    root.set_margin_bottom(super::layout::NOTIFICATION_LIST_ROW_GAP);
 
     let button = gtk::Button::new();
     button.add_css_class(hooks::group_row::HEADER);

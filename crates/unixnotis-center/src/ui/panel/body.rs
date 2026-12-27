@@ -9,8 +9,6 @@ use unixnotis_core::{
 
 use super::header::actions::build_clear_button;
 
-pub const WIDGET_REVEAL_TRANSITION_MS: u64 = 180;
-
 pub(in crate::ui) struct PanelSectionWidgets {
     pub(in crate::ui) body_stack: gtk::Box,
     pub(in crate::ui) widget_revealer: gtk::Revealer,
@@ -79,8 +77,8 @@ pub(super) fn build_panel_sections(
     let widget_revealer = gtk::Revealer::new();
     widget_revealer.add_css_class(hooks::panel_shell::WIDGET_REVEALER);
     widget_revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
-    widget_revealer.set_transition_duration(WIDGET_REVEAL_TRANSITION_MS as u32);
-    widget_revealer.set_reveal_child(true);
+    widget_revealer.set_transition_duration(config.reveal_duration_ms);
+    widget_revealer.set_reveal_child(!config.widgets_collapsed);
     // Keep child widgets mounted so collapse does not rebuild stateful controls
     widget_revealer.set_child(Some(&widget_stack));
 

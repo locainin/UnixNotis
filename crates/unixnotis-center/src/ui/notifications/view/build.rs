@@ -115,8 +115,6 @@ impl NotificationList {
             grouped_cache: std::collections::HashMap::new(),
             group_ranges: std::collections::HashMap::new(),
             interned: std::collections::HashSet::new(),
-            current_keys: Vec::new(),
-            keys_scratch: Vec::new(),
             items_scratch: Vec::new(),
             needs_rebuild: false,
             dirty_groups: std::collections::HashSet::new(),
@@ -153,6 +151,14 @@ impl NotificationList {
         }
         self.notification_corners = config.notification_corners;
         self.notification_decoration = config.notification_decoration;
+        if self.notification_layout.grouping != config.notification_layout.grouping {
+            // An explicit layout change resets local choices, unrelated theme edits preserve them
+            self.group_expanded.clear();
+            if config.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat {
+                self.group_headers.clear();
+            }
+            self.group_ranges.clear();
+        }
         self.notification_layout = config.notification_layout;
         self.show_notification_thumbnails = config.show_notification_thumbnails;
         self.show_notification_avatars = config.show_notification_avatars;

@@ -64,14 +64,6 @@ fn notification_key(id: u32) -> NotificationKey {
 }
 
 #[test]
-fn collapsed_group_preview_requires_a_collapsed_group_with_multiple_rows() {
-    assert!(!is_collapsed_group_preview(false, 0));
-    assert!(!is_collapsed_group_preview(false, 1));
-    assert!(is_collapsed_group_preview(false, 2));
-    assert!(!is_collapsed_group_preview(true, 2));
-}
-
-#[test]
 fn transient_rows_follow_config_when_closed() {
     assert!(!should_archive_entry(
         &make_view(true),
@@ -123,6 +115,7 @@ fn add_or_update_existing_front_active_row_uses_in_place_fast_path() {
     list.flush_rebuild();
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     let mut updated = view(1, "Terminal", false);
+    updated.generation += 1;
     updated.summary = "changed".to_string();
 
     list.add_or_update_active(updated);
@@ -146,7 +139,10 @@ fn add_or_update_existing_active_row_moves_non_front_id_to_front() {
     );
     list.flush_rebuild();
 
-    list.add_or_update_active(view(1, "Terminal", false));
+    list.add_or_update_active(NotificationView {
+        generation: 3,
+        ..view(1, "Terminal", false)
+    });
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -164,7 +160,10 @@ fn add_or_update_history_row_promoted_to_active_moves_between_indices() {
     list.seed(Vec::new(), vec![view(1, "Terminal", false)]);
     list.flush_rebuild();
 
-    list.add_or_update_active(view(1, "Terminal", false));
+    list.add_or_update_active(NotificationView {
+        generation: 2,
+        ..view(1, "Terminal", false)
+    });
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -182,7 +181,10 @@ fn add_or_update_app_name_change_reindexes_old_and_new_groups() {
     list.flush_rebuild();
     let old_key = list.entries.get(&1).expect("entry").app_key.clone();
 
-    list.add_or_update_active(view(1, "Browser", false));
+    list.add_or_update_active(NotificationView {
+        generation: 2,
+        ..view(1, "Browser", false)
+    });
 
     let new_key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_ne!(old_key.as_ref(), new_key.as_ref());
@@ -246,22 +248,6 @@ fn mark_closed_expired_row_archives_to_history_when_policy_allows_it() {
 }
 
 #[gtk::test]
-fn mark_closed_archived_row_does_not_duplicate_existing_history_id() {
-    let mut list = support::make_list();
-    list.seed(vec![view(1, "Terminal", false)], Vec::new());
-    list.flush_rebuild();
-
-    list.mark_closed(notification_key(1), CloseReason::Expired);
-    list.needs_rebuild = false;
-    list.mark_closed(notification_key(1), CloseReason::Expired);
-
-    assert_eq!(
-        list.history_order.iter().copied().collect::<Vec<_>>(),
-        vec![1]
-    );
-}
-
-#[gtk::test]
 fn reordered_update_cannot_replace_a_newer_row_generation() {
     let mut list = support::make_list();
     let mut newest = view(1, "Terminal", false);
@@ -313,9 +299,65 @@ fn group_order_survives_close_reopen_and_reassignment() {
     let browser = list.entries[&2].app_key.clone();
     list.mark_closed(notification_key(4), CloseReason::Expired);
     assert_eq!(list.grouped_cache[&terminal], [3, 4, 1]);
-    list.add_or_update_active(view(1, "Terminal", false));
+    list.add_or_update_active(NotificationView {
+        generation: 5,
+        ..view(1, "Terminal", false)
+    });
     assert_eq!(list.grouped_cache[&terminal], [1, 3, 4]);
-    list.add_or_update_active(view(3, "Browser", false));
+    list.add_or_update_active(NotificationView {
+        generation: 6,
+        ..view(3, "Browser", false)
+    });
     assert_eq!(list.grouped_cache[&terminal], [1, 4]);
     assert_eq!(list.grouped_cache[&browser], [3, 2]);
+}
+
+#[gtk::test]
+fn replacement_refreshes_the_timestamp_used_for_relative_age() {
+    let mut list = support::make_list();
+    let mut first = view(3, "Mail", false);
+    first.received_at_unix_seconds = 12;
+    list.seed(vec![first.clone()], vec![]);
+    list.flush_rebuild();
+    first.generation += 1;
+    first.received_at_unix_seconds = 89;
+    list.add_or_update_active(first);
+    assert_eq!(
+        list.entries[&3].item.data().presentation.received_at_ms,
+        89_000
+    );
+}
+
+#[gtk::test]
+fn repeated_expiration_preserves_history_order() {
+    let mut list = support::make_list();
+    list.seed(vec![], vec![view(2, "Mail", false), view(1, "Mail", false)]);
+    list.flush_rebuild();
+    list.mark_closed(notification_key(1), CloseReason::Expired);
+    assert_eq!(list.history_order, [2, 1]);
+    assert!(!list.needs_rebuild());
+}
+
+#[gtk::test]
+fn replayed_signal_keeps_the_seeded_order() {
+    let mut list = support::make_list();
+    let earlier = view(1, "Mail", false);
+    list.seed(vec![view(2, "Chat", false), earlier.clone()], vec![]);
+    list.flush_rebuild();
+    list.add_or_update_active(earlier);
+    assert_eq!(list.active_order, [2, 1]);
+    assert!(!list.needs_rebuild());
+}
+
+#[gtk::test]
+fn replayed_signal_cannot_reopen_an_archived_generation() {
+    let mut list = support::make_list();
+    let message = view(1, "Mail", false);
+    list.seed(vec![message.clone()], vec![]);
+    list.mark_closed(message.key(), CloseReason::Expired);
+    list.flush_rebuild();
+    list.add_or_update_active(message);
+    assert_eq!(list.history_order, [1]);
+    assert!(!list.entries[&1].is_active);
+    assert!(!list.needs_rebuild());
 }

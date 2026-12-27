@@ -31,7 +31,6 @@ pub(in crate::ui::notifications) fn build_notification_row(
     root.set_hexpand(true);
     root.set_halign(gtk::Align::Fill);
     root.set_vexpand(false);
-    root.set_margin_bottom(super::layout::NOTIFICATION_LIST_ROW_GAP);
 
     // Card keeps its header and message column in one measured composition
     let card = gtk::Box::new(gtk::Orientation::Vertical, 6);

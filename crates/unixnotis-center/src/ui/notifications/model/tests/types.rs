@@ -1,23 +1,4 @@
-use std::collections::HashSet;
-use std::rc::Rc;
-
-use super::{FilterQuery, GroupRange, RowKey};
-
-#[test]
-fn row_key_hash_and_equality_keep_group_and_notification_distinct() {
-    let group = RowKey::GroupHeader {
-        group: Rc::from("terminal"),
-    };
-    let notification = RowKey::Notification { id: 1 };
-    let mut keys = HashSet::new();
-
-    keys.insert(group.clone());
-    keys.insert(notification.clone());
-    keys.insert(group);
-    keys.insert(notification);
-
-    assert_eq!(keys.len(), 2);
-}
+use super::{FilterQuery, GroupRange};
 
 #[test]
 fn filter_query_equality_includes_ascii_mode() {

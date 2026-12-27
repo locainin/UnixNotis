@@ -10,19 +10,20 @@ use unixnotis_core::{
 use super::types::NotificationList;
 
 impl NotificationList {
-    pub fn add_or_update_active(&mut self, notification: NotificationView) {
+    // Report actual mutations so replays cannot reset the panel scroll position
+    pub fn add_or_update_active(&mut self, notification: NotificationView) -> bool {
         let id = notification.id;
-        let existing_entry = self.entries.get(&id);
-        if existing_entry.is_some_and(|entry| entry.view.generation > notification.generation) {
-            // Reordered signals must never roll a row back to an older payload
-            debug!(
-                id,
-                generation = notification.generation,
-                "stale row update skipped"
-            );
-            return;
-        }
-        let key = if let Some(entry) = existing_entry {
+        let key = if let Some(entry) = self.entries.get(&id) {
+            // A seed can already contain a buffered signal, including its archived row
+            // Every real replacement gets a fresh generation even when the ID is reused
+            if entry.view.generation >= notification.generation {
+                debug!(
+                    id,
+                    generation = notification.generation,
+                    "stale row update skipped"
+                );
+                return false;
+            }
             let old_key = entry.app_key.clone();
             let was_active = entry.is_active;
             let same_group = entry.view.attribution.group_key == notification.attribution.group_key;
@@ -33,6 +34,10 @@ impl NotificationList {
             };
             let was_front = was_active && self.active_order.front() == Some(&id);
             let entry = self.entries.get_mut(&id).expect("existing notification");
+            // A valid new receipt time must agree with the activity filter on replacements
+            if let Some(received) = super::lifecycle::receipt_time(&notification) {
+                entry.received_at_ms = received;
+            }
             entry.view = std::rc::Rc::new(notification);
             entry.is_active = true;
             entry.app_key = key.clone();
@@ -42,10 +47,11 @@ impl NotificationList {
                 && key == old_key
                 && !self.filter_active()
                 && !self.needs_rebuild
-                && self.group_span_matches_visible_shape(&key)
+                && (self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat
+                    || self.group_span_matches_visible_shape(&key))
             {
                 self.refresh_front_row(id, &key);
-                return;
+                return true;
             }
 
             if was_active {
@@ -70,47 +76,59 @@ impl NotificationList {
         debug!(id, active = true, "notification upserted");
         self.trim_to_limits();
         self.request_rebuild();
+        true
     }
 
-    pub fn mark_closed(&mut self, key: NotificationKey, reason: CloseReason) {
+    pub fn mark_closed(&mut self, key: NotificationKey, reason: CloseReason) -> bool {
         let id = key.id;
         let Some(current) = self.entries.get(&id) else {
-            return;
+            return false;
         };
         if current.view.generation != key.generation {
             // A close for an older generation cannot mutate its replacement
             debug!(id, generation = key.generation, "stale row close skipped");
-            return;
+            return false;
+        }
+        let archive = should_archive_entry(&current.view, reason, self.transient_to_history);
+        // Replayed close signals cannot promote old history, explicit dismissal still removes it
+        if !current.is_active && archive {
+            return false;
         }
         let group_key = current.app_key.clone();
         self.dirty_groups.insert(group_key.clone());
-        if !should_archive_entry(&current.view, reason, self.transient_to_history) {
+        if !archive {
             self.remove_entry(id);
             debug!(id, ?reason, "notification removed");
             self.request_rebuild();
-            return;
+            return true;
         }
 
-        let entry = self.entries.get_mut(&id).expect("known notification");
-        if entry.is_active {
-            entry.is_active = false;
-            self.active_order.retain(|entry| *entry != id);
-        } else {
-            self.history_order.retain(|entry| *entry != id);
-        }
+        self.entries
+            .get_mut(&id)
+            .expect("known notification")
+            .is_active = false;
+        self.active_order.retain(|entry| *entry != id);
         self.history_order.push_front(id);
         self.index_archive(&group_key, id);
         debug!(id, ?reason, "notification archived");
         self.trim_to_limits();
         self.request_rebuild();
+        true
     }
 
     pub fn toggle_group(&mut self, key: &str) {
-        let key = self.intern_key(key);
-        let expanded = self.group_expanded.entry(key.clone()).or_insert(false);
-        *expanded = !*expanded;
+        // Delayed clicks can outlive their group or a switch to the flat list
+        if self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat {
+            return;
+        }
+        let normalized = self.normalize_group_key(key);
+        let Some((key, _)) = self.grouped_cache.get_key_value(normalized.as_ref()) else {
+            return;
+        };
+        let expanded = !self.group_is_expanded(key);
+        self.group_expanded.insert(key.clone(), expanded);
         self.dirty_groups.insert(key.clone());
-        debug!(app = key.as_ref(), expanded = *expanded, "group toggled");
+        debug!(app = key.as_ref(), expanded, "group toggled");
         self.request_rebuild();
     }
 
@@ -119,6 +137,9 @@ impl NotificationList {
     }
 
     pub(in crate::ui) fn set_time_slice(&mut self, slice: Option<std::ops::Range<i64>>) {
+        if self.time_slice == slice {
+            return;
+        }
         self.time_slice = slice;
         self.group_ranges.clear();
         self.request_rebuild();
@@ -140,23 +161,20 @@ impl NotificationList {
 impl NotificationList {
     fn refresh_front_row(&self, id: u32, key: &std::rc::Rc<str>) {
         let entry = &self.entries[&id];
+        if self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat {
+            self.refresh_card(entry, 1, false);
+            return;
+        }
         let count = self.grouped_cache[key].len();
-        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
-        entry.item.update(super::item::RowData::notification(
-            key.clone(),
-            entry.view.clone(),
-            is_collapsed_group_preview(expanded, count),
-            super::blocks::collapsed_stack_depth(count, expanded),
-            expanded,
-            true,
-            self.row_presentation(entry.received_at_ms),
-        ));
+        let expanded = self.group_is_expanded(key);
+        self.refresh_card(entry, count, expanded);
         if let Some(header) = self.group_headers.get(key) {
             header.update(super::item::RowData::group_header(
                 key.clone(),
                 count,
                 expanded,
                 entry.view.clone(),
+                self.row_presentation(0),
             ));
         }
     }
@@ -171,10 +189,6 @@ impl NotificationList {
             .get(key)
             .is_some_and(|range| range.len == desired_len)
     }
-}
-
-const fn is_collapsed_group_preview(expanded: bool, group_len: usize) -> bool {
-    !expanded && group_len > 1
 }
 
 const fn should_archive_entry(

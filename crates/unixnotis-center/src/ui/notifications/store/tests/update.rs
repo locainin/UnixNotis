@@ -1,11 +1,13 @@
 use gio::prelude::ListModelExt;
 use gtk::prelude::Cast;
+use gtk::prelude::CastNone;
 use gtk::prelude::WidgetExt;
 use std::rc::Rc;
 
 use crate::ui::notifications::item::RowData;
-use crate::ui::notifications::model::types::{GroupRange, RowKey};
+use crate::ui::notifications::model::types::GroupRange;
 use crate::ui::notifications::test_support as support;
+use crate::ui::notifications::test_support::RowKey;
 
 use super::{intern_key_is_live, merge_adjacent_ranges, should_rebuild_from_scratch};
 
@@ -105,7 +107,7 @@ fn flush_rebuild_filters_existing_list_with_minimal_middle_splice() {
 
     assert_eq!(list.store.n_items(), 2);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader {
                 group: browser.clone()
@@ -171,7 +173,7 @@ fn flush_rebuild_rebuilds_from_nonempty_store_when_ranges_are_missing() {
 
     assert_eq!(list.store.n_items(), 4);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader {
                 group: editor.clone()
@@ -210,7 +212,7 @@ fn flush_rebuild_applies_dirty_group_span_changes_incrementally() {
 
     assert_eq!(list.store.n_items(), 5);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader {
                 group: browser.clone()
@@ -243,7 +245,13 @@ fn flush_rebuild_refreshes_dirty_group_even_when_span_is_stable() {
     let terminal = list.entries.get(&1).expect("terminal").app_key.clone();
     let view = list.entries.get(&1).expect("terminal").view.clone();
     let header = list.group_headers.get(&terminal).expect("header").clone();
-    header.update(RowData::group_header(terminal.clone(), 99, false, view));
+    header.update(RowData::group_header(
+        terminal.clone(),
+        99,
+        false,
+        view,
+        Default::default(),
+    ));
 
     list.dirty_groups.insert(terminal.clone());
     list.request_rebuild();
@@ -295,7 +303,7 @@ fn flush_rebuild_removes_empty_dirty_group_and_keeps_following_ranges_valid() {
 
     assert_eq!(list.store.n_items(), 2);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader {
                 group: terminal.clone()
@@ -348,7 +356,6 @@ fn flush_rebuild_restores_store_length_with_full_rebuild_fallback() {
     list.flush_rebuild();
 
     assert_eq!(list.store.n_items(), 4);
-    assert_eq!(list.current_keys.len(), 4);
 }
 
 #[gtk::test]
@@ -364,7 +371,7 @@ fn flush_rebuild_batches_new_dirty_groups_before_kept_groups() {
     let terminal = list.entries.get(&1).expect("terminal").app_key.clone();
     assert_eq!(list.store.n_items(), 4);
     assert_eq!(
-        list.current_keys,
+        support::rendered_rows(&list),
         vec![
             RowKey::GroupHeader {
                 group: browser.clone()
@@ -398,15 +405,26 @@ fn filtered_group_order_uses_first_occurrence_even_when_hidden() {
     list.set_filter_query("match");
     list.flush_rebuild();
 
-    assert_eq!(list.current_keys[1], RowKey::Notification { id: 1 });
-    assert_eq!(list.current_keys[3], RowKey::Notification { id: 2 });
+    assert_eq!(
+        support::rendered_rows(&list)[1],
+        RowKey::Notification { id: 1 }
+    );
+    assert_eq!(
+        support::rendered_rows(&list)[3],
+        RowKey::Notification { id: 2 }
+    );
     assert_eq!(list.store.n_items(), 4);
 
     // Replace the matching row while the other group keeps its span
-    list.add_or_update_active(support::notification(2, "Browser"));
+    let mut replacement = support::notification(2, "Browser");
+    replacement.generation = 6;
+    list.add_or_update_active(replacement);
     list.flush_rebuild();
     assert_eq!(list.store.n_items(), 2);
-    assert_eq!(list.current_keys[1], RowKey::Notification { id: 1 });
+    assert_eq!(
+        support::rendered_rows(&list)[1],
+        RowKey::Notification { id: 1 }
+    );
     assert_eq!(list.group_ranges["test:terminal"].start, 0);
 }
 
@@ -451,12 +469,156 @@ fn disjoint_expansions_preserve_middle_group_and_following_ranges() {
     assert_eq!(list.group_ranges["test:browser"].start, 3);
     assert_eq!(list.store.item(3), Some(middle));
     assert_eq!(list.group_ranges["test:mail"].start, 5);
-    assert_eq!(list.current_keys[7], RowKey::Notification { id: 6 });
+    assert_eq!(
+        support::rendered_rows(&list)[7],
+        RowKey::Notification { id: 6 }
+    );
     assert_eq!(list.group_ranges["test:chat"].start, 8);
 
     list.toggle_group("test:browser");
     list.toggle_group("test:mail");
     list.flush_rebuild();
     assert_eq!(list.group_ranges["test:chat"].start, 7);
-    assert_eq!(list.current_keys[8], RowKey::Notification { id: 4 });
+    assert_eq!(
+        support::rendered_rows(&list)[8],
+        RowKey::Notification { id: 4 }
+    );
+}
+
+fn layout_config(options: &str) -> crate::ui::notifications::NotificationListConfig {
+    let mut config = support::list_config();
+    config.notification_layout =
+        unixnotis_core::Config::parse(&format!("[panel.notification_layout]\n{options}"))
+            .expect("parse layout")
+            .panel
+            .notification_layout;
+    config
+}
+
+#[gtk::test]
+fn flat_layout_preserves_arrival_order_identity_and_filtering() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            support::notification(4, "Mail"),
+            support::notification(3, "Chat"),
+            support::notification(2, "Mail"),
+        ],
+        vec![support::notification(1, "Chat")],
+    );
+    list.flush_rebuild();
+    list.apply_config(&layout_config("grouping = 'flat'"));
+    list.flush_rebuild();
+    assert_eq!(
+        support::rendered_rows(&list),
+        [4, 3, 2, 1].map(|id| RowKey::Notification { id })
+    );
+    for entry in list.entries.values() {
+        let row = entry.item.data();
+        assert!(!row.group_owns_identity());
+        assert!(!row.collapsed_group_preview);
+        assert_eq!(row.stack_depth, 0);
+    }
+    assert!(!list.entries[&1].item.data().is_active);
+    list.toggle_group("test:mail");
+    assert!(!list.needs_rebuild());
+    let mut replacement = support::notification(4, "Mail");
+    replacement.generation += 1;
+    list.add_or_update_active(replacement);
+    list.flush_rebuild();
+    assert!(!list.entries[&4].item.data().group_owns_identity());
+    list.set_filter_query("Chat");
+    list.flush_rebuild();
+    assert_eq!(
+        support::rendered_rows(&list),
+        [3, 1].map(|id| RowKey::Notification { id })
+    );
+    list.apply_config(&support::list_config());
+    list.flush_rebuild();
+    assert!(list.entries[&3].item.data().group_owns_identity());
+    assert_eq!(list.group_headers["test:chat"].data().count, 2);
+    assert_eq!(list.store.n_items(), 2);
+}
+
+#[gtk::test]
+fn grouping_defaults_and_manual_choices_survive_live_edits() {
+    let mut list = support::make_list();
+    list.seed(
+        (1..=3)
+            .map(|id| support::notification(id, "Mail"))
+            .collect(),
+        vec![],
+    );
+    list.apply_config(&layout_config("grouping = 'expanded'"));
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 4);
+    list.toggle_group("test:mail");
+    list.apply_config(&layout_config("grouping = 'expanded'\nstack_layers = 1"));
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 2);
+    assert_eq!(list.entries[&1].item.data().stack_depth, 1);
+    let mut replacement = support::notification(1, "Mail");
+    replacement.generation = 4;
+    list.add_or_update_active(replacement);
+    assert_eq!(list.entries[&1].item.data().stack_depth, 1);
+    list.apply_config(&layout_config("stack_layers = 0"));
+    list.flush_rebuild();
+    let row = list.entries[&1].item.data();
+    assert!(row.collapsed_group_preview);
+    assert_eq!(row.stack_depth, 0);
+    list.toggle_group("test:mail");
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 4);
+}
+
+#[gtk::test]
+fn delayed_toggle_for_removed_group_is_ignored() {
+    let mut list = support::make_list();
+    list.toggle_group("gone");
+    assert!(!list.needs_rebuild());
+    assert!(list.interned.is_empty());
+}
+
+#[gtk::test]
+fn switching_group_defaults_updates_the_attached_header() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            support::notification(2, "Mail"),
+            support::notification(1, "Mail"),
+        ],
+        vec![],
+    );
+    list.flush_rebuild();
+    list.apply_config(&layout_config("grouping = 'expanded'"));
+    list.flush_rebuild();
+    let header = list
+        .store
+        .item(0)
+        .and_downcast::<crate::ui::notifications::item::RowItem>()
+        .expect("visible header");
+    assert!(header.data().expanded);
+    assert_eq!(header, list.group_headers["test:mail"]);
+}
+
+#[gtk::test]
+fn flat_list_rebinds_reused_ids_in_the_same_frame() {
+    let mut list = support::make_list();
+    list.apply_config(&layout_config("grouping = 'flat'"));
+    let note = support::notification(3, "Mail");
+    let key = note.key();
+    list.seed(vec![note], vec![]);
+    list.flush_rebuild();
+    list.mark_closed(key, unixnotis_core::CloseReason::DismissedByUser);
+    let mut new = support::notification(3, "Chat");
+    new.generation += 1;
+    list.add_or_update_active(new);
+    list.flush_rebuild();
+    let card = list
+        .store
+        .item(0)
+        .and_downcast::<crate::ui::notifications::item::RowItem>()
+        .expect("visible card");
+    assert_eq!(card, list.entries[&3].item);
+    assert_eq!(card.data().notification.expect("new card").app_name, "Chat");
 }

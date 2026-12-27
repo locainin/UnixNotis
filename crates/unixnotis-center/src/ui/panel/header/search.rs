@@ -2,18 +2,12 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
-use async_channel::TrySendError;
 use gtk::prelude::*;
 use unixnotis_core::{css::hooks, PanelConfig};
 
-use super::super::body::WIDGET_REVEAL_TRANSITION_MS;
 use crate::control::UiEvent;
-use crate::ui::panel::behavior::input::{ClickCooldown, LatestBoolEventGate};
-
-pub const SEARCH_REVEAL_TRANSITION_MS: u64 = 180;
-const WIDGETS_TOGGLE_COALESCE_MS: u64 = 16;
+use crate::ui::panel::behavior::input::RevealGate;
 
 pub(in crate::ui) struct PanelSearchWidgets {
     pub(in crate::ui) revealer: gtk::Revealer,
@@ -51,8 +45,12 @@ pub(super) fn build_panel_search(config: &PanelConfig) -> PanelSearchWidgets {
     clear_button.add_css_class(hooks::panel_shell::SEARCH_CLEAR);
     clear_button.set_tooltip_text(Some("Clear search"));
     clear_button.set_visible(false);
-    let clear_entry = search_entry.clone();
-    clear_button.connect_clicked(move |_| clear_entry.set_text(""));
+    let clear_entry = search_entry.downgrade();
+    clear_button.connect_clicked(move |_| {
+        if let Some(entry) = clear_entry.upgrade() {
+            entry.set_text("");
+        }
+    });
     let visible_clear = clear_button.clone();
     search_entry.connect_changed(move |entry| {
         // The clear action exists only while a query can be removed
@@ -69,8 +67,7 @@ pub(super) fn build_panel_search(config: &PanelConfig) -> PanelSearchWidgets {
     search_revealer.add_css_class(hooks::panel_shell::SEARCH_REVEALER);
     // Slide-down matches the rest of the panel reveal motion
     search_revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
-    search_revealer.set_transition_duration(SEARCH_REVEAL_TRANSITION_MS as u32);
-    // Keep search hidden until the user asks for it so notifications keep the space
+    search_revealer.set_transition_duration(config.reveal_duration_ms);
     search_revealer.set_reveal_child(config.search_visible);
     search_revealer.set_child(Some(&search_shell));
 
@@ -86,11 +83,9 @@ pub(in crate::ui) fn connect_widget_collapse_toggle(
     focus_toggle: &gtk::ToggleButton,
     widget_revealer: &gtk::Revealer,
     event_tx: async_channel::Sender<UiEvent>,
-) {
-    let collapse_gate = LatestBoolEventGate::new(Duration::from_millis(WIDGETS_TOGGLE_COALESCE_MS));
-    let collapse_click_gate =
-        ClickCooldown::new(Duration::from_millis(WIDGET_REVEAL_TRANSITION_MS));
-    let accepted_collapsed = Rc::new(Cell::new(false));
+) -> gtk::glib::SignalHandlerId {
+    let notify = header_notifier(event_tx, || UiEvent::WidgetsToggled);
+    let collapse_click_gate = RevealGate::new(focus_toggle, widget_revealer);
     // Restore guard prevents a rejected click rollback from re-entering this handler
     let collapse_restore = Rc::new(Cell::new(false));
     let collapse_revealer = widget_revealer.clone();
@@ -102,44 +97,40 @@ pub(in crate::ui) fn connect_widget_collapse_toggle(
 
         let collapsed = button.is_active();
         // Ignore clicks while the previous reveal animation is still changing layout
-        if !try_start_reveal_transition(&collapse_click_gate, &collapse_revealer) {
-            let accepted = accepted_collapsed.get();
-            if collapsed != accepted {
-                // Roll back only the rejected edge so the UI mirrors the running transition
-                collapse_restore.set(true);
-                button.set_active(accepted);
-            }
+        if !collapse_click_gate.try_start(button, &collapse_revealer) {
+            // A toggle signal always represents a change, so the prior target is its inverse
+            collapse_restore.set(true);
+            button.set_active(!collapsed);
             return;
         }
 
-        accepted_collapsed.set(collapsed);
-        hold_button_for_reveal_transition(button, &collapse_revealer);
-        collapse_gate.request_widgets_collapsed(&event_tx, collapsed);
-    });
+        notify();
+    })
 }
 
 pub(in crate::ui) fn connect_filter_entry(
     search_entry: &gtk::SearchEntry,
     event_tx: async_channel::Sender<UiEvent>,
 ) {
-    // SearchChanged covers typing, clear actions, and programmatic text resets
-    search_entry.connect_search_changed(move |entry| {
-        send_filter_event(&event_tx, entry.text().to_string());
-    });
+    let notify = header_notifier(event_tx, || UiEvent::FilterChanged);
+    search_entry.connect_search_changed(move |_| notify());
 }
 
-pub(super) fn send_filter_event(event_tx: &async_channel::Sender<UiEvent>, filter: String) {
-    let event = UiEvent::FilterChanged(filter);
-    match event_tx.try_send(event) {
-        Ok(()) => {}
-        Err(TrySendError::Full(event)) => {
-            // Search changes are small and should retry instead of disappearing under bursts
-            let event_tx = event_tx.clone();
-            gtk::glib::MainContext::default().spawn_local(async move {
-                let _ = event_tx.send(event).await;
-            });
+// One outstanding send per control absorbs bursts even when the UI queue is full
+// The receiver reads the current widget value, so a later edit always wins
+fn header_notifier(sender: async_channel::Sender<UiEvent>, event: fn() -> UiEvent) -> impl Fn() {
+    let pending = Rc::new(Cell::new(false));
+    move || {
+        if pending.replace(true) {
+            return;
         }
-        Err(TrySendError::Closed(_)) => {} // A closed UI channel means shutdown already owns the pending filter state
+        let pending = pending.clone();
+        let sender = sender.clone();
+        gtk::glib::MainContext::default().spawn_local(async move {
+            // A closed receiver means the panel is shutting down
+            let _ = sender.send(event()).await;
+            pending.set(false);
+        });
     }
 }
 
@@ -166,7 +157,7 @@ pub(in crate::ui) fn connect_search_toggle(
     search_entry: &gtk::SearchEntry,
     search_toggle_guard: Rc<Cell<bool>>,
 ) {
-    let search_click_gate = ClickCooldown::new(Duration::from_millis(SEARCH_REVEAL_TRANSITION_MS));
+    let search_click_gate = RevealGate::new(search_toggle, search_revealer);
     // Programmatic rollback must not be mistaken for a fresh user click
     let search_restore = Rc::new(Cell::new(false));
     let toggled_revealer = search_revealer.clone();
@@ -174,24 +165,16 @@ pub(in crate::ui) fn connect_search_toggle(
 
     // A weak reference avoids a signal cycle between the entry and toggle
     let stop_toggle = search_toggle.downgrade();
-    let stop_revealer = search_revealer.clone();
-    let stop_entry = search_entry.clone();
-    let stop_click_gate = search_click_gate.clone();
+    let stop_revealer = search_revealer.downgrade();
     let stop_guard = search_toggle_guard.clone();
-    search_entry.connect_stop_search(move |_| {
-        // Escape is a semantic close and should not wait for the reveal click cooldown
-        stop_click_gate.release();
+    search_entry.connect_stop_search(move |entry| {
+        let Some(revealer) = stop_revealer.upgrade() else {
+            return;
+        };
         if let Some(toggle) = stop_toggle.upgrade() {
-            set_search_open(
-                &toggle,
-                &stop_revealer,
-                &stop_entry,
-                stop_guard.as_ref(),
-                false,
-            );
+            set_search_open(&toggle, &revealer, entry, stop_guard.as_ref(), false);
         } else {
-            // The entry may briefly outlive its toggle during GTK teardown
-            apply_search_open_state(&stop_revealer, &stop_entry, false);
+            apply_search_open_state(&revealer, entry, false);
         }
     });
 
@@ -203,12 +186,12 @@ pub(in crate::ui) fn connect_search_toggle(
         let reveal = button.is_active();
         if search_toggle_guard.get() {
             // Programmatic changes must keep every search widget on the same state
-            search_click_gate.release();
+            search_click_gate.release(button);
             apply_search_open_state(&toggled_revealer, &toggled_entry, reveal);
             return;
         }
 
-        if !try_start_reveal_transition(&search_click_gate, &toggled_revealer) {
+        if !search_click_gate.try_start(button, &toggled_revealer) {
             // The revealer records the last accepted transition target
             let accepted = toggled_revealer.reveals_child();
             if reveal != accepted {
@@ -219,37 +202,12 @@ pub(in crate::ui) fn connect_search_toggle(
             return;
         }
 
-        hold_button_for_reveal_transition(button, &toggled_revealer);
         apply_search_open_state(&toggled_revealer, &toggled_entry, reveal);
         if reveal {
             // Selecting existing text makes the next query replace it immediately
             toggled_entry.grab_focus();
             toggled_entry.select_region(0, i32::MAX);
         }
-    });
-}
-
-fn try_start_reveal_transition(gate: &ClickCooldown, revealer: &gtk::Revealer) -> bool {
-    if revealer.transition_duration() == 0 {
-        // Immediate transitions have no in-flight layout window to guard
-        gate.release();
-        return true;
-    }
-
-    gate.try_start()
-}
-
-fn hold_button_for_reveal_transition(button: &gtk::ToggleButton, revealer: &gtk::Revealer) {
-    let duration_ms = revealer.transition_duration();
-    if duration_ms == 0 {
-        return;
-    }
-
-    // The control is held only for the transition duration currently applied to its revealer
-    button.set_sensitive(false);
-    let button_enable = button.clone();
-    gtk::glib::timeout_add_local_once(Duration::from_millis(u64::from(duration_ms)), move || {
-        button_enable.set_sensitive(true);
     });
 }
 

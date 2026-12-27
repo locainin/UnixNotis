@@ -121,8 +121,7 @@ pub(in crate::ui::notifications) fn update_notification_row(
     // Set this before action-cache early returns so recycled rows cannot retain
     // a previous notification generation
     row.default_activation.set_target(default_target);
-    // Identity visibility follows block assembly, not stack depth
-    let show_identity = !data.app_header_present;
+    let show_identity = !data.group_owns_identity();
     let has_actions = visible_action_count_from(&presentation, data.is_active) > 0;
     // The daemon has already assigned the visual role after attribution and safe decoding
     let lead_visual = panel_lead_visual(

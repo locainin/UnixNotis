@@ -1,7 +1,7 @@
 use gtk::prelude::*;
 use unixnotis_core::{css::hooks, PanelConfig};
 
-use super::{build_panel_search, SEARCH_REVEAL_TRANSITION_MS};
+use super::build_panel_search;
 
 fn descendant_images(widget: &gtk::Widget, images: &mut Vec<gtk::Image>) {
     let mut child = widget.first_child();
@@ -28,7 +28,7 @@ fn search_widget_applies_visibility_copy_and_transition_policy() {
     assert!(search.revealer.reveals_child());
     assert_eq!(
         search.revealer.transition_duration(),
-        u32::try_from(SEARCH_REVEAL_TRANSITION_MS).expect("transition fits u32")
+        config.reveal_duration_ms
     );
     assert_eq!(
         search.entry.placeholder_text().as_deref(),

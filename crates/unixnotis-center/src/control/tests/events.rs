@@ -25,25 +25,18 @@ fn notification(id: u32) -> NotificationView {
 
 #[test]
 fn closed_notification_race_emits_no_stale_event() {
-    assert!(active_notification_event(Vec::new(), 1, true).is_none());
+    assert!(active_notification_event(Vec::new(), 1).is_none());
 }
 
 #[test]
-fn fetched_payload_preserves_matching_add_and_update_generations() {
-    let added = active_notification_event(vec![notification(7)], 7, true);
-    let updated = active_notification_event(vec![notification(8)], 8, false);
-
+fn fetched_payload_preserves_the_matching_generation() {
     assert!(matches!(
-        added,
-        Some(UiEvent::NotificationAdded(notification)) if notification.id == 7
-    ));
-    assert!(matches!(
-        updated,
-        Some(UiEvent::NotificationUpdated(notification)) if notification.id == 8
+        active_notification_event(vec![notification(7)], 7),
+        Some(UiEvent::ActiveNotification(notification)) if notification.id == 7
     ));
 }
 
 #[test]
 fn fetched_replacement_is_rejected_for_older_signal_generation() {
-    assert!(active_notification_event(vec![notification(8)], 7, false).is_none());
+    assert!(active_notification_event(vec![notification(8)], 7).is_none());
 }

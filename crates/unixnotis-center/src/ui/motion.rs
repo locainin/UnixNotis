@@ -12,7 +12,7 @@ pub(super) fn apply_revealer_preference(
     });
 
     if let Some([edge, target]) = immediate_reveal_edges(
-        reduced_motion,
+        reduced_motion || standard_duration_ms == 0,
         revealer.is_child_revealed(),
         revealer.reveals_child(),
     ) {

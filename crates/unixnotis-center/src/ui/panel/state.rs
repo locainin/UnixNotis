@@ -18,20 +18,25 @@ impl UiState {
             || (self.media.is_some() && self.config.media.enabled)
     }
 
-    pub(in crate::ui) fn set_widgets_collapsed(&mut self, collapsed: bool) {
-        self.widgets_collapsed = collapsed;
-        if self.panel.header.actions.focus_toggle.is_active() != collapsed {
-            // Mirror external collapse requests into the header toggle state
-            self.panel.header.actions.focus_toggle.set_active(collapsed);
+    pub(in crate::ui) fn set_widgets_collapsed(&self, collapsed: bool) {
+        let toggle = &self.panel.header.actions.focus_toggle;
+        // Config changes bypass the user click cooldown and must not queue a second change
+        if toggle.is_active() != collapsed {
+            toggle.block_signal(&self.widget_toggle_handler);
+            toggle.set_active(collapsed);
+            toggle.unblock_signal(&self.widget_toggle_handler);
         }
-        if self.panel.sections.widget_revealer.reveals_child() == collapsed {
-            self.panel
-                .sections
-                .widget_revealer
-                .set_reveal_child(!collapsed);
-        }
+        self.sync_widget_visibility();
+    }
+
+    pub(in crate::ui) fn sync_widget_visibility(&self) {
+        let expanded = !self.panel.header.actions.focus_toggle.is_active();
+        self.panel
+            .sections
+            .widget_revealer
+            .set_reveal_child(expanded);
         self.list
-            .set_empty_layout(!collapsed && self.has_any_widgets());
+            .set_empty_layout(expanded && self.has_any_widgets());
     }
 
     pub(in crate::ui) fn update_state(&mut self, state: unixnotis_core::ControlState) {
@@ -71,6 +76,9 @@ impl UiState {
                 .header
                 .activity
                 .refresh(self.list.arrival_times());
+        }
+        if !self.config.panel.count_visible {
+            return;
         }
         let counts = self.list.notification_counts();
         if self.last_count == Some(counts) {

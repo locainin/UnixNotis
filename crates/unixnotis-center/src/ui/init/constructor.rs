@@ -38,7 +38,9 @@ impl UiState {
         let widget_icon_resolver = icon_resolver_for_widgets(&init.config_path);
         let media = build_media_widget(&panel, &init);
         let extra_widgets = build_widget_sections(&panel, &init, &widget_icon_resolver);
-        list.set_empty_layout(has_visible_widget_section(&panel));
+        list.set_empty_layout(
+            !init.config.panel.widgets_collapsed && has_visible_widget_section(&panel),
+        );
 
         panel::header::actions::connect_dnd_toggle(
             &panel,
@@ -59,7 +61,7 @@ impl UiState {
             init.command_tx.clone(),
         );
         panel::header::actions::connect_close_button(&panel, init.command_tx.clone());
-        panel::header::search::connect_widget_collapse_toggle(
+        let widget_toggle_handler = panel::header::search::connect_widget_collapse_toggle(
             &panel.header.actions.focus_toggle,
             &panel.sections.widget_revealer,
             init.event_tx.clone(),
@@ -121,7 +123,7 @@ impl UiState {
             cards: extra_widgets.cards,
             command_tx: init.command_tx,
             event_tx: init.event_tx,
-            widgets_collapsed: false,
+            widget_toggle_handler,
             refresh_source: None,
             last_slow_refresh: None,
             // Reload notices preserve independent config and CSS failure identities

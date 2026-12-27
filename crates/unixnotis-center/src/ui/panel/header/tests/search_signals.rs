@@ -5,27 +5,24 @@ use std::time::{Duration, Instant};
 use gtk::prelude::*;
 
 use super::{
-    connect_filter_entry, connect_search_toggle, connect_widget_collapse_toggle, send_filter_event,
-    set_search_open,
+    connect_filter_entry, connect_search_toggle, connect_widget_collapse_toggle, set_search_open,
 };
 use crate::control::UiEvent;
 
-#[test]
-fn filter_event_sends_exact_query_without_waiting() {
-    let (event_tx, event_rx) = async_channel::bounded(1);
-
-    send_filter_event(&event_tx, "terminal".to_string());
-
-    let event = event_rx.try_recv().expect("filter event should be queued");
-    assert!(matches!(event, UiEvent::FilterChanged(query) if query == "terminal"));
-}
-
-#[test]
-fn filter_event_ignores_closed_channel() {
-    let (event_tx, event_rx) = async_channel::bounded(1);
-    drop(event_rx);
-
-    send_filter_event(&event_tx, "ignored".to_string());
+#[gtk::test]
+fn filter_change_releases_the_sender_on_shutdown() {
+    let entry = gtk::SearchEntry::new();
+    let (sender, receiver) = async_channel::bounded(1);
+    let observer = sender.clone();
+    drop(receiver);
+    connect_filter_entry(&entry, sender);
+    entry.emit_by_name::<()>("search-changed", &[]);
+    drop(entry);
+    let context = gtk::glib::MainContext::default();
+    while context.pending() {
+        context.iteration(false);
+    }
+    assert_eq!(observer.sender_count(), 1);
 }
 
 #[gtk::test]
@@ -40,14 +37,21 @@ fn stop_search_closes_revealer_and_clears_filter_immediately() {
 
     toggle.set_active(true);
     entry.set_text("urgent");
-    assert_eq!(next_filter(&event_rx), "urgent");
+    assert!(matches!(
+        next_header_event(&event_rx),
+        UiEvent::FilterChanged
+    ));
 
     entry.emit_stop_search();
 
+    assert!(toggle.is_sensitive());
     assert!(!toggle.is_active());
     assert!(!revealer.reveals_child());
     assert!(entry.text().is_empty());
-    assert_eq!(next_filter(&event_rx), "");
+    assert!(matches!(
+        next_header_event(&event_rx),
+        UiEvent::FilterChanged
+    ));
 }
 
 #[gtk::test]
@@ -137,7 +141,7 @@ fn stop_search_closes_a_preexisting_toggle_revealer_mismatch() {
 }
 
 #[gtk::test]
-fn widget_collapse_toggle_sends_the_accepted_state_and_rejects_a_burst() {
+fn widget_toggle_rejects_a_burst_and_requests_a_refresh() {
     let toggle = gtk::ToggleButton::new();
     let revealer = gtk::Revealer::new();
     revealer.set_transition_duration(180);
@@ -150,7 +154,10 @@ fn widget_collapse_toggle_sends_the_accepted_state_and_rejects_a_burst() {
 
     // The rejected edge rolls back immediately to the accepted visual state
     assert!(toggle.is_active());
-    assert!(next_widgets_collapsed(&event_rx));
+    assert!(matches!(
+        next_header_event(&event_rx),
+        UiEvent::WidgetsToggled
+    ));
 }
 
 #[gtk::test]
@@ -182,41 +189,69 @@ fn reduced_motion_widget_toggle_accepts_the_latest_state_without_a_cooldown() {
 
     assert!(!toggle.is_active());
     assert!(toggle.is_sensitive());
-    assert!(!next_widgets_collapsed(&event_rx));
+    assert!(matches!(
+        next_header_event(&event_rx),
+        UiEvent::WidgetsToggled
+    ));
+    assert!(event_rx.is_empty());
 }
 
-fn next_filter(event_rx: &async_channel::Receiver<UiEvent>) -> String {
+fn next_header_event(event_rx: &async_channel::Receiver<UiEvent>) -> UiEvent {
     let deadline = Instant::now() + Duration::from_secs(1);
+    let context = gtk::glib::MainContext::default();
     loop {
-        if let Ok(UiEvent::FilterChanged(filter)) = event_rx.try_recv() {
-            return filter;
-        }
-        let context = gtk::glib::MainContext::default();
         while context.pending() {
             context.iteration(false);
         }
-        assert!(
-            Instant::now() < deadline,
-            "search filter event should arrive before timeout"
-        );
+        if let Ok(event) = event_rx.try_recv() {
+            return event;
+        }
+        assert!(Instant::now() < deadline, "missing header event");
         std::thread::sleep(Duration::from_millis(1));
     }
 }
 
-fn next_widgets_collapsed(event_rx: &async_channel::Receiver<UiEvent>) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(1);
-    loop {
-        if let Ok(UiEvent::WidgetsCollapsed(collapsed)) = event_rx.try_recv() {
-            return collapsed;
-        }
-        let context = gtk::glib::MainContext::default();
+#[gtk::test]
+fn search_handlers_release_the_entry_after_panel_teardown() {
+    let search = super::build_panel_search(&unixnotis_core::PanelConfig::default());
+    let toggle = gtk::ToggleButton::new();
+    connect_search_toggle(
+        &toggle,
+        &search.revealer,
+        &search.entry,
+        Rc::new(Cell::new(false)),
+    );
+    let entry = search.entry.downgrade();
+    drop(toggle);
+    drop(search);
+    assert!(entry.upgrade().is_none());
+}
+
+#[gtk::test]
+fn a_busy_panel_queues_one_search_refresh_for_a_burst() {
+    let entry = gtk::SearchEntry::new();
+    let (sender, receiver) = async_channel::bounded(1);
+    sender
+        .try_send(UiEvent::RefreshWidgets)
+        .expect("fill channel");
+    connect_filter_entry(&entry, sender);
+    let context = gtk::glib::MainContext::default();
+
+    // Keep the channel full across separate turns of the GTK main loop
+    for _ in 0..3 {
+        entry.emit_by_name::<()>("search-changed", &[]);
         while context.pending() {
             context.iteration(false);
         }
-        assert!(
-            Instant::now() < deadline,
-            "widget collapse event should arrive before timeout"
-        );
-        std::thread::sleep(Duration::from_millis(1));
     }
+
+    assert!(matches!(receiver.try_recv(), Ok(UiEvent::RefreshWidgets)));
+    assert!(matches!(
+        next_header_event(&receiver),
+        UiEvent::FilterChanged
+    ));
+    while context.pending() {
+        context.iteration(false);
+    }
+    assert!(receiver.is_empty());
 }

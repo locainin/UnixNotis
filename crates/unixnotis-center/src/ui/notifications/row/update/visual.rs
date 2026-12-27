@@ -21,8 +21,7 @@ pub(super) fn apply_visual_state(
     super::layout::apply_notification_layout(row, data.presentation.layout);
     row.decoration.set_config(data.presentation.decoration);
     let is_critical = notification.urgency == Urgency::Critical as u8;
-    // The application header owns identity whenever block assembly provided one
-    let group_owns_identity = data.app_header_present;
+    let group_owns_identity = data.group_owns_identity();
     // Removing the hidden identity row also removes its old inter-row breathing room
     card.set_spacing(if group_owns_identity { 2 } else { 6 });
     // Theme changes update recycled rows without rebuilding the GTK child tree
@@ -62,9 +61,7 @@ pub(super) fn apply_visual_state(
     let layers = stack_layer_visibility(data.stack_depth);
     set_stack_layer_margins(
         &row.card_plate,
-        &row.stack_middle,
-        &row.stack_back,
-        data.collapsed_group_preview,
+        data.stack_depth > 0,
         data.collapsed_group_preview || data.expanded,
     );
     set_widget_visible_if_changed(&row.stack_middle, layers.middle);
