@@ -120,10 +120,12 @@ impl UiState {
             widget_toggle_handler,
             refresh_source: None,
             last_slow_refresh: None,
+            clock_due: None,
             // Reload notices preserve independent config and CSS failure identities
             reload_notices: super::super::reload::ReloadNoticeState::default(),
             _runtime: init.runtime,
         };
+        state.connect_panel_state_classes();
         state.sync_widget_sections(None);
         state.sync_widget_visibility();
         state

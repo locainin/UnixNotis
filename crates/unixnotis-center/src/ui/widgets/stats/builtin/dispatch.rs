@@ -1,22 +1,35 @@
 //! Built-in reader dispatch and stateful sample formatting
 
 use super::model::{BuiltinStat, BuiltinStatKind, BuiltinState};
+use super::worker::BuiltinSample;
 use super::{
     battery::read_battery, cpu::read_cpu_sample, load::read_loadavg, memory::read_memory,
     network::read_network,
 };
 
-impl BuiltinStat {
-    pub(in crate::ui::widgets::stats) fn read(&mut self) -> Option<String> {
-        match &mut self.kind {
-            BuiltinStatKind::Cpu => self.read_cpu(),
+impl BuiltinSample {
+    pub(in crate::ui::widgets::stats) fn read(mut stat: BuiltinStat) -> Self {
+        let mut battery = None;
+        let value = match &mut stat.kind {
+            BuiltinStatKind::Cpu => stat.read_cpu(),
             BuiltinStatKind::Memory => read_memory(),
             BuiltinStatKind::Load => read_loadavg(),
-            BuiltinStatKind::Battery => read_battery(),
-            BuiltinStatKind::Network { iface } => read_network(&mut self.state, iface),
+            BuiltinStatKind::Battery => {
+                let reading = read_battery();
+                battery = Some(reading.state);
+                reading.level
+            }
+            BuiltinStatKind::Network { iface } => read_network(&mut stat.state, iface),
+        };
+        Self {
+            stat,
+            value,
+            battery,
         }
     }
+}
 
+impl BuiltinStat {
     fn read_cpu(&mut self) -> Option<String> {
         let (total, idle) = read_cpu_sample()?;
         let usage = match &mut self.state {

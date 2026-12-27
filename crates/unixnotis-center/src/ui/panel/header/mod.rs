@@ -3,6 +3,7 @@
 pub(in crate::ui) mod actions;
 mod activity;
 mod build;
+mod clock;
 pub(in crate::ui) mod dnd;
 pub(in crate::ui) mod search;
 mod widgets;

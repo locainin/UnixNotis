@@ -68,6 +68,7 @@ fn media_widget_build_keeps_width_requests_in_the_panel_coordinate_space() {
     let config = MediaConfig::default();
     let shell = MediaShellConfig::from_config(&config);
     let parts = build_media_widget(
+        &gtk::Box::new(gtk::Orientation::Vertical, 0),
         &handle,
         Rc::new(RefCell::new(MediaSelection::default())),
         438,

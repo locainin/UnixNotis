@@ -281,9 +281,9 @@ fn media_card_classes_follow_playback_art_and_player_count_boundaries() {
         );
     }
 
-    set_class_state(&root, "test-state", true);
-    set_class_state(&root, "test-state", true);
+    assert!(set_class_state(&root, "test-state", true));
+    assert!(!set_class_state(&root, "test-state", true));
     assert!(root.has_css_class("test-state"));
-    set_class_state(&root, "test-state", false);
+    assert!(set_class_state(&root, "test-state", false));
     assert!(!root.has_css_class("test-state"));
 }

@@ -85,6 +85,8 @@ impl UiState {
             );
         }
         if stats_changed {
+            // The replacement may no longer include a battery reader
+            super::widgets::stats::clear_battery_state(&self.panel.root);
             replace_grid(
                 &mut self.stats,
                 &sections.stat_container,

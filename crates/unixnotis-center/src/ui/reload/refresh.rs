@@ -18,6 +18,9 @@ impl UiState {
         // Global refresh entry counter helps compare open vs settled churn
         perf_probe::refresh_widgets_called();
         let now = Instant::now();
+        if self.clock_due.is_some_and(|deadline| deadline <= now) {
+            self.clock_due = self.panel.refresh_heading(&self.config.panel);
+        }
         let fast_ms = self.config.widgets.refresh_interval_ms;
         let slow_ms = self.config.widgets.refresh_interval_slow_ms;
         if debug::allows(PanelDebugLevel::Verbose) {
@@ -143,6 +146,8 @@ impl UiState {
             toggle_delay,
             stat_delay,
             card_delay,
+            self.clock_due
+                .map(|deadline| deadline.saturating_duration_since(now)),
         ]
         .into_iter()
         .flatten()

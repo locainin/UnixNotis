@@ -147,8 +147,8 @@ impl NotificationList {
 
     pub(in crate::ui::notifications) fn update_empty_overlay(&self) {
         let is_empty = self.store.n_items() == 0;
-        let counts = self.notification_counts();
-        let text = if counts.filter_active && counts.total > 0 && counts.matching == 0 {
+        // The rebuilt store already reflects both filters, so avoid a second search pass
+        let text = if is_empty && self.filter_active() && self.total_count() > 0 {
             &self.no_matching_text
         } else {
             &self.empty_text

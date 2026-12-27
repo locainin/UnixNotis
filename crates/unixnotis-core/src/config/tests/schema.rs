@@ -44,3 +44,14 @@ fn non_table_configuration_root_is_rejected() {
 
     assert!(!error.is_empty());
 }
+
+#[test]
+fn clock_formats_are_checked_only_for_live_headings() {
+    let text = "[panel]\ntitle = '100%'\n";
+    assert!(deserialize_config(text).is_ok());
+    for (field, invalid) in [("title", "%"), ("subtitle", "%#z")] {
+        let input = format!("[panel]\nclock = true\n{field} = '{invalid}'");
+        let error = deserialize_config(&input).expect_err("invalid display format");
+        assert!(error.contains(&format!("panel.{field}")));
+    }
+}

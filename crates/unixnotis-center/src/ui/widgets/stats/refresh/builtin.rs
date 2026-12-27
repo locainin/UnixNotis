@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use gtk::glib;
 
-use super::super::{render::apply_cached_value, StatItem};
+use super::super::{render::apply_cached_value, style::apply_battery_state, StatItem};
 use crate::ui::widgets::stats::builtin::worker::{
     BuiltinJob, BuiltinSample, BuiltinWorker, SubmitOutcome,
 };
@@ -43,10 +43,17 @@ impl RefreshGroup {
         let sample = sample.unwrap_or(BuiltinSample {
             stat: self.stat,
             value: None,
+            battery: None,
+        });
+        // A direction change is visible even when the percentage stays constant
+        let power_changed = sample.battery.is_some_and(|state| {
+            self.items
+                .first()
+                .is_some_and(|item| apply_battery_state(item.root(), state))
         });
         let now = Instant::now();
         for item in self.items {
-            item.restore_builtin_sample(&sample, now, base_interval);
+            item.restore_builtin_sample(&sample, now, base_interval, power_changed);
         }
     }
 }
@@ -57,6 +64,7 @@ impl StatItem {
         sample: &BuiltinSample,
         now: Instant,
         base_interval: Duration,
+        power_changed: bool,
     ) {
         self.inflight.set(false);
         *self.builtin.borrow_mut() = Some(sample.stat.clone());
@@ -75,8 +83,10 @@ impl StatItem {
             }
             Some(value) => self.apply_value(value),
         };
-        self.refresh_backoff
-            .borrow_mut()
-            .note_success(now, base_interval, changed);
+        self.refresh_backoff.borrow_mut().note_success(
+            now,
+            base_interval,
+            changed || power_changed,
+        );
     }
 }

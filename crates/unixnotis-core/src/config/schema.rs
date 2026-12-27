@@ -35,6 +35,23 @@ pub(super) fn deserialize_config(contents: &str) -> Result<(Config, Vec<String>)
     })
     .map_err(|error| error.to_string())?;
     restore_brightness_optional_defaults(&mut config, missing_brightness_options);
+    if config.panel.clock {
+        // Trial rendering also catches parse-only directives such as %#z
+        for (field, pattern) in [
+            ("title", &config.panel.title),
+            ("subtitle", &config.panel.subtitle),
+        ] {
+            if chrono::DateTime::UNIX_EPOCH
+                .format(pattern)
+                .write_to(&mut String::new())
+                .is_err()
+            {
+                return Err(format!(
+                    "invalid clock format in panel.{field}, use %% for a literal percent sign"
+                ));
+            }
+        }
+    }
     Ok((config, ignored_keys))
 }
 

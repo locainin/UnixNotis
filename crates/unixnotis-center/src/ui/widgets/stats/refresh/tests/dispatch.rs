@@ -47,6 +47,7 @@ fn shared_readers_skip_hidden_and_busy_cards() {
     let cpu = groups.remove(&BuiltinStatKey::Cpu).expect("CPU reader");
     let sample = BuiltinSample {
         stat: cpu.stat.clone(),
+        battery: None,
         value: Some("42%".to_string()),
     };
     cpu.finish(Some(sample), Duration::from_secs(1));

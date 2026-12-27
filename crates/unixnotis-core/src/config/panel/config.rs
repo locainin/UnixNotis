@@ -30,6 +30,8 @@ pub struct PanelConfig {
     pub title: String,
     /// Secondary text shown below the main heading
     pub subtitle: String,
+    /// Format the title and subtitle as local time using strftime
+    pub clock: bool,
     /// Placeholder text shown in the panel search entry
     pub search_placeholder: String,
     /// GTK icon-theme name used by the UnixNotis-owned search magnifier
@@ -40,12 +42,16 @@ pub struct PanelConfig {
     pub count_visible: bool,
     /// Initial state of the quick settings area
     pub widgets_collapsed: bool,
-    /// Show the compact utility action row below the header
+    /// Place the utility controls beside the heading instead of below it
+    pub actions_in_header: bool,
+    /// Show the utility action row
     pub action_row_visible: bool,
     /// Interactive distribution of notification arrival times
     pub activity_strip: bool,
     /// Use the panel height as a ceiling for a content-sized notification list
     pub fit_content: bool,
+    /// Minimum feed height in logical pixels, capped by the space left below the controls
+    pub feed_min_height: u16,
     /// Disable panel motion effects without requiring GTK 4.20 media queries
     pub reduced_motion: bool,
     /// Duration of the search and quick settings reveal in milliseconds
@@ -129,6 +135,8 @@ impl Default for PanelConfig {
             no_matching_text: "NO MATCHING NOTIFICATIONS".to_string(),
             title: "Notifications".to_string(),
             subtitle: String::new(),
+            clock: false,
+            actions_in_header: false,
             search_placeholder: "Search app, title, or message".to_string(),
             search_magnifier_icon: "system-search-symbolic".to_string(),
             search_visible: false,
@@ -137,6 +145,7 @@ impl Default for PanelConfig {
             action_row_visible: true,
             activity_strip: false,
             fit_content: false,
+            feed_min_height: 148,
             reduced_motion: false,
             reveal_duration_ms: 180,
             notification_section_visible: false,

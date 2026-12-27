@@ -10,3 +10,4 @@ mod style;
 
 pub use grid::StatGrid;
 use model::StatItem;
+pub(in crate::ui) use style::clear_battery_state;

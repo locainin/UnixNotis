@@ -6,18 +6,37 @@
 use std::fs;
 use std::path::Path;
 
-pub(super) fn read_battery() -> Option<String> {
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::ui::widgets::stats) enum BatteryState {
+    #[default]
+    Neutral,
+    Charging,
+    Discharging,
+}
+
+#[derive(Default)]
+pub(super) struct BatteryReading {
+    pub(super) level: Option<String>,
+    pub(super) state: BatteryState,
+}
+
+pub(super) fn read_battery() -> BatteryReading {
     read_battery_from(Path::new("/sys/class/power_supply"))
 }
 
-fn read_battery_from(root: &Path) -> Option<String> {
+fn read_battery_from(root: &Path) -> BatteryReading {
+    let Ok(entries) = fs::read_dir(root) else {
+        return BatteryReading::default();
+    };
+    let mut charging = false;
+    let mut discharging = false;
     // Accumulate in a wider type so scaling a full u64 reading by 100 stays exact
     let mut totals = [(0_u128, 0_u128); 2];
     let mut capacity_sum = 0;
     let mut count = 0;
     let mut capacity_only = false;
 
-    for entry in fs::read_dir(root).ok()?.flatten() {
+    for entry in entries.flatten() {
         let path = entry.path();
         // A Bluetooth mouse can also appear here, but it cannot power the host
         let text = |key| fs::read_to_string(path.join(key)).ok();
@@ -27,6 +46,13 @@ fn read_battery_from(root: &Path) -> Option<String> {
             || value("present") == Some(0)
         {
             continue;
+        }
+
+        // Some drivers report direction without exposing capacity
+        match text("status").as_deref().map(str::trim) {
+            Some("Charging") => charging = true,
+            Some("Discharging") => discharging = true,
+            _ => {}
         }
 
         // Prefer energy and keep charge separate since their units cannot be added
@@ -52,15 +78,24 @@ fn read_battery_from(root: &Path) -> Option<String> {
         count += 1;
     }
 
+    // Opposing pack directions do not establish net power flow
+    let state = match (charging, discharging) {
+        (true, false) => BatteryState::Charging,
+        (false, true) => BatteryState::Discharging,
+        _ => BatteryState::Neutral,
+    };
     if count == 0 {
-        return None;
+        return BatteryReading { level: None, state };
     }
     // Weight comparable packs by size, otherwise give each readable pack one vote
     let level = match totals {
         [(now, full), (_, 0)] | [(_, 0), (now, full)] if !capacity_only => percent(now, full),
         _ => (capacity_sum + count / 2) / count,
     };
-    Some(format!("{level}%"))
+    BatteryReading {
+        level: Some(format!("{level}%")),
+        state,
+    }
 }
 
 const fn percent(now: u128, full: u128) -> u128 {

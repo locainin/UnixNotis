@@ -1,10 +1,42 @@
 //! Panel content and daemon-state synchronization
 
 use gtk::prelude::*;
+use unixnotis_core::hooks::panel_shell;
 
 use crate::ui::UiState;
 
+// Return whether the class changed so refresh scheduling can respond to transitions
+pub(in crate::ui) fn set_class_state(
+    widget: &impl IsA<gtk::Widget>,
+    class: &str,
+    enabled: bool,
+) -> bool {
+    if widget.has_css_class(class) == enabled {
+        return false;
+    }
+    if enabled {
+        widget.add_css_class(class);
+    } else {
+        widget.remove_css_class(class);
+    }
+    true
+}
+
 impl UiState {
+    pub(in crate::ui) fn connect_panel_state_classes(&self) {
+        // The list starts empty before the daemon sends its first snapshot
+        self.panel.root.add_css_class(panel_shell::EMPTY);
+        self.panel
+            .root
+            .connect_state_flags_changed(|root, previous| {
+                // Moving focus between controls keeps GTK's focus-within flag set
+                let focused = root.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+                if focused != previous.contains(gtk::StateFlags::FOCUS_WITHIN) {
+                    set_class_state(root, panel_shell::FOCUSED, focused);
+                }
+            });
+    }
+
     pub const fn panel_is_visible(&self) -> bool {
         self.panel_visible
     }
@@ -51,6 +83,8 @@ impl UiState {
             .dnd_toggle
             .set_active(state.dnd_enabled);
         self.dnd_guard.set(false);
+        // Apply the theme state only after the daemon confirms a change
+        set_class_state(&self.panel.root, panel_shell::DND, state.dnd_enabled);
         let expires_at = state
             .dnd_enabled
             .then_some(state.dnd_expires_at)
@@ -77,11 +111,15 @@ impl UiState {
                 .activity
                 .refresh(self.list.arrival_times());
         }
-        if !self.config.panel.count_visible {
-            return;
-        }
+        // Search and activity filters affect the panel even with the count label hidden
         let counts = self.list.notification_counts();
-        if self.last_count == Some(counts) {
+        set_class_state(&self.panel.root, panel_shell::EMPTY, counts.matching == 0);
+        set_class_state(
+            &self.panel.root,
+            panel_shell::HAS_CRITICAL,
+            counts.has_critical,
+        );
+        if !self.config.panel.count_visible || self.last_count == Some(counts) {
             return;
         }
         self.last_count = Some(counts);

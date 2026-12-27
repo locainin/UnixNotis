@@ -107,6 +107,7 @@ impl NotificationList {
             empty_text: config.empty_text,
             no_matching_text: config.no_matching_text,
             entries: std::collections::HashMap::new(),
+            critical_count: 0,
             active_order: std::collections::VecDeque::new(),
             history_order: std::collections::VecDeque::new(),
             group_expanded: std::collections::HashMap::new(),

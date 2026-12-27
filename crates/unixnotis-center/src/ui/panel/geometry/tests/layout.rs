@@ -36,7 +36,9 @@ fn height_from_percent_keeps_a_positive_floor() {
 
 #[test]
 fn fit_height_reserves_chrome_and_caps_short_displays() {
-    assert_eq!(super::feed_limits(1300, 300), (148, 1000));
-    assert_eq!(super::feed_limits(400, 300), (100, 100));
-    assert_eq!(super::feed_limits(250, 300), (1, 1));
+    let minimum = Config::default().panel.feed_min_height;
+    assert_eq!(super::feed_limits(400, 300, 0), (1, 100));
+    assert_eq!(super::feed_limits(1300, 300, minimum), (148, 1000));
+    assert_eq!(super::feed_limits(400, 300, minimum), (100, 100));
+    assert_eq!(super::feed_limits(250, 300, minimum), (1, 1));
 }
