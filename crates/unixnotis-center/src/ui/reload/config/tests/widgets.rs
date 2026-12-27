@@ -5,7 +5,7 @@ use super::support::state;
 
 #[gtk::test]
 fn reloaded_list_applies_explicit_empty_alignment() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut config = state.config.clone();
     config.panel.empty_text = "Nothing pending".to_string();
     config.panel.no_matching_text = "Nothing found".to_string();
@@ -23,7 +23,7 @@ fn reloaded_list_applies_explicit_empty_alignment() {
 
 #[gtk::test]
 fn widget_rebuild_starts_configured_watches_when_panel_is_open() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     state.panel_visible = true;
     let mut config = state.config.clone();
     config.widgets.toggles = vec![ToggleWidgetConfig {

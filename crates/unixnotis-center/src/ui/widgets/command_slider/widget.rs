@@ -8,9 +8,10 @@ use unixnotis_core::SliderWidgetConfig;
 
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
 use crate::ui::widgets::command_runtime::watch::CommandWatch;
+use crate::ui::widgets::refresh::RefreshGate;
 
 use super::refresh::{
-    request_refresh, SliderRefreshGate, SliderRefreshMeta, SliderRefreshRequest, SliderRefreshState,
+    request_refresh, SliderRefreshMeta, SliderRefreshRequest, SliderRefreshState,
 };
 use super::view::build_slider_widgets;
 
@@ -34,7 +35,7 @@ pub struct CommandSlider {
     // Generation token avoids stale async refresh races
     refresh_gen: Rc<Cell<u64>>,
     // Local gate keeps refresh bursts bounded
-    refresh_gate: SliderRefreshGate,
+    refresh_gate: RefreshGate,
     // Stable poll results back off so unchanged sliders do not drive panel wakeups
     refresh_backoff: Rc<RefCell<RefreshBackoff>>,
     // Optional watch command handle for event-driven refresh
@@ -49,7 +50,7 @@ impl CommandSlider {
         // Refresh generation only lives on the GTK main loop
         // Rc<Cell<_>> keeps this path lighter than Arc<AtomicU64>
         let refresh_gen = Rc::new(Cell::new(0_u64));
-        let refresh_gate = SliderRefreshGate::new();
+        let refresh_gate = RefreshGate::default();
         // Backoff is shared by direct refresh calls, watch callbacks, and scheduler due checks
         let refresh_backoff = Rc::new(RefCell::new(RefreshBackoff::default()));
         let refresh_meta = SliderRefreshMeta {

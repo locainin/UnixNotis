@@ -6,7 +6,7 @@ use crate::ui::test_state::state;
 
 #[gtk::test]
 fn failed_action_shows_feedback_and_completed_action_clears_it() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     assert!(!state.panel.action_notice.revealer.get_visible());
 
     state.handle_event(UiEvent::ActionFailed);
@@ -26,7 +26,7 @@ fn failed_action_shows_feedback_and_completed_action_clears_it() {
 
 #[gtk::test]
 fn seed_and_disconnect_clear_stale_action_feedback() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
 
     state.handle_event(UiEvent::ActionFailed);
     state.handle_event(UiEvent::Seed {

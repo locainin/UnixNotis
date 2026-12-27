@@ -1,4 +1,9 @@
-use super::should_emit_watch_event;
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
+
+use unixnotis_core::CommandSpec;
+
+use super::{needs_polling, should_emit_watch_event, start_command_watch, CommandWatch};
 
 #[test]
 fn pactl_watch_filters_to_sink_and_server() {
@@ -73,4 +78,20 @@ fn custom_watch_commands_are_not_filtered_like_known_monitors() {
         "my-nmcli-wrapper monitor",
         "NetworkManager is running"
     ));
+}
+
+#[gtk::test]
+fn exited_watch_is_removed_before_polling_resumes() {
+    crate::test_support::configure_command_test_root();
+    let watch = start_command_watch(&CommandSpec::direct("true", [] as [&str; 0]), || {})
+        .expect("watch should start");
+    let watch = RefCell::new(Some(watch));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while watch.borrow().as_ref().is_some_and(CommandWatch::is_active) && Instant::now() < deadline
+    {
+        std::thread::yield_now();
+    }
+
+    assert!(needs_polling(&watch));
+    assert!(watch.borrow().is_none());
 }

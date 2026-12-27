@@ -14,40 +14,10 @@ use unixnotis_core::{css::hooks, util, CommandSpec, PanelDebugLevel, ToggleBacke
 use super::super::command_runtime::run_command_capture_status_async;
 use super::rfkill::parse_rfkill_state;
 use crate::diagnostics::{panel_debug as debug, performance as perf_probe};
+use crate::ui::widgets::refresh::{next_refresh_generation, RefreshGate};
 
 // Staggered retry delays keep UI responsive without long-lived polling loops
 const TOGGLE_REFRESH_DELAYS_MS: &[u64] = &[0, 50, 100, 200, 400, 800];
-
-#[derive(Clone)]
-pub(super) struct ToggleRefreshGate {
-    // True while one state probe is already running
-    in_flight: Rc<Cell<bool>>,
-    // One trailing refresh is enough to cover watch bursts
-    pending: Rc<Cell<bool>>,
-}
-
-impl ToggleRefreshGate {
-    pub(super) fn new() -> Self {
-        Self {
-            in_flight: Rc::new(Cell::new(false)),
-            pending: Rc::new(Cell::new(false)),
-        }
-    }
-
-    fn begin_or_queue(&self) -> bool {
-        if self.in_flight.get() {
-            self.pending.set(true);
-            return false;
-        }
-        self.in_flight.set(true);
-        true
-    }
-
-    fn finish(&self) -> bool {
-        self.in_flight.set(false);
-        self.pending.replace(false)
-    }
-}
 
 pub(super) fn refresh_toggle_state(
     cmd: &CommandSpec,
@@ -55,13 +25,13 @@ pub(super) fn refresh_toggle_state(
     button: &gtk::ToggleButton,
     guard: &Rc<Cell<bool>>,
     refresh_gen: &Rc<Cell<u64>>,
-    refresh_gate: &ToggleRefreshGate,
+    refresh_gate: &RefreshGate,
 ) {
     // Bursty watch events only need one running probe and one trailing probe
     if !refresh_gate.begin_or_queue() {
         perf_probe::toggle_refresh_queued();
-        let cmd_snip = util::log_snippet(&cmd.display_lossy());
         debug::log(PanelDebugLevel::Verbose, || {
+            let cmd_snip = util::log_snippet(&cmd.display_lossy());
             format!("toggle refresh queued while in flight cmd=\"{cmd_snip}\"")
         });
         return;
@@ -77,56 +47,25 @@ pub(super) fn refresh_toggle_state(
     let guard = guard.clone();
     let refresh_gen = refresh_gen.clone();
     let refresh_gate = refresh_gate.clone();
-    let refresh_cmd = cmd.clone();
-    let cmd_snip = util::log_snippet(&cmd.display_lossy());
     debug::log(PanelDebugLevel::Verbose, || {
+        let cmd_snip = util::log_snippet(&cmd.display_lossy());
         format!("toggle refresh start cmd=\"{cmd_snip}\"")
     });
 
     glib::MainContext::default().spawn_local(async move {
-        // Single probe path is used for periodic refresh and watch-trigger refresh
-        let Some(active) = fetch_toggle_state(&cmd, backend, true).await else {
-            finish_toggle_refresh(
-                refresh_cmd,
-                backend,
-                button,
-                guard,
-                refresh_gen,
-                refresh_gate,
-            );
-            return;
-        };
-
-        // Drop stale result when a newer refresh has already started
-        if refresh_gen.get() != gen {
-            finish_toggle_refresh(
-                refresh_cmd,
-                backend,
-                button,
-                guard,
-                refresh_gen,
-                refresh_gate,
-            );
-            return;
+        let result = fetch_toggle_state(&cmd, backend, true).await;
+        if let Some(active) = result.filter(|_| refresh_gen.get() == gen) {
+            apply_toggle_state(&button, &guard, active);
         }
 
-        if button.is_active() != active {
-            // Guard blocks feedback loops through connect_toggled
-            guard.set(true);
-            perf_probe::toggle_state_write();
-            button.set_active(active);
-            guard.set(false);
+        // Failed and superseded probes must also release the gate
+        if refresh_gate.finish() {
+            debug::log(PanelDebugLevel::Verbose, || {
+                let cmd_snip = util::log_snippet(&cmd.display_lossy());
+                format!("toggle refresh consumed pending request cmd=\"{cmd_snip}\"")
+            });
+            refresh_toggle_state(&cmd, backend, &button, &guard, &refresh_gen, &refresh_gate);
         }
-        apply_active_class(&button, active);
-
-        finish_toggle_refresh(
-            refresh_cmd,
-            backend,
-            button,
-            guard,
-            refresh_gen,
-            refresh_gate,
-        );
     });
 }
 
@@ -179,14 +118,7 @@ pub(super) fn schedule_toggle_refresh_with_retry(
                 return;
             };
 
-            if button.is_active() != active {
-                // Apply corrected state without retriggering command dispatch
-                guard.set(true);
-                perf_probe::toggle_state_write();
-                button.set_active(active);
-                guard.set(false);
-            }
-            apply_active_class(&button, active);
+            apply_toggle_state(&button, &guard, active);
 
             if active == expected {
                 // Stop retrying once backend and UI agree
@@ -196,15 +128,22 @@ pub(super) fn schedule_toggle_refresh_with_retry(
     });
 }
 
-fn apply_active_class(button: &gtk::ToggleButton, active: bool) {
-    if active {
-        if !button.has_css_class(hooks::shared_state::ACTIVE) {
-            perf_probe::toggle_class_write();
-            button.add_css_class(hooks::shared_state::ACTIVE);
-        }
-    } else if button.has_css_class(hooks::shared_state::ACTIVE) {
+fn apply_toggle_state(button: &gtk::ToggleButton, guard: &Cell<bool>, active: bool) {
+    if button.is_active() != active {
+        // Programmatic changes must not dispatch another action through connect_toggled
+        guard.set(true);
+        perf_probe::toggle_state_write();
+        button.set_active(active);
+        guard.set(false);
+    }
+
+    if button.has_css_class(hooks::shared_state::ACTIVE) != active {
         perf_probe::toggle_class_write();
-        button.remove_css_class(hooks::shared_state::ACTIVE);
+        if active {
+            button.add_css_class(hooks::shared_state::ACTIVE);
+        } else {
+            button.remove_css_class(hooks::shared_state::ACTIVE);
+        }
     }
 }
 
@@ -263,31 +202,6 @@ async fn fetch_toggle_state(
     };
 
     Some(active)
-}
-
-fn finish_toggle_refresh(
-    cmd: CommandSpec,
-    backend: Option<ToggleBackend>,
-    button: gtk::ToggleButton,
-    guard: Rc<Cell<bool>>,
-    refresh_gen: Rc<Cell<u64>>,
-    refresh_gate: ToggleRefreshGate,
-) {
-    // One queued refresh is enough to bring the toggle back to the newest state
-    if refresh_gate.finish() {
-        let cmd_snip = util::log_snippet(&cmd.display_lossy());
-        debug::log(PanelDebugLevel::Verbose, || {
-            format!("toggle refresh consumed pending request cmd=\"{cmd_snip}\"")
-        });
-        refresh_toggle_state(&cmd, backend, &button, &guard, &refresh_gen, &refresh_gate);
-    }
-}
-
-fn next_refresh_generation(refresh_gen: &Rc<Cell<u64>>) -> u64 {
-    // Wrap naturally so very long sessions keep the same stale-result semantics
-    let next = refresh_gen.get().wrapping_add(1);
-    refresh_gen.set(next);
-    next
 }
 
 fn parse_toggle_state(output: &str) -> bool {

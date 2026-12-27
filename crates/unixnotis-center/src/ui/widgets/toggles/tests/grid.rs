@@ -50,3 +50,30 @@ fn stateless_toggle_command_resets_after_action() {
     ));
     assert!(!should_reset_after_action(None, Some(&state_cmd)));
 }
+
+#[gtk::test]
+fn only_toggles_with_state_commands_require_polling() {
+    use unixnotis_core::{IconAssetResolver, ToggleWidgetConfig, WidgetsConfig};
+
+    let resolver = IconAssetResolver::new(std::path::Path::new("."));
+    let grid = |config| {
+        super::ToggleGrid::new(
+            &WidgetsConfig {
+                toggles: vec![config],
+                toggle_columns: 1,
+                ..WidgetsConfig::default()
+            },
+            &resolver,
+        )
+        .expect("enabled toggle")
+    };
+    let mut config = ToggleWidgetConfig {
+        enabled: true,
+        toggle_cmd: Some(CommandSpec::direct("true", [] as [&str; 0])),
+        ..ToggleWidgetConfig::default()
+    };
+    assert!(!grid(config.clone()).needs_polling());
+
+    config.state_cmd = Some(CommandSpec::direct("printf", ["off"]));
+    assert!(grid(config).needs_polling());
+}

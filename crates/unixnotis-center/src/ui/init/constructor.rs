@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use unixnotis_core::{Config, PanelDebugLevel};
+use unixnotis_core::PanelDebugLevel;
 
-use super::super::{hyprland, icons, panel, widgets, UiState, UiStateInit};
+use super::super::{hyprland, icons, panel, UiState, UiStateInit};
 use super::builders::{
     build_media_widget, build_notification_list, build_widget_sections, has_visible_widget_section,
     icon_resolver_for_widgets,
@@ -16,11 +16,6 @@ use crate::diagnostics::panel_debug as debug;
 
 impl UiState {
     pub fn new(init: UiStateInit) -> Self {
-        if let Ok(config_dir) = Config::config_dir_for_path(&init.config_path) {
-            // Widget command helpers resolve relative scripts against the active config root
-            widgets::configure_command_config_dir(config_dir);
-        }
-
         // Build the panel widget tree first so child widgets can be attached safely
         let panel = panel::build::build_panel_widgets(&init.app, &init.config);
         let scroll_user_generation = Rc::new(Cell::new(0));

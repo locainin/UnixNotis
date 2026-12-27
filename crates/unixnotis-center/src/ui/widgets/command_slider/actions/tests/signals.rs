@@ -7,8 +7,9 @@ use unixnotis_core::{CommandSpec, SliderWidgetConfig};
 
 use super::{attach_icon_action, attach_scale_action};
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
-use crate::ui::widgets::command_slider::refresh::{SliderRefreshGate, SliderRefreshMeta};
+use crate::ui::widgets::command_slider::refresh::SliderRefreshMeta;
 use crate::ui::widgets::command_slider::view::build_slider_widgets;
+use crate::ui::widgets::refresh::RefreshGate;
 
 #[gtk::test]
 fn icon_action_adds_a_static_shell_when_toggle_command_is_absent() {
@@ -122,7 +123,7 @@ fn refresh_meta(icon_name: &str, icon_muted: Option<&str>) -> SliderRefreshMeta 
         refresh_gen: Rc::new(Cell::new(0)),
         icon_name: icon_name.to_string(),
         icon_muted: icon_muted.map(str::to_string),
-        gate: SliderRefreshGate::new(),
+        gate: RefreshGate::default(),
         backoff: Rc::new(RefCell::new(RefreshBackoff::default())),
     }
 }

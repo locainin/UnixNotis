@@ -5,7 +5,7 @@ use super::support::{same_widget, state};
 
 #[gtk::test]
 fn reloaded_panel_applies_copy_and_widget_density() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut config = state.config.clone();
     config.panel.title = "Operations".to_string();
     config.panel.subtitle = "Live state".to_string();
@@ -34,7 +34,7 @@ fn reloaded_panel_applies_copy_and_widget_density() {
 #[gtk::test]
 fn reloaded_panel_applies_visibility_placement_and_widget_order_edges() {
     let new_state = state;
-    let mut state = new_state();
+    let (_config_dir, mut state) = new_state();
     let mut config = state.config.clone();
     config.panel.subtitle.clear();
     config.panel.search_visible = false;
@@ -84,7 +84,7 @@ fn reloaded_panel_applies_visibility_placement_and_widget_order_edges() {
         .expect("widget stack should keep configured sections");
     assert!(same_widget(&first, &state.panel.sections.card_container));
 
-    let mut hidden_state = new_state();
+    let (_hidden_dir, mut hidden_state) = new_state();
     hidden_state.apply_reloaded_panel(&config);
     assert!(!hidden_state.panel.header.actions.search_toggle.is_active());
     assert!(!hidden_state.panel.header.search.revealer.reveals_child());
@@ -92,7 +92,7 @@ fn reloaded_panel_applies_visibility_placement_and_widget_order_edges() {
 
 #[gtk::test]
 fn reload_enables_configured_search_in_toggle_and_revealer() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut config = state.config.clone();
     assert!(!state.panel.header.actions.search_toggle.is_active());
     assert!(!state.panel.header.search.revealer.reveals_child());
@@ -106,7 +106,7 @@ fn reload_enables_configured_search_in_toggle_and_revealer() {
 
 #[gtk::test]
 fn panel_reload_updates_search_icons_and_clear_visibility_from_live_text() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut config = state.config.clone();
     config.panel.search_visible = true;
     config.panel.search_placeholder = "Filter alerts".to_string();
@@ -138,7 +138,7 @@ fn panel_reload_updates_search_icons_and_clear_visibility_from_live_text() {
 
 #[gtk::test]
 fn panel_close_and_reopen_keep_transient_search_closed() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     state.apply_panel_request(PanelRequest::open());
     state.panel.header.actions.search_toggle.set_active(true);
     state.panel.header.search.entry.set_text("urgent");
@@ -157,7 +157,7 @@ fn panel_close_and_reopen_keep_transient_search_closed() {
 
 #[gtk::test]
 fn reveal_settings_update_live_and_release_a_blocked_toggle() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut config = state.config.clone();
     config.panel = unixnotis_core::Config::parse("[panel]\nreveal_duration_ms = 450")
         .expect("reveal duration")

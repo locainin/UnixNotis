@@ -6,7 +6,7 @@ use crate::ui::test_state::state;
 
 #[gtk::test]
 fn default_panel_keeps_live_rows_and_removes_closed_rows_without_history() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let active = notification(1, "Messages");
     let key = active.key();
 

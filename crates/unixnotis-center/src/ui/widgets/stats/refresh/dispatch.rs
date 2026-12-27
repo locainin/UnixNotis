@@ -1,92 +1,60 @@
-//! Statistic card source dispatch and scheduling gates
+//! Dispatch each due card once and share built-in readings across matching cards
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 use unixnotis_core::PanelDebugLevel;
 
-use super::super::{StatItem, StatSourceRef};
+use super::super::builtin::BuiltinStatKey;
+use super::super::StatItem;
+use super::builtin::RefreshGroup;
 use crate::diagnostics::panel_debug as debug;
 use crate::ui::widgets::command_runtime::backoff::INFLIGHT_REFRESH_RECHECK;
-use crate::ui::widgets::stats::builtin::{BuiltinStat, BuiltinStatKey};
 
-impl StatItem {
-    pub(in crate::ui::widgets::stats) fn has_builtin_source(&self) -> bool {
-        self.config.plugin.is_none() && self.builtin.borrow().is_some()
-    }
-
-    pub(in crate::ui::widgets::stats) fn is_grouped_builtin(
-        &self,
-        now: Instant,
-        force: bool,
-    ) -> bool {
-        if !self.has_builtin_source() || !self.root.is_visible() {
-            return false;
-        }
-
-        if self.inflight.get() {
-            // Groups keep their own in-flight guard
-            return true;
-        }
-
-        self.refresh_backoff.borrow().should_refresh(now, force)
-    }
-
-    pub(in crate::ui::widgets::stats) fn take_builtin_refresh(
-        &self,
-        now: Instant,
-        force: bool,
-    ) -> Option<(BuiltinStatKey, BuiltinStat)> {
-        if !self.root.is_visible()
-            || self.config.plugin.is_some()
-            || !self.refresh_backoff.borrow().should_refresh(now, force)
-            || self.inflight.get()
+pub(super) fn dispatch_refreshes(
+    items: &[StatItem],
+    now: Instant,
+    base_interval: Duration,
+    force: bool,
+) -> HashMap<BuiltinStatKey, RefreshGroup> {
+    let mut groups = HashMap::new();
+    for item in items {
+        // A forced refresh can bypass backoff but must never overlap a pending sample
+        if !item.root.is_visible()
+            || item.inflight.get()
+            || !item.refresh_backoff.borrow().should_refresh(now, force)
         {
-            return None;
-        }
-
-        let builtin = self.builtin.borrow_mut().take()?;
-        self.inflight.set(true);
-        Some((builtin.key(), builtin))
-    }
-
-    pub(in crate::ui::widgets::stats) fn refresh(&self, base_interval: Duration, force: bool) {
-        if !self.root.is_visible() {
-            return;
-        }
-        let now = Instant::now();
-        if !self.refresh_backoff.borrow().should_refresh(now, force) {
-            return;
+            continue;
         }
         debug::log(PanelDebugLevel::Verbose, || {
-            format!("stat refresh: {}", self.config.label)
+            format!("stat refresh: {}", item.config.label)
         });
-        if self.inflight.get() {
-            return;
-        }
-        match self.source() {
-            StatSourceRef::Plugin(plugin) => self.refresh_plugin(plugin, base_interval),
-            StatSourceRef::Builtin(builtin) => self.refresh_builtin(builtin, base_interval),
-            StatSourceRef::Command(command) => self.refresh_command(command, base_interval),
-            StatSourceRef::Missing => self.refresh_missing(base_interval),
+
+        if let Some(plugin) = &item.config.plugin {
+            item.refresh_plugin(plugin, base_interval);
+        } else if let Some(stat) = item.builtin.borrow_mut().take() {
+            // Returning a sample restores the reader and releases each card's in-flight flag
+            item.inflight.set(true);
+            groups
+                .entry(stat.key())
+                .or_insert_with(|| RefreshGroup {
+                    stat,
+                    items: Vec::new(),
+                })
+                .items
+                .push(item.clone());
+        } else if let Some(command) = &item.config.cmd {
+            item.refresh_command(command, base_interval);
+        } else {
+            item.refresh_missing(base_interval);
         }
     }
+    groups
+}
 
-    fn source(&self) -> StatSourceRef<'_> {
-        if let Some(plugin) = self.config.plugin.as_ref() {
-            // Plugin configuration always has source precedence
-            return StatSourceRef::Plugin(plugin);
-        }
-        if let Some(builtin) = self.builtin.borrow_mut().take() {
-            return StatSourceRef::Builtin(builtin);
-        }
-        self.config
-            .cmd
-            .as_ref()
-            .map_or(StatSourceRef::Missing, StatSourceRef::Command)
-    }
-
-    pub(in crate::ui::widgets::stats) fn refresh_missing(&self, base_interval: Duration) {
+impl StatItem {
+    fn refresh_missing(&self, base_interval: Duration) {
         // Missing sources settle on the placeholder without spinning
         let changed = self.apply_value("n/a");
         self.refresh_backoff

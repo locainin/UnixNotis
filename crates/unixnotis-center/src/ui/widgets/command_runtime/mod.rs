@@ -11,10 +11,6 @@ mod exec;
 mod plan;
 mod queue;
 
-#[cfg(test)]
-#[path = "tests/support.rs"]
-mod test_support;
-
 pub(in crate::ui::widgets) use action::run_action_command_with_completion;
 pub(in crate::ui::widgets) use capture::{
     run_command_capture_async, run_command_capture_status_async,
@@ -23,4 +19,4 @@ pub(in crate::ui::widgets) use capture::{
 pub(in crate::ui::widgets) use exec::kill_process_group;
 pub(in crate::ui::widgets) use plan::{resolve_command_plan, CommandKind, CommandPlan};
 
-pub use capture::configure_command_config_dir;
+pub use exec::set_command_config_dir;

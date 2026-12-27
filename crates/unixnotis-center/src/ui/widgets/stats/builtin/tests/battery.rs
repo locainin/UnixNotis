@@ -1,11 +1,12 @@
 //! Battery reader tests
 
-use super::super::tests::support::{write_device, TempDir};
 use super::read_battery_from;
+use std::fs;
+use std::path::Path;
 
 #[test]
 fn battery_energy_values_are_weighted_by_full_capacity() {
-    let temp = TempDir::new("unixnotis-battery-energy");
+    let temp = tempfile::tempdir().expect("battery fixture");
     write_device(
         temp.path(),
         "BAT0",
@@ -34,7 +35,7 @@ fn battery_energy_values_are_weighted_by_full_capacity() {
 
 #[test]
 fn battery_mixed_units_fall_back_to_reported_capacity() {
-    let temp = TempDir::new("unixnotis-battery-mixed");
+    let temp = tempfile::tempdir().expect("battery fixture");
     write_device(
         temp.path(),
         "BAT0",
@@ -65,7 +66,7 @@ fn battery_mixed_units_fall_back_to_reported_capacity() {
 
 #[test]
 fn battery_reader_skips_devices_reported_as_absent() {
-    let temp = TempDir::new("unixnotis-battery-absent");
+    let temp = tempfile::tempdir().expect("battery fixture");
     write_device(
         temp.path(),
         "BAT0",
@@ -78,4 +79,12 @@ fn battery_reader_skips_devices_reported_as_absent() {
     );
 
     assert!(read_battery_from(temp.path()).is_none());
+}
+
+fn write_device(root: &Path, name: &str, entries: &[(&str, &str)]) {
+    let device_path = root.join(name);
+    fs::create_dir_all(&device_path).expect("device directory creation failed");
+    for (file, contents) in entries {
+        fs::write(device_path.join(file), contents).expect("device file write failed");
+    }
 }

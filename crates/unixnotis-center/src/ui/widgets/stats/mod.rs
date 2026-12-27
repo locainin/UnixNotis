@@ -9,4 +9,4 @@ mod render;
 mod style;
 
 pub use grid::StatGrid;
-use model::{StatItem, StatSourceRef};
+use model::StatItem;

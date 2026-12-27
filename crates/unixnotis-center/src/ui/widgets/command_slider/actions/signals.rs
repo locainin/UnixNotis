@@ -15,6 +15,7 @@ use super::super::view::build_icon_shell;
 use super::schedule::schedule_command;
 use crate::diagnostics::panel_debug as debug;
 use crate::ui::widgets::command_runtime::run_action_command_with_completion;
+use crate::ui::widgets::refresh::next_refresh_generation;
 
 pub(in super::super) fn attach_icon_action(
     root: &gtk::Box,
@@ -100,9 +101,7 @@ pub(in super::super) fn attach_scale_action(
 
         // A user change supersedes any read that started before this interaction
         // Its completion may otherwise snap the slider back before the write finishes
-        refresh_meta_for_set
-            .refresh_gen
-            .set(refresh_meta_for_set.refresh_gen.get().wrapping_add(1));
+        next_refresh_generation(&refresh_meta_for_set.refresh_gen);
         let value = scale.value();
         // Local label echo keeps dragging responsive before the debounced command finishes
         label_clone.set_text(&format_display_value(value));

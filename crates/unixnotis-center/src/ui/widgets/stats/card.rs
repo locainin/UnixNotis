@@ -71,7 +71,7 @@ impl StatItem {
         };
 
         Self {
-            config,
+            config: std::rc::Rc::new(config),
             root: card,
             value_label,
             builtin: std::rc::Rc::new(std::cell::RefCell::new(builtin)),

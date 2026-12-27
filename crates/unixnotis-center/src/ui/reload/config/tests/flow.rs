@@ -1,14 +1,16 @@
 use std::fs;
 
 use gtk::prelude::*;
-use unixnotis_core::{EmptyStateAlignment, Margins, ToggleWidgetConfig};
+use unixnotis_core::{
+    CardWidgetConfig, EmptyStateAlignment, Margins, StatWidgetConfig, ToggleWidgetConfig,
+};
 
 use super::super::outcome::ConfigReloadOutcome;
 use super::support::{state, write_config};
 
 #[gtk::test]
 fn reload_config_applies_valid_file_and_rejects_malformed_replacement() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let mut reloaded = state.config.clone();
     reloaded.panel.title = "Reloaded from disk".to_string();
     reloaded.panel.footer_label = "Ready".to_string();
@@ -83,7 +85,7 @@ fn reload_config_applies_valid_file_and_rejects_malformed_replacement() {
 
 #[gtk::test]
 fn enabling_media_without_a_runtime_handle_keeps_the_empty_section_hidden() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     assert!(state.media_handle.is_none());
     assert!(!state.panel.sections.media_container.get_visible());
 
@@ -98,7 +100,7 @@ fn enabling_media_without_a_runtime_handle_keeps_the_empty_section_hidden() {
 
 #[gtk::test]
 fn live_panel_defaults_change_only_when_the_setting_changes() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     fs::write(
         &state.config_path,
         "[panel]\nwidgets_collapsed = true\ncount_visible = false\nsearch_visible = true",
@@ -132,7 +134,7 @@ fn live_panel_defaults_change_only_when_the_setting_changes() {
 
 #[gtk::test]
 fn disabling_activity_resets_a_hidden_time_filter_and_refreshes_visible_totals() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     state.panel_visible = true;
     state.config.panel.activity_strip = true;
     state.list.seed(
@@ -151,4 +153,39 @@ fn disabling_activity_resets_a_hidden_time_filter_and_refreshes_visible_totals()
     ));
     assert_eq!(state.panel.header.count.text(), "1");
     assert!(!state.list.notification_counts().filter_active);
+}
+
+#[gtk::test]
+fn grid_spacing_reloads_for_every_widget_kind() {
+    let (_config_dir, mut state) = state();
+    let mut config = state.config.clone();
+    // Use command-free cells to keep the reload independent of host programs
+    config.widgets.toggles.push(ToggleWidgetConfig {
+        enabled: true,
+        ..ToggleWidgetConfig::default()
+    });
+    config.widgets.stats.push(StatWidgetConfig {
+        enabled: true,
+        ..StatWidgetConfig::default()
+    });
+    config.widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        ..CardWidgetConfig::default()
+    });
+    for spacing in [13, 0] {
+        config.widgets.grid_spacing = spacing;
+        write_config(&state.config_path, &config);
+        assert!(matches!(
+            state.reload_config(),
+            ConfigReloadOutcome::Applied { .. }
+        ));
+        for grid in [
+            state.toggles.as_ref().expect("toggle grid").root(),
+            state.stats.as_ref().expect("stat grid").root(),
+            state.cards.as_ref().expect("card grid").root(),
+        ] {
+            assert_eq!(grid.column_spacing(), spacing);
+            assert_eq!(grid.row_spacing(), spacing);
+        }
+    }
 }

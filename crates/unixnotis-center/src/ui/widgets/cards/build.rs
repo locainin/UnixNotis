@@ -4,8 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
+use super::super::grid::build_grid;
 use gtk::prelude::*;
 use gtk::Align;
+use unixnotis_core::WidgetsConfig;
 use unixnotis_core::{css::hooks, CardLayout, CardWidgetConfig, IconAssetResolver};
 
 use super::super::icon_image::image_from_icon_config;
@@ -14,40 +16,19 @@ use super::{CardGrid, CardItem};
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
 
 impl CardGrid {
-    pub fn new(
-        configs: &[CardWidgetConfig],
-        columns: usize,
-        icon_resolver: &IconAssetResolver,
-    ) -> Option<Self> {
-        let mut items = Vec::new();
-        for config in configs {
-            if !config.enabled {
-                continue;
-            }
-            // Preserve config ordering so cards stay in user-defined sequence
-            items.push(CardItem::new(config.clone(), icon_resolver));
-        }
-        if items.is_empty() {
-            // Skip allocation when all cards are disabled
-            return None;
-        }
-
-        let root = gtk::FlowBox::new();
-        root.add_css_class(hooks::info_card::GRID);
-        root.set_selection_mode(gtk::SelectionMode::None);
-        let columns = flowbox_columns(columns);
-        root.set_max_children_per_line(columns);
-        root.set_min_children_per_line(columns);
-        root.set_row_spacing(8);
-        root.set_column_spacing(8);
-        root.set_halign(Align::Fill);
-        root.set_hexpand(true);
-
-        for item in &items {
-            // Insert in config order for deterministic rendering
-            root.insert(&item.root, -1);
-        }
-
+    pub fn new(widgets: &WidgetsConfig, icon_resolver: &IconAssetResolver) -> Option<Self> {
+        let items: Vec<_> = widgets
+            .cards
+            .iter()
+            .filter(|config| config.enabled)
+            .map(|config| CardItem::new(config.clone(), icon_resolver))
+            .collect();
+        let root = build_grid(
+            hooks::info_card::GRID,
+            widgets.card_columns,
+            widgets.grid_spacing,
+            items.iter().map(|item| &item.root),
+        )?;
         Some(Self { root, items })
     }
 
@@ -68,15 +49,6 @@ impl CardGrid {
             .filter_map(|item| item.next_refresh_in(now))
             .min()
     }
-
-    pub fn is_due(&self, now: Instant) -> bool {
-        self.next_refresh_in(now)
-            .is_some_and(|delay| delay.is_zero())
-    }
-}
-
-fn flowbox_columns(columns: usize) -> u32 {
-    u32::try_from(columns.max(1)).unwrap_or(u32::MAX)
 }
 
 impl CardItem {

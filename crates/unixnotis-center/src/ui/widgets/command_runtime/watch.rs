@@ -1,5 +1,6 @@
 //! Watcher lifecycle helpers for long-running widget commands
 
+use std::cell::RefCell;
 use std::io::{self, BufRead};
 use std::process::Child;
 use std::rc::Rc;
@@ -14,8 +15,8 @@ use unixnotis_core::{util, CommandSpec, PanelDebugLevel};
 
 use crate::diagnostics::{panel_debug as debug, performance as perf_probe};
 
+use super::exec::spawn_watch_command;
 use super::watch_reaper::enqueue_watch_cleanup;
-use super::{resolve_command_plan, CommandKind};
 
 pub(in crate::ui::widgets) struct CommandWatch {
     // Command string retained for diagnostics during shutdown
@@ -28,6 +29,17 @@ pub(in crate::ui::widgets) struct CommandWatch {
     task: Option<glib::JoinHandle<()>>,
     // Tracks whether the watch process is still emitting events
     active: Arc<AtomicBool>,
+}
+
+pub(in crate::ui::widgets) fn needs_polling(handle: &RefCell<Option<CommandWatch>>) -> bool {
+    let mut watch = handle.borrow_mut();
+    if watch.as_ref().is_some_and(CommandWatch::is_active) {
+        return false;
+    }
+
+    // Release an exited watcher so the next activation can start a new one
+    watch.take();
+    true
 }
 
 impl Drop for CommandWatch {
@@ -62,11 +74,10 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
         format!("watch start: {snippet}")
     });
 
-    let plan = resolve_command_plan(cmd, CommandKind::Slow);
     let cmd_string = cmd.display_lossy();
     let cmd_for_thread = cmd_string.clone();
     // Spawn watch command with stdout piped so events can be consumed
-    let mut child = match plan.spawn_watch_command(cmd) {
+    let mut child = match spawn_watch_command(cmd) {
         Ok(child) => child,
         Err(err) => {
             let snippet = util::log_snippet(&cmd.display_lossy());

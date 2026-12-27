@@ -7,7 +7,7 @@ use super::support::{enable_missing_panel_layer_fixture, state, write_config};
 
 #[gtk::test]
 fn accepted_reload_clears_rejected_config_notice() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     fs::write(&state.config_path, "[panel\ntitle = broken").expect("broken config");
     let _outcome = state.reload_config();
     assert!(state.panel.reload_notice.revealer.reveals_child());
@@ -33,7 +33,7 @@ fn accepted_reload_clears_rejected_config_notice() {
 
 #[gtk::test]
 fn dismissed_reload_notice_stays_hidden_until_failure_fingerprint_changes() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     fs::write(&state.config_path, "[panel\ntitle = first").expect("first broken config");
     let _outcome = state.reload_config();
     assert!(state.panel.reload_notice.revealer.reveals_child());
@@ -51,7 +51,7 @@ fn dismissed_reload_notice_stays_hidden_until_failure_fingerprint_changes() {
 
 #[gtk::test]
 fn changed_css_failure_reopens_after_the_previous_failure_was_dismissed() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     enable_missing_panel_layer_fixture(&mut state);
     let first_report = state.reload_css();
     assert!(first_report.read_failures().count() > 1);
@@ -76,7 +76,7 @@ fn changed_css_failure_reopens_after_the_previous_failure_was_dismissed() {
 
 #[gtk::test]
 fn successful_css_only_reload_does_not_clear_config_rejection_notice() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     let theme_paths = state
         .config
         .resolve_theme_paths_from(state.config_path.parent().expect("config parent"));
@@ -101,7 +101,7 @@ fn successful_css_only_reload_does_not_clear_config_rejection_notice() {
 
 #[gtk::test]
 fn css_failure_cannot_replace_an_active_config_rejection() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     enable_missing_panel_layer_fixture(&mut state);
     fs::write(&state.config_path, "[panel\ntitle = broken").expect("broken config");
     let _outcome = state.reload_config();
@@ -121,7 +121,7 @@ fn css_failure_cannot_replace_an_active_config_rejection() {
 
 #[gtk::test]
 fn css_reload_notice_summarizes_multiple_unreadable_layers() {
-    let mut state = state();
+    let (_config_dir, mut state) = state();
     enable_missing_panel_layer_fixture(&mut state);
     let report = state.reload_css();
 

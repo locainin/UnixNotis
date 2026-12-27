@@ -1,8 +1,8 @@
 use std::io::ErrorKind;
 use std::time::Duration;
 
-use super::super::test_support::configure_command_test_root;
 use super::{run_command_capture_async, run_command_capture_with_timeout_async};
+use crate::test_support::configure_command_test_root;
 use unixnotis_core::CommandSpec;
 
 #[test]

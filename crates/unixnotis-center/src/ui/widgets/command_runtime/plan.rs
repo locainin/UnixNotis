@@ -1,12 +1,9 @@
 //! Command classification and execution budgets
 
-use std::io;
-use std::process::Child;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use unixnotis_core::CommandSpec;
 
 use super::command_parse::is_probably_slow;
-use super::exec::build_command;
 
 const FAST_TIMEOUT_MS: u64 = 350;
 const SLOW_TIMEOUT_MS: u64 = 800;
@@ -53,18 +50,6 @@ impl CommandPlan {
         );
         let jitter_ms = (nanos % (SLOW_JITTER_MS * 1_000_000)) / 1_000_000;
         Duration::from_millis(jitter_ms)
-    }
-
-    pub(in crate::ui::widgets) fn spawn_watch_command(
-        &self,
-        cmd: &CommandSpec,
-    ) -> io::Result<Child> {
-        // Watch commands keep stdout open while stderr stays detached from refresh wakeups
-        let mut command = build_command(cmd);
-        command
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null());
-        command.spawn()
     }
 
     pub(super) const fn with_timeout(self, timeout: Duration) -> Self {

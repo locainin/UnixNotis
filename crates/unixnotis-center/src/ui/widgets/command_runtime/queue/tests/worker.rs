@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
-use super::super::super::test_support::configure_command_test_root;
 use super::{
     dispatch_ready_job, should_warn_queue_full_from, CommandJob, CommandKind, CommandPlan,
     CommandWorker,
 };
+use crate::test_support::configure_command_test_root;
 use unixnotis_core::CommandSpec;
 
 fn job(cmd: &str, kind: CommandKind) -> CommandJob {

@@ -1,61 +1,11 @@
 //! Media configuration reload tests
 
-use std::fs;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-
 use gtk::prelude::*;
-use unixnotis_core::{hooks, Config, MediaLayout};
-use unixnotis_ui::css::CssManager;
+use unixnotis_core::{hooks, MediaLayout};
 
-use crate::control::{UiCommand, UiEvent};
-use crate::media::{MediaCommand, MediaHandle, MediaInfo};
-use crate::ui::{UiState, UiStateInit};
-
-static APP_ID: AtomicUsize = AtomicUsize::new(0);
-
-fn media_state() -> UiState {
-    let serial = APP_ID.fetch_add(1, Ordering::Relaxed);
-    let app = gtk::Application::builder()
-        .application_id(format!("dev.unixnotis.media.config.test{serial}"))
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("test application should register");
-
-    let mut config = Config::default();
-    // Unrelated widgets stay disabled so this test owns only the media subtree
-    config.widgets.volume.enabled = false;
-    config.widgets.brightness.enabled = false;
-    config.widgets.toggles.clear();
-    config.widgets.stats.clear();
-    config.widgets.cards.clear();
-
-    let config_dir = std::env::temp_dir().join(format!(
-        "unixnotis-media-config-test-{}-{serial}",
-        std::process::id(),
-    ));
-    fs::create_dir_all(&config_dir).expect("test config directory should exist");
-    let config_path = config_dir.join("config.toml");
-    let theme_paths = config.resolve_theme_paths_from(&config_dir);
-    let css = CssManager::new_panel(theme_paths, config.theme.clone());
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel::<UiCommand>(8);
-    let (event_tx, _event_rx) = async_channel::bounded::<UiEvent>(8);
-    let runtime = Arc::new(tokio::runtime::Runtime::new().expect("test runtime should build"));
-    let (media_tx, _media_rx) = tokio::sync::mpsc::channel::<MediaCommand>(8);
-    let media_handle = MediaHandle::connected(media_tx, runtime.handle().clone());
-
-    UiState::new(UiStateInit {
-        app,
-        config,
-        config_path,
-        command_tx,
-        css,
-        event_tx,
-        media_handle: Some(media_handle),
-        runtime,
-    })
-}
+use crate::control::UiEvent;
+use crate::media::MediaInfo;
+use crate::ui::test_state::media_state;
 
 fn sample_media(title: &str) -> MediaInfo {
     MediaInfo {
@@ -92,7 +42,7 @@ fn find_label_with_class(root: &gtk::Widget, class_name: &str) -> Option<gtk::La
 
 #[gtk::test]
 fn structural_media_reload_replaces_the_existing_shell() {
-    let mut state = media_state();
+    let (_config_dir, mut state) = media_state();
     state.panel_visible = true;
     state.handle_event(UiEvent::MediaUpdated(vec![sample_media("Playing")]));
     let original = state
@@ -127,7 +77,7 @@ fn structural_media_reload_replaces_the_existing_shell() {
 fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
     const LONG_TITLE: &str = "A title that must overflow the configured four character lane";
 
-    let mut state = media_state();
+    let (_config_dir, mut state) = media_state();
     state
         .media
         .as_mut()
@@ -161,7 +111,7 @@ fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
 
 #[gtk::test]
 fn hidden_media_keeps_only_the_latest_snapshot_and_forgets_disabled_players() {
-    let mut state = media_state();
+    let (_config_dir, mut state) = media_state();
     state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First")]));
     state.handle_event(UiEvent::MediaUpdated(Vec::new()));
     assert!(state.pending_media.as_ref().is_some_and(Vec::is_empty));
@@ -180,7 +130,7 @@ fn hidden_media_keeps_only_the_latest_snapshot_and_forgets_disabled_players() {
 
 #[gtk::test]
 fn clearing_visible_media_resets_navigation_and_selection() {
-    let mut state = media_state();
+    let (_config_dir, mut state) = media_state();
     state.panel_visible = true;
     state.handle_event(UiEvent::MediaUpdated(vec![
         sample_media("First"),

@@ -1,32 +1,42 @@
-use super::ToggleRefreshGate;
+use crate::ui::widgets::refresh::RefreshGate;
 
-#[test]
-fn refresh_gate_queues_one_trailing_refresh() {
-    let gate = ToggleRefreshGate::new();
+#[gtk::test]
+fn refresh_applies_active_class_without_dispatching_an_action() {
+    use gtk::prelude::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+    use unixnotis_core::{css::hooks, CommandSpec};
 
-    assert!(gate.begin_or_queue());
-    assert!(!gate.begin_or_queue());
-    assert!(gate.finish());
-}
+    let button = gtk::ToggleButton::new();
+    let guard = Rc::new(Cell::new(false));
+    let signal_guard = guard.clone();
+    let dispatched = Rc::new(Cell::new(false));
+    let signal_dispatched = dispatched.clone();
+    button.connect_toggled(move |_| {
+        if !signal_guard.get() {
+            signal_dispatched.set(true);
+        }
+    });
 
-#[test]
-fn refresh_gate_clears_pending_after_finish() {
-    let gate = ToggleRefreshGate::new();
+    let gate = RefreshGate::default();
+    super::refresh_toggle_state(
+        &CommandSpec::direct("printf", ["active"]),
+        None,
+        &button,
+        &guard,
+        &Rc::new(Cell::new(0)),
+        &gate,
+    );
 
-    assert!(gate.begin_or_queue());
-    assert!(!gate.begin_or_queue());
-    assert!(gate.finish());
-    assert!(!gate.finish());
-    assert!(gate.begin_or_queue());
-}
-
-#[test]
-fn refresh_gate_does_not_stack_multiple_pending_runs() {
-    let gate = ToggleRefreshGate::new();
-
-    assert!(gate.begin_or_queue());
-    assert!(!gate.begin_or_queue());
-    assert!(!gate.begin_or_queue());
-    assert!(gate.finish());
-    assert!(!gate.finish());
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !button.is_active() && Instant::now() < deadline {
+        glib::MainContext::default().iteration(false);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(button.is_active());
+    assert!(button.has_css_class(hooks::shared_state::ACTIVE));
+    assert!(!guard.get());
+    assert!(!dispatched.get());
+    assert!(!gate.is_in_flight());
 }

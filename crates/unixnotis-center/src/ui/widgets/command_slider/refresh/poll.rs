@@ -4,27 +4,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use super::gate::SliderRefreshGate;
 use crate::ui::widgets::command_runtime::backoff::{RefreshBackoff, INFLIGHT_REFRESH_RECHECK};
-use crate::ui::widgets::command_runtime::watch::CommandWatch;
-
-pub(super) fn needs_polling(watch_handle: &RefCell<Option<CommandWatch>>) -> bool {
-    let mut handle = watch_handle.borrow_mut();
-    if let Some(watch) = handle.as_ref() {
-        // If the watch command exited, fall back to polling and allow a new watch later
-        if !watch.is_active() {
-            handle.take();
-            return true;
-        }
-        return false;
-    }
-
-    true
-}
+use crate::ui::widgets::command_runtime::watch::{needs_polling, CommandWatch};
+use crate::ui::widgets::refresh::RefreshGate;
 
 pub(in super::super) fn next_poll_in(
     watch_handle: &RefCell<Option<CommandWatch>>,
-    refresh_gate: &SliderRefreshGate,
+    refresh_gate: &RefreshGate,
     refresh_backoff: &Rc<RefCell<RefreshBackoff>>,
     now: Instant,
     base_interval: Duration,

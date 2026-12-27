@@ -1,4 +1,4 @@
-//! Individual built-in refresh handling
+//! Submit one sample per source and restore every waiting card
 
 use std::time::{Duration, Instant};
 
@@ -10,84 +10,73 @@ use crate::ui::widgets::stats::builtin::worker::{
 };
 use crate::ui::widgets::stats::builtin::BuiltinStat;
 
-impl StatItem {
-    pub(super) fn refresh_builtin(&self, builtin: BuiltinStat, base_interval: Duration) {
-        self.inflight.set(true);
+pub(super) struct RefreshGroup {
+    pub(super) stat: BuiltinStat,
+    pub(super) items: Vec<StatItem>,
+}
+
+impl RefreshGroup {
+    pub(super) fn refresh(self, base_interval: Duration) {
         let (tx, rx) = async_channel::bounded(1);
-        let fallback = builtin.clone();
-        let worker = BuiltinWorker::global();
-
-        match worker.submit(BuiltinJob {
-            stat: builtin,
+        // Keep the original reader until a replacement arrives from the worker
+        let outcome = BuiltinWorker::global().submit(BuiltinJob {
+            stat: self.stat.clone(),
             respond: tx,
-        }) {
-            SubmitOutcome::Submitted => {}
-            SubmitOutcome::QueueFull => {
-                // Queue pressure remains non-blocking on the GTK thread
-                self.restore_builtin_error(fallback, base_interval);
-                return;
-            }
-            SubmitOutcome::WorkerUnavailable => {
-                // Inline fallback keeps built-in cards available after startup failure
-                self.restore_builtin_sample(BuiltinSample::read(fallback), base_interval);
-                return;
-            }
-        }
-
-        let item = self.clone();
-        glib::MainContext::default().spawn_local(async move {
-            // Restore reader state on every exit path
-            let result = rx.recv().await;
-            let Ok(sample) = result else {
-                item.restore_builtin_error(fallback, base_interval);
-                return;
-            };
-            item.restore_builtin_sample(sample, base_interval);
         });
+        match outcome {
+            SubmitOutcome::Submitted => {
+                glib::MainContext::default().spawn_local(async move {
+                    self.finish(rx.recv().await.ok(), base_interval);
+                });
+            }
+            SubmitOutcome::QueueFull => self.finish(None, base_interval),
+            SubmitOutcome::WorkerUnavailable => {
+                // Only startup failure falls back to a synchronous sample
+                let sample = BuiltinSample::read(self.stat.clone());
+                self.finish(Some(sample), base_interval);
+            }
+        }
     }
 
-    pub(in crate::ui::widgets::stats) fn restore_builtin_error(
+    pub(super) fn finish(self, sample: Option<BuiltinSample>, base_interval: Duration) {
+        // A full queue and a dropped response both leave the original reader available for retry
+        let sample = sample.unwrap_or(BuiltinSample {
+            stat: self.stat,
+            value: None,
+        });
+        let now = Instant::now();
+        for item in self.items {
+            item.restore_builtin_sample(&sample, now, base_interval);
+        }
+    }
+}
+
+impl StatItem {
+    fn restore_builtin_sample(
         &self,
-        builtin: BuiltinStat,
+        sample: &BuiltinSample,
+        now: Instant,
         base_interval: Duration,
     ) {
         self.inflight.set(false);
-        *self.builtin.borrow_mut() = Some(builtin);
-        self.refresh_backoff
-            .borrow_mut()
-            .note_error(Instant::now(), base_interval);
-    }
-
-    pub(in crate::ui::widgets::stats) fn restore_builtin_sample(
-        &self,
-        sample: BuiltinSample,
-        base_interval: Duration,
-    ) {
-        let BuiltinSample { stat, value } = sample;
-        let Some(value) = value else {
-            // Reader failure preserves the last good value and uses error backoff
-            apply_cached_value(&self.value_label, &self.last_value);
-            self.restore_builtin_error(stat, base_interval);
-            return;
+        *self.builtin.borrow_mut() = Some(sample.stat.clone());
+        let changed = match sample.value.as_deref() {
+            None => {
+                apply_cached_value(&self.value_label, &self.last_value);
+                self.refresh_backoff
+                    .borrow_mut()
+                    .note_error(now, base_interval);
+                return;
+            }
+            // A reader warming up has no delta yet, but does not need error backoff
+            Some("") => {
+                apply_cached_value(&self.value_label, &self.last_value);
+                false
+            }
+            Some(value) => self.apply_value(value),
         };
-
-        self.inflight.set(false);
-        *self.builtin.borrow_mut() = Some(stat);
-        if value.is_empty() {
-            apply_cached_value(&self.value_label, &self.last_value);
-            self.refresh_backoff
-                .borrow_mut()
-                .note_success(Instant::now(), base_interval, false);
-            return;
-        }
-
-        let changed = self.last_value.borrow().as_deref() != Some(value.as_str());
-        if changed {
-            self.value_label.set_text(&value);
-            *self.last_value.borrow_mut() = Some(value);
-        }
         self.refresh_backoff
             .borrow_mut()
-            .note_success(Instant::now(), base_interval, changed);
+            .note_success(now, base_interval, changed);
     }
 }
