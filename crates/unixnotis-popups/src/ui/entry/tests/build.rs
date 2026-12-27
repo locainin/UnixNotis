@@ -1,14 +1,9 @@
 use super::{connect_close_action, connect_hover_events};
-use crate::dbus::UiEvent;
-use crate::ui::entry::activation::connect_default_action;
-use gtk::prelude::*;
-use unixnotis_core::{
-    Action, AttributionReason, InlineReply, InlineReplyPolicy, NotificationAttribution,
-    NotificationImage, NotificationView, PopupTransition,
-};
-
 use crate::dbus::UiCommand;
-use crate::ui::entry::presentation::PopupEntryViewModel;
+use crate::dbus::UiEvent;
+use crate::ui::entry::support::notification;
+use gtk::prelude::*;
+use unixnotis_core::PopupTransition;
 
 #[gtk::test]
 fn popup_transition_uses_configured_type_and_duration() {
@@ -55,56 +50,6 @@ fn close_button_dispatches_only_the_notification_dismissal() {
         UiCommand::Dismiss(key) => assert_eq!(key, notification.key()),
         command => panic!("unexpected command: {command:?}"),
     }
-}
-
-#[gtk::test]
-fn exact_default_action_adds_card_click_handling() {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let mut view = notification();
-    view.actions.push(Action {
-        key: "default".to_string(),
-        label: "Open".to_string(),
-    });
-    let model = PopupEntryViewModel::for_notification_at(&view, 1_000);
-
-    connect_default_action(&root, view.key(), &model, &command_tx);
-
-    assert_eq!(root.observe_controllers().n_items(), 2);
-    assert!(root.is_focusable());
-}
-
-#[gtk::test]
-fn blank_default_action_still_adds_card_click_handling() {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let mut view = notification();
-    view.actions.push(Action {
-        key: "default".to_string(),
-        label: String::new(),
-    });
-    let model = PopupEntryViewModel::for_notification_at(&view, 1_000);
-
-    connect_default_action(&root, view.key(), &model, &command_tx);
-
-    assert_eq!(root.observe_controllers().n_items(), 2);
-    assert!(root.is_focusable());
-}
-
-#[gtk::test]
-fn nondefault_action_does_not_make_the_whole_card_clickable() {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
-    let mut view = notification();
-    view.actions.push(Action {
-        key: "details".to_string(),
-        label: "Details".to_string(),
-    });
-    let model = PopupEntryViewModel::for_notification_at(&view, 1_000);
-
-    connect_default_action(&root, view.key(), &model, &command_tx);
-
-    assert_eq!(root.observe_controllers().n_items(), 0);
 }
 
 #[gtk::test]
@@ -181,35 +126,6 @@ fn saturated_hover_queue_coalesces_to_one_final_pointer_state() {
         event_rx.try_recv().is_err(),
         "coalescing must not leave more pointer sends waiting"
     );
-}
-
-pub(super) fn notification() -> NotificationView {
-    NotificationView {
-        id: 31,
-        generation: 1,
-        app_name: "Example".to_string(),
-        attribution: NotificationAttribution::verified(
-            "Example",
-            "Example",
-            "org.example.App",
-            "example-app",
-            AttributionReason::ExactSystemExecutable,
-            "exact system executable",
-            "system-app:org.example.App".to_string(),
-        ),
-        summary: "Example".to_string(),
-        body: String::new(),
-        actions: Vec::new(),
-        inline_reply: InlineReply::default(),
-        inline_reply_policy: InlineReplyPolicy::Allow,
-        urgency: 1,
-        category: String::new(),
-        is_transient: false,
-        received_at_unix_seconds: 1_000,
-        image: NotificationImage::default(),
-        popup_decision: unixnotis_core::PopupDecisionRecord::default(),
-        popup_hide_after_ms: 0,
-    }
 }
 
 #[gtk::test]

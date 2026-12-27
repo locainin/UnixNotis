@@ -23,7 +23,8 @@ pub(super) struct ReplySubmission<'widget> {
 }
 
 pub(super) fn submit_reply(submission: ReplySubmission<'_>) {
-    let Some(text) = bounded_reply_text(&submission.entry.text()) else {
+    let draft = submission.entry.text();
+    let Some(text) = bounded_reply_text(&draft) else {
         return;
     };
     // One shared cell closes the near-simultaneous Enter and click race
@@ -40,7 +41,7 @@ pub(super) fn submit_reply(submission: ReplySubmission<'_>) {
         UiCommand::Reply {
             id: submission.id,
             generation: submission.generation,
-            text,
+            text: text.to_owned(),
             outcome,
         },
     );
@@ -51,27 +52,23 @@ pub(super) fn submit_reply(submission: ReplySubmission<'_>) {
     let error = submission.error.clone();
     let submitted = Rc::clone(submission.submitted);
     gtk::glib::MainContext::default().spawn_local(async move {
-        let result = result.await;
+        let result = result.await.unwrap_or_else(|_| {
+            Err("Notification service did not return a reply result".to_string())
+        });
         // Keep both activation paths locked until the daemon returns the final result
         submitted.set(false);
         entry.set_sensitive(true);
         match result {
-            Ok(Ok(())) => {
+            Ok(()) => {
                 // Successful delivery clears local text and returns to the compact card
                 entry.set_text("");
                 send.set_sensitive(false);
                 error.set_visible(false);
                 revealer.set_reveal_child(false);
             }
-            Ok(Err(message)) => {
+            Err(message) => {
                 // A transport or daemon rejection keeps the draft available for correction
                 error.set_text(&message);
-                error.set_visible(true);
-                send.set_sensitive(bounded_reply_text(&entry.text()).is_some());
-                entry.grab_focus();
-            }
-            Err(_) => {
-                error.set_text("Notification service did not return a reply result");
                 error.set_visible(true);
                 send.set_sensitive(bounded_reply_text(&entry.text()).is_some());
                 entry.grab_focus();
@@ -80,10 +77,10 @@ pub(super) fn submit_reply(submission: ReplySubmission<'_>) {
     });
 }
 
-pub(super) fn bounded_reply_text(value: &str) -> Option<String> {
+pub(super) fn bounded_reply_text(value: &str) -> Option<&str> {
     let value = value.trim();
     (!value.is_empty() && value.len() <= MAX_REPLY_BYTES && !value.contains(['\0', '\r', '\n']))
-        .then(|| value.to_string())
+        .then_some(value)
 }
 
 pub(super) fn cancel_reply(

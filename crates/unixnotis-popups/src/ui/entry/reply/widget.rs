@@ -10,23 +10,26 @@ use super::lifecycle::{
     bounded_reply_text, cancel_reply, submit_reply, ReplySubmission, MAX_REPLY_CHARS,
 };
 use crate::dbus::UiCommand;
-use crate::ui::entry::activation::mark_interactive;
-use crate::ui::entry::presentation::{PopupEntryViewModel, PopupKind, ReplyPresentation};
+use unixnotis_ui::presentation::default_activation::mark_interactive;
+use unixnotis_ui::presentation::{NotificationKind, NotificationPresentation, ReplyPresentation};
 
 pub(in crate::ui::entry) fn build_inline_reply(
     notification: &NotificationView,
-    view: &PopupEntryViewModel,
+    view: &NotificationPresentation,
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
     duration_ms: u32,
 ) -> Option<gtk::Box> {
-    if view.kind != PopupKind::Communication || view.trust.reply != ReplyPresentation::Available {
+    if view.kind != NotificationKind::Communication
+        || view.trust.reply != ReplyPresentation::Available
+    {
         return None;
     }
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 4);
     root.add_css_class("unixnotis-popup-inline-reply");
     mark_interactive(&root);
-    let reveal = gtk::Button::with_label(reply_label(notification));
+    let hints = &notification.inline_reply;
+    let reveal = gtk::Button::with_label(label_or(&hints.label, "Reply"));
     reveal.add_css_class("unixnotis-popup-action");
     root.append(&reveal);
 
@@ -39,9 +42,9 @@ pub(in crate::ui::entry) fn build_inline_reply(
     let entry = gtk::Entry::new();
     entry.set_hexpand(true);
     entry.set_max_length(MAX_REPLY_CHARS);
-    entry.set_placeholder_text(Some(reply_placeholder(notification)));
+    entry.set_placeholder_text(Some(label_or(&hints.placeholder, "Write a reply")));
     entry.add_css_class("unixnotis-popup-reply-entry");
-    let send = gtk::Button::with_label(reply_submit_label(notification));
+    let send = gtk::Button::with_label(label_or(&hints.submit_label, "Send"));
     send.set_sensitive(false);
     send.add_css_class("unixnotis-popup-action");
     let cancel = gtk::Button::with_label("Cancel");
@@ -125,44 +128,33 @@ fn connect_submission(
     submitted: &Rc<Cell<bool>>,
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
 ) {
-    let click_entry = entry.clone();
-    let click_revealer = revealer.clone();
-    let click_send = send.clone();
-    let click_error = error.clone();
-    let click_submitted = Rc::clone(submitted);
-    let click_tx = command_tx.clone();
     let id = notification.id;
     let generation = notification.generation;
-    send.connect_clicked(move |_| {
+    let command_tx = command_tx.clone();
+    let submitted = Rc::clone(submitted);
+    let error = error.clone();
+    // The entry owns the send button through validation and keyboard activation
+    // The button must not retain either the entry or its parent revealer
+    let input = entry.downgrade();
+    let revealer = revealer.downgrade();
+    send.connect_clicked(move |send| {
+        let (Some(entry), Some(revealer)) = (input.upgrade(), revealer.upgrade()) else {
+            return;
+        };
         submit_reply(ReplySubmission {
             id,
             generation,
-            entry: &click_entry,
-            revealer: &click_revealer,
-            send: &click_send,
-            error: &click_error,
-            submitted: &click_submitted,
-            command_tx: &click_tx,
+            entry: &entry,
+            revealer: &revealer,
+            send,
+            error: &error,
+            submitted: &submitted,
+            command_tx: &command_tx,
         });
     });
 
-    let activate_revealer = revealer.clone();
-    let activate_send = send.clone();
-    let activate_error = error.clone();
-    let activate_submitted = Rc::clone(submitted);
-    let activate_tx = command_tx.clone();
-    entry.connect_activate(move |entry| {
-        submit_reply(ReplySubmission {
-            id,
-            generation,
-            entry,
-            revealer: &activate_revealer,
-            send: &activate_send,
-            error: &activate_error,
-            submitted: &activate_submitted,
-            command_tx: &activate_tx,
-        });
-    });
+    let send = send.clone();
+    entry.connect_activate(move |_| send.emit_clicked());
 }
 
 fn connect_cancel(
@@ -172,55 +164,32 @@ fn connect_cancel(
     error: &gtk::Label,
     submitted: &Rc<Cell<bool>>,
 ) {
-    let cancel_entry = entry.clone();
-    let cancel_revealer = revealer.clone();
-    let cancel_error = error.clone();
-    let cancel_submitted = Rc::clone(submitted);
+    let input = entry.downgrade();
+    let revealer = revealer.downgrade();
+    let error = error.clone();
+    let submitted = Rc::clone(submitted);
     cancel.connect_clicked(move |_| {
-        cancel_reply(
-            &cancel_entry,
-            &cancel_revealer,
-            &cancel_error,
-            &cancel_submitted,
-        );
+        if let (Some(entry), Some(revealer)) = (input.upgrade(), revealer.upgrade()) {
+            cancel_reply(&entry, &revealer, &error, &submitted);
+        }
     });
 
-    let key_revealer = revealer.clone();
-    let key_error = error.clone();
-    let key_submitted = Rc::clone(submitted);
+    let cancel = cancel.clone();
     let controller = gtk::EventControllerKey::new();
-    controller.connect_key_pressed(move |controller, key, _, _| {
+    controller.connect_key_pressed(move |_, key, _, _| {
         if key != gtk::gdk::Key::Escape {
             return gtk::glib::Propagation::Proceed;
         }
-        if let Some(entry) = controller.widget().and_downcast::<gtk::Entry>() {
-            cancel_reply(&entry, &key_revealer, &key_error, &key_submitted);
-        }
+        cancel.emit_clicked();
         gtk::glib::Propagation::Stop
     });
     entry.add_controller(controller);
 }
 
-fn reply_label(notification: &NotificationView) -> &str {
-    if notification.inline_reply.label.trim().is_empty() {
-        "Reply"
+fn label_or<'a>(label: &'a str, fallback: &'static str) -> &'a str {
+    if label.trim().is_empty() {
+        fallback
     } else {
-        &notification.inline_reply.label
-    }
-}
-
-fn reply_placeholder(notification: &NotificationView) -> &str {
-    if notification.inline_reply.placeholder.trim().is_empty() {
-        "Write a reply"
-    } else {
-        &notification.inline_reply.placeholder
-    }
-}
-
-fn reply_submit_label(notification: &NotificationView) -> &str {
-    if notification.inline_reply.submit_label.trim().is_empty() {
-        "Send"
-    } else {
-        &notification.inline_reply.submit_label
+        label
     }
 }

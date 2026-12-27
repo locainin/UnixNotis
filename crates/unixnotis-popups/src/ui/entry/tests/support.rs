@@ -5,8 +5,8 @@ use unixnotis_core::{
 
 pub(super) fn notification() -> NotificationView {
     NotificationView {
-        id: 7,
-        generation: 11,
+        id: 41,
+        generation: 3,
         app_name: "Example".to_string(),
         attribution: NotificationAttribution::verified(
             "Example",
