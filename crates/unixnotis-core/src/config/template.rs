@@ -5,6 +5,10 @@ use toml_edit::DocumentMut;
 
 use super::Config;
 
+const GROUPING: &str =
+    "# Group by app with \"collapsed\" or \"expanded\", or show individual cards with \"flat\"\n";
+const TRANSITIONS: &str = "# Choose fade, slide_up, slide_down, slide_left, slide_right or none\n";
+
 const HEADER: &str = "# Check edits with `noticenterctl config check`
 # Omitted settings use built-in defaults. Each [section] can appear only once
 ";
@@ -13,7 +17,7 @@ const HEADER: &str = "# Check edits with `noticenterctl config check`
 ///
 /// # Errors
 ///
-/// Returns an error if the popup anchor cannot be serialized
+/// Returns an error if a layout choice cannot be serialized
 pub fn render_starter_config_toml() -> Result<String> {
     let config = Config::default();
     Ok(format!(
@@ -25,6 +29,12 @@ width = {}
 height = {}
 search_visible = {}
 reduced_motion = {}
+# Set to true to start with quick settings collapsed
+widgets_collapsed = {}
+
+[panel.notification_layout]
+{GROUPING}grouping = {}
+row_spacing = {}
 
 [popups]
 # Try "top-left", "bottom-left" or "bottom-right"
@@ -33,6 +43,7 @@ max_visible = {}
 # Default lifetime in milliseconds for notifications without a requested timeout
 default_timeout_ms = {}
 pause_on_hover = {}
+{TRANSITIONS}transition = {}
 
 [sound]
 enabled = {}
@@ -51,10 +62,14 @@ max_entries = {}
         config.panel.height,
         config.panel.search_visible,
         config.panel.reduced_motion,
+        config.panel.widgets_collapsed,
+        toml::Value::try_from(config.panel.notification_layout.grouping)?,
+        config.panel.notification_layout.row_spacing,
         toml::Value::try_from(config.popups.anchor)?,
         config.popups.max_visible,
         config.popups.default_timeout_ms,
         config.popups.pause_on_hover,
+        toml::Value::try_from(config.popups.transition)?,
         config.sound.enabled,
         config.history.max_entries,
     ))
@@ -64,7 +79,7 @@ max_entries = {}
 ///
 /// # Errors
 ///
-/// Returns an error if serialization fails or the panel settings are missing
+/// Returns an error if serialization fails or a documented setting is missing
 pub fn render_default_config_toml(config: &Config) -> Result<String> {
     let serialized = toml::to_string_pretty(config).context("serialize default config")?;
     let mut document = serialized.parse::<DocumentMut>()?;
@@ -72,18 +87,46 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
     if config.rules.is_empty() {
         document.remove("rules");
     }
-    let panel = document
-        .get_mut("panel")
-        .and_then(toml_edit::Item::as_table_mut)
-        .context("missing panel settings")?;
-
     // Attach comments to keys so a matching substring inside a user value is never edited
-    for (field, comment) in [
-        ("height", "# Vertical size as a percent of usable monitor height after margins\n# Exact pixel height override for advanced users\n# height_override = 1487\n"),
-        ("reduced_motion", "# Disable panel animation and moving text\n"),
+    for (section, field, comment) in [
+        (
+            "panel",
+            "height",
+            "# Vertical size as a percent of usable monitor height after margins\n# Exact pixel height override for advanced users\n# height_override = 1487\n",
+        ),
+        ("panel", "widgets_collapsed", "# Set to true to start with quick settings collapsed\n"),
+        ("panel", "count_visible", "# Show the notification count beside the title\n"),
+        ("panel", "reduced_motion", "# Disable panel animation and moving text, including popup transitions\n"),
+        ("panel", "reveal_duration_ms", "# Search and quick settings reveal duration, from 0 to 5000 milliseconds\n"),
+        ("panel.notification_layout", "grouping", GROUPING),
+        (
+            "panel.notification_layout",
+            "stack_layers",
+            "# Rear cards behind a collapsed group, from 0 to 2\n",
+        ),
+        (
+            "panel.notification_layout",
+            "row_spacing",
+            "# Space below headers and cards, from 0 to 32 logical pixels\n",
+        ),
+        ("popups", "transition", TRANSITIONS),
+        (
+            "popups",
+            "avatar_size",
+            "# Conversation avatars use 16 to 96 logical pixels, or 0 to hide\n",
+        ),
     ] {
-        panel.key_mut(field).with_context(|| format!("missing panel.{field}"))?
-            .leaf_decor_mut().set_prefix(comment);
+        let table = section
+            .split('.')
+            .try_fold(document.as_table_mut(), |table, name| {
+                table.get_mut(name)?.as_table_mut()
+            })
+            .with_context(|| format!("missing {section} settings"))?;
+        table
+            .key_mut(field)
+            .with_context(|| format!("missing {section}.{field}"))?
+            .leaf_decor_mut()
+            .set_prefix(comment);
     }
     Ok(format!("{HEADER}\n{document}"))
 }

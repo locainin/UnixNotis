@@ -180,7 +180,7 @@ async fn notification_server_sound_dispatch_reports_accepted_and_blocked_outcome
     config.sound.enabled = true;
     config.sound.default_name = Some("message-new".to_string());
     let state = daemon_state_with_config(config).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state, scheduler);
     let notification = notification_with_id(9);
 
@@ -332,7 +332,7 @@ fn conversation_avatar_wire_image_is_stored_with_the_avatar_role_and_bound() {
 #[tokio::test]
 async fn ingest_notify_stores_notifications_and_returns_assigned_ids() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -387,7 +387,7 @@ async fn drop_all_returns_an_id_then_emits_one_content_free_close_lifecycle() {
         .lock()
         .await
         .add_inhibitor("test-owner".to_string(), "privacy".to_string(), 0);
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -426,7 +426,7 @@ async fn drop_all_returns_an_id_then_emits_one_content_free_close_lifecycle() {
 #[tokio::test]
 async fn ingest_notify_schedules_expiration_for_positive_transient_timeout() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -477,7 +477,7 @@ async fn ingest_notify_expires_ordinary_positive_timeout() {
     let mut config = Config::default();
     config.history.max_entries = 10;
     let state = daemon_state_with_config(config).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -519,7 +519,7 @@ async fn ingest_notify_expires_ordinary_positive_timeout() {
 #[tokio::test]
 async fn default_popup_display_timeout_does_not_archive_the_active_notification() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -555,7 +555,7 @@ async fn default_popup_display_timeout_does_not_archive_the_active_notification(
 #[tokio::test]
 async fn ingest_notify_emits_notification_added_signal() {
     let state = daemon_state_for_test(false).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();
@@ -599,7 +599,7 @@ async fn ingest_notify_emits_control_close_for_evicted_active_notification() {
     let mut config = Config::default();
     config.history.max_active = 1;
     let state = daemon_state_with_config(config).await;
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     let server = NotificationServer::new(state.clone(), scheduler);
     let message = notify_header_message();
     let header = message.header();

@@ -37,7 +37,7 @@ pub(super) async fn run_event_loop(
             Ok(connection) => connection,
             Err(err) => {
                 retry_log.warn_or_debug(&err, "failed to connect media runtime to session bus");
-                let _ = sender.send(UiEvent::MediaCleared).await;
+                let _ = sender.send(UiEvent::MediaUpdated(Vec::new())).await;
                 tokio::time::sleep(backoff.next_sleep()).await;
                 continue;
             }
@@ -50,7 +50,7 @@ pub(super) async fn run_event_loop(
         }
 
         // Dropping the session clears every stale proxy before another generation is accepted
-        let _ = sender.send(UiEvent::MediaCleared).await;
+        let _ = sender.send(UiEvent::MediaUpdated(Vec::new())).await;
         tokio::time::sleep(backoff.next_sleep()).await;
     }
 }

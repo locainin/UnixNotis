@@ -201,7 +201,7 @@ fn sanitize_bounds_popup_composition_without_changing_omitted_defaults() {
     assert_eq!(config.popups.max_primary_actions, MAX_POPUP_PRIMARY_ACTIONS);
     assert_eq!(
         config.popups.transition_duration_ms,
-        MAX_POPUP_TRANSITION_DURATION_MS
+        MAX_TRANSITION_DURATION_MS
     );
 }
 

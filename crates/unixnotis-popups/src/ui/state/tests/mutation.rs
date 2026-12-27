@@ -969,3 +969,63 @@ fn gate_and_disconnect_clear_stale_rows_in_order() {
     assert!(state.visible_popups.is_empty());
     assert!(state.popup_stack.first_child().is_none());
 }
+
+#[gtk::test]
+fn persistent_replacement_drops_paused_timeout() {
+    let (mut state, _commands) = popup_state_with_commands("org.unixnotis.PopupPersistent", 1);
+    let (sender, _events) = async_channel::bounded(4);
+    state.set_popup_event_sender(sender);
+    let mut first = notification(1, 1, "timed");
+    first.popup_hide_after_ms = 5_000;
+    state.add_popup(first.clone());
+    state.pause_popup_hide(first.key());
+    assert!(state.popups[&first.id].hide_timer_is_paused());
+
+    let replacement = notification(1, 2, "persistent");
+    state.update_popup(replacement.clone(), true);
+    assert!(!state.popups[&replacement.id].hide_timer_is_paused());
+    state.resume_popup_hide(replacement.key());
+    state.pause_popup_hide(replacement.key());
+    assert!(!state.popups[&replacement.id].hide_timer_is_paused());
+}
+
+#[gtk::test]
+fn promotion_preserves_a_pending_timeout() {
+    let (mut state, _commands) = popup_state_with_commands("org.unixnotis.PopupPromotion", 1);
+    let (sender, events) = async_channel::bounded(4);
+    state.set_popup_event_sender(sender);
+    let mut first = notification(1, 1, "timed");
+    first.popup_hide_after_ms = 1;
+    state.add_popup(first.clone());
+    let second = notification(2, 2, "persistent");
+    state.add_popup(second.clone());
+    let hidden = wait_for_ui_event(&events, std::time::Duration::from_millis(500))
+        .expect("backlogged timer should finish");
+
+    // A queued close can promote the row before the UI handles its expiry
+    state.remove_popup_if_generation(second.key());
+    state.pause_popup_hide(first.key());
+    assert!(!state.popups[&first.id].hide_timer_is_paused());
+    state.handle_event(hidden);
+    assert!(!state.popups.contains_key(&first.id));
+}
+
+#[gtk::test]
+fn disconnect_invalidates_pending_hide_for_reused_key() {
+    let (mut state, _commands) = popup_state_with_commands("org.unixnotis.PopupReusedKey", 1);
+    let (sender, events) = async_channel::bounded(4);
+    state.set_popup_event_sender(sender);
+    let mut first = notification(1, 1, "timed");
+    first.popup_hide_after_ms = 1;
+    state.add_popup(first);
+    let hidden = wait_for_ui_event(&events, std::time::Duration::from_millis(500))
+        .expect("first timer should finish");
+
+    state.handle_event(UiEvent::Disconnected);
+    state.handle_event(UiEvent::Seed {
+        state: Default::default(),
+        active: vec![notification(1, 1, "new daemon")],
+    });
+    state.handle_event(hidden);
+    assert_eq!(state.popups[&1].notification.summary, "new daemon");
+}

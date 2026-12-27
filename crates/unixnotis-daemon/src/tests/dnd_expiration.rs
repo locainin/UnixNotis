@@ -23,7 +23,7 @@ async fn scheduler_disables_dnd_when_the_current_deadline_is_due() {
         let mut store = state.store.lock().await;
         store.set_dnd_until(expires_at);
     }
-    let scheduler = DndExpirationScheduler::start(state.clone());
+    let scheduler = DndExpirationScheduler::start(&state);
     state.set_dnd_scheduler(scheduler.clone());
 
     scheduler.schedule(Some(expires_at));
@@ -39,4 +39,15 @@ async fn scheduler_disables_dnd_when_the_current_deadline_is_due() {
     .await
     .expect("due DND deadline should be processed promptly");
     assert_eq!(state.store.lock().await.dnd_expires_at(), None);
+}
+
+#[tokio::test]
+async fn scheduler_releases_daemon_state() {
+    let state = daemon_state_for_test(false).await;
+    let weak = std::sync::Arc::downgrade(&state);
+    state.set_dnd_scheduler(DndExpirationScheduler::start(&state));
+
+    drop(state);
+
+    assert!(weak.upgrade().is_none());
 }

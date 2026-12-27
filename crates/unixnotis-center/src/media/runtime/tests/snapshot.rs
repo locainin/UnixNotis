@@ -728,9 +728,28 @@ fn clearing_snapshot_only_emits_once_for_same_empty_state() {
         )];
 
         send_snapshot_if_changed(&tx, &cache, &mut last_snapshot).await;
-        assert!(matches!(receive_ui_event(&rx).await, UiEvent::MediaCleared));
+        assert!(
+            matches!(receive_ui_event(&rx).await, UiEvent::MediaUpdated(infos) if infos.is_empty())
+        );
 
         send_snapshot_if_changed(&tx, &cache, &mut last_snapshot).await;
         assert!(rx.is_empty());
     });
+}
+
+#[test]
+fn distinct_non_ascii_tracks_stay_visible() {
+    for (left, right) in [("春", "夏"), ("🎵", "🎸")] {
+        let mut first = make_info("a", "Player", "Playing", false, Some("browser"), None);
+        first.title = left.to_string();
+        let mut second = first.clone();
+        second.bus_name = "b".to_string();
+        second.title = right.to_string();
+        let cache = HashMap::from([
+            (first.bus_name.clone(), first),
+            (second.bus_name.clone(), second),
+        ]);
+
+        assert_eq!(build_snapshot(&cache).len(), 2, "{left} and {right}");
+    }
 }

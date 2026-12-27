@@ -29,6 +29,9 @@ pub enum PopupTransition {
     Fade,
     /// Reveal the card with a downward slide
     SlideDown,
+    SlideUp,
+    SlideLeft,
+    SlideRight,
     /// Change visibility immediately
     None,
 }
@@ -48,6 +51,10 @@ pub struct PopupConfig {
     pub output: Option<String>,
     /// Maximum visible lines for notification summaries
     pub title_lines: u8,
+    /// Show the relative time beside the application identity
+    pub timestamp_visible: bool,
+    /// Conversation avatar width and height in logical pixels, or zero to hide
+    pub avatar_size: u8,
     /// Optional global body limit; omitted keeps the kind-specific defaults
     pub body_lines: Option<u8>,
     /// Placement of caller-supplied content images in popup cards
@@ -79,6 +86,8 @@ impl Default for PopupConfig {
             allow_click_through: false,
             output: None,
             title_lines: 2,
+            timestamp_visible: true,
+            avatar_size: 46,
             body_lines: None,
             image_placement: PopupImagePlacement::BelowBody,
             max_primary_actions: 2,

@@ -62,16 +62,8 @@ impl UiState {
                 handle.refresh();
             }
             // Apply any pending media state that accumulated while the panel was hidden
-            if self.pending_media_cleared {
-                if let Some(widget) = self.media.as_mut() {
-                    widget.clear();
-                }
-                self.pending_media_cleared = false;
-            }
-            if let Some(infos) = self.pending_media.take() {
-                if let Some(widget) = self.media.as_mut() {
-                    widget.update(&infos);
-                }
+            if let (Some(widget), Some(infos)) = (&mut self.media, self.pending_media.take()) {
+                widget.update(infos);
             }
             // Capture hidden mutations before flushing so one rebuild owns one idle callback
             let rebuild_was_deferred = self.list_needs_rebuild();

@@ -49,9 +49,6 @@ pub struct UiState {
     // Holds the most recent media snapshot while the panel is hidden
     // Defers GTK updates until visible to keep idle CPU near zero
     pub(super) pending_media: Option<Vec<crate::media::MediaInfo>>,
-    // Tracks a pending media clear request while hidden
-    // Ensures stale artwork does not linger across open/close cycles
-    pub(super) pending_media_cleared: bool,
     pub(super) volume: Option<widgets::volume::VolumeWidget>,
     pub(super) brightness: Option<widgets::brightness::BrightnessWidget>,
     pub(super) toggles: Option<widgets::toggles::ToggleGrid>,

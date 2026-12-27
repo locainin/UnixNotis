@@ -54,7 +54,7 @@ pub(super) fn build_conversation_avatar(
     size: i32,
 ) -> Option<VisualSlot> {
     // Bounded in-memory pixels are a conversation visual, even when trust is unresolved
-    if view.visuals.sender != SenderVisualPresentation::ConversationAvatar {
+    if size == 0 || view.visuals.sender != SenderVisualPresentation::ConversationAvatar {
         return None;
     }
 
@@ -106,7 +106,10 @@ pub(super) struct IdentityHeader {
     pub(super) trailing: gtk::Box,
 }
 
-pub(super) fn build_identity_header(view: &PopupEntryViewModel) -> IdentityHeader {
+pub(super) fn build_identity_header(
+    view: &PopupEntryViewModel,
+    timestamp_visible: bool,
+) -> IdentityHeader {
     let identity = gtk::Box::new(gtk::Orientation::Vertical, 1);
     identity.add_css_class("unixnotis-popup-identity-row");
     identity.set_hexpand(true);
@@ -143,15 +146,16 @@ pub(super) fn build_identity_header(view: &PopupEntryViewModel) -> IdentityHeade
     trailing.add_css_class("unixnotis-popup-trailing");
     trailing.set_halign(Align::End);
     trailing.set_valign(Align::Start);
-    // Reserve one measured lane for time and urgency beside the overlaid close control
-    trailing.set_size_request(42, -1);
+    // Keep close-button clearance even when the timestamp is hidden
     trailing.set_margin_end(30);
-
-    let time = gtk::Label::new(Some(&view.timestamp_label));
-    time.set_single_line_mode(true);
-    time.set_halign(Align::End);
-    time.add_css_class("unixnotis-popup-time");
-    trailing.append(&time);
+    if timestamp_visible {
+        trailing.set_size_request(42, -1);
+        let time = gtk::Label::new(Some(&view.timestamp_label));
+        time.set_single_line_mode(true);
+        time.set_halign(Align::End);
+        time.add_css_class("unixnotis-popup-time");
+        trailing.append(&time);
+    }
 
     let urgency = build_urgency_badge(view.critical);
     urgency.set_halign(Align::End);

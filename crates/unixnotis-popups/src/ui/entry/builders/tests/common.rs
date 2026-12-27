@@ -80,7 +80,7 @@ fn close_button_and_identity_header_keep_their_interaction_contracts() {
     let close = build_close_button();
     let mut view = view_model();
     view.secondary_claim = Some("App identity could not be verified".to_string());
-    let header = build_identity_header(&view);
+    let header = build_identity_header(&view, true);
 
     assert!(close.has_css_class("unixnotis-popup-close"));
     assert_eq!(

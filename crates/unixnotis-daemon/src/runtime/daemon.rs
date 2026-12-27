@@ -51,9 +51,9 @@ pub(super) async fn run_daemon(
         Ok(handle) => state.set_desktop_index_refresh(handle),
         Err(error) => warn!(?error, "desktop application refresh watcher is unavailable"),
     }
-    let scheduler = ExpirationScheduler::start(state.clone());
+    let scheduler = ExpirationScheduler::start(&state);
     state.set_scheduler(scheduler.clone());
-    let dnd_scheduler = DndExpirationScheduler::start(state.clone());
+    let dnd_scheduler = DndExpirationScheduler::start(&state);
     state.set_dnd_scheduler(dnd_scheduler);
     let dnd_expires_at = state.store.lock().await.dnd_expires_at();
     state.schedule_dnd_expiration(dnd_expires_at);

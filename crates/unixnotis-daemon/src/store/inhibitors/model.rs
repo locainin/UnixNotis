@@ -6,7 +6,6 @@ use unixnotis_core::INHIBIT_SCOPE_POPUPS;
 
 #[derive(Debug, Clone)]
 pub(in crate::store) struct Inhibitor {
-    pub(super) id: u64,
     pub(super) owner: String,
     pub(super) reason: String,
     pub(super) scope: u32,

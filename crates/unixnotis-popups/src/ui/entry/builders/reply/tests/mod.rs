@@ -23,7 +23,7 @@ fn reply_button_reveals_editor_without_sending_and_submission_keeps_generation()
     let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
     let (command_tx, mut command_rx) = tokio::sync::mpsc::channel(1);
     let widget =
-        build_inline_reply(&notification, &view, &command_tx).expect("verified reply editor");
+        build_inline_reply(&notification, &view, &command_tx, 0).expect("verified reply editor");
     let reveal = widget
         .first_child()
         .and_downcast::<gtk::Button>()
@@ -33,6 +33,7 @@ fn reply_button_reveals_editor_without_sending_and_submission_keeps_generation()
         .and_downcast::<gtk::Revealer>()
         .expect("reply revealer");
 
+    assert_eq!(revealer.transition_duration(), 0);
     reveal.emit_clicked();
     assert!(revealer.reveals_child());
     assert!(command_rx.try_recv().is_err());
@@ -74,7 +75,7 @@ fn unverified_notification_never_builds_a_reply_editor() {
     let view = PopupEntryViewModel::for_notification_at(&notification, 1_000);
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(1);
 
-    assert!(build_inline_reply(&notification, &view, &command_tx).is_none());
+    assert!(build_inline_reply(&notification, &view, &command_tx, 0).is_none());
 }
 
 fn notification() -> NotificationView {

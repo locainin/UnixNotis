@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use unixnotis_core::{
-    popup_allowed_by_state, should_archive_closed_notification, CloseReason, ControlState,
-    Notification, NotificationKey, UiHealth, Urgency, MAX_ACTIVE_NOTIFICATIONS,
+    popup_allowed_by_state, should_archive_closed_notification, CloseReason, Notification,
+    NotificationKey, UiHealth, Urgency, MAX_ACTIVE_NOTIFICATIONS,
 };
 
 use crate::store::{
@@ -32,15 +32,15 @@ impl NotificationStore {
         // Rule transforms happen before any storage decision
         self.apply_rules(&mut notification);
         let timeout_policy = resolve_timeout_policy(&self.config, &notification);
+        // Every commit consumes one generation, including suppressed IDs and replacements
+        let generation = self.next_generation;
+        self.next_generation = generation
+            .checked_add(1)
+            .expect("notification generation space must not be exhausted");
         if self.should_drop_inhibited() {
             // DropAll discards notification content, not protocol lifecycle
             // Only process-lifetime identity survives long enough to close the returned ID
             let assigned_id = self.next_id();
-            let generation = self.next_generation;
-            self.next_generation = self
-                .next_generation
-                .checked_add(1)
-                .expect("notification generation space must not be exhausted");
             let owner = notification
                 .sender_pid
                 .zip(notification.sender_start_time)
@@ -77,12 +77,7 @@ impl NotificationStore {
             self.next_id()
         };
         notification.id = assigned_id;
-        // A replacement keeps its protocol ID but always receives a fresh commit identity
-        notification.generation = self.next_generation;
-        self.next_generation = self
-            .next_generation
-            .checked_add(1)
-            .expect("notification generation space must not be exhausted");
+        notification.generation = generation;
 
         // Fresh IDs skip active and archived rows, so only a replacement has state to retire
         if replaced {
@@ -216,16 +211,7 @@ impl NotificationStore {
             return PopupAdmission::Suppressed(PopupSuppressionReason::Inhibitor);
         }
         // Shared gate keeps daemon admission aligned with popup-side cleanup
-        if popup_allowed_by_state(
-            notification.urgency as u8,
-            &ControlState {
-                dnd_enabled: self.dnd_enabled,
-                dnd_expires_at: self.dnd_expires_at.unwrap_or(0),
-                history_count: 0,
-                inhibited: self.inhibited,
-                inhibitor_count: self.inhibitor_count,
-            },
-        ) {
+        if popup_allowed_by_state(notification.urgency as u8, &self.control_state()) {
             PopupAdmission::Show
         } else {
             PopupAdmission::Suppressed(PopupSuppressionReason::Dnd)

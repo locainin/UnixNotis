@@ -123,7 +123,7 @@ async fn denied_player_owner_change_removes_existing_state_and_snapshot() {
     assert!(state.cache.is_empty());
     assert!(matches!(
         receive_ui_event(&event_rx).await,
-        UiEvent::MediaCleared
+        UiEvent::MediaUpdated(infos) if infos.is_empty()
     ));
 }
 
@@ -152,7 +152,7 @@ async fn empty_owner_change_removes_existing_player() {
     assert!(state.cache.is_empty());
     assert!(matches!(
         receive_ui_event(&event_rx).await,
-        UiEvent::MediaCleared
+        UiEvent::MediaUpdated(infos) if infos.is_empty()
     ));
 }
 

@@ -16,7 +16,6 @@ pub(in crate::ui) struct PopupHideTimer {
     // Monotonic time avoids wall-clock changes while a popup is visible
     deadline: Option<Instant>,
     remaining: Option<Duration>,
-    paused: bool,
 }
 
 impl PopupHideTimer {
@@ -26,7 +25,6 @@ impl PopupHideTimer {
             callback_fired: None,
             deadline: None,
             remaining: None,
-            paused: false,
         }
     }
 }
@@ -41,19 +39,14 @@ pub(super) fn popup_display_timeout(notification: &NotificationView) -> Option<D
 
 impl UiState {
     pub(super) fn schedule_popup_hide(&mut self, key: NotificationKey) {
-        if self.popup_event_tx.is_none() {
-            // Unit tests construct state without an application event channel
-            return;
-        }
-        let Some(notification) = self
-            .popups
-            .get(&key.id)
-            .filter(|entry| entry.notification.key() == key)
-            .map(|entry| entry.notification.clone())
-        else {
+        let Some(entry) = self.popups.get(&key.id) else {
             return;
         };
-        let Some(timeout) = popup_display_timeout(&notification) else {
+        // Promotion preserves an existing deadline, including a pending hide event
+        if entry.hide_timer.source.is_some() || entry.hide_timer_is_paused() {
+            return;
+        }
+        let Some(timeout) = popup_display_timeout(&entry.notification) else {
             return;
         };
         self.schedule_popup_hide_for(key, timeout);
@@ -136,7 +129,6 @@ impl super::super::entry::PopupEntry {
         self.cancel_hide_source();
         self.hide_timer.deadline = None;
         self.hide_timer.remaining = None;
-        self.hide_timer.paused = false;
     }
 
     pub(super) fn prepare_hide_timer(&mut self, duration: Duration, now: Instant) {
@@ -150,7 +142,7 @@ impl super::super::entry::PopupEntry {
     }
 
     pub(super) fn pause_hide_timer(&mut self, now: Instant) -> bool {
-        if self.hide_timer.paused || self.hide_timer_callback_fired() {
+        if self.hide_timer_callback_fired() {
             return false;
         }
         let Some(deadline) = self.hide_timer.deadline.take() else {
@@ -158,23 +150,18 @@ impl super::super::entry::PopupEntry {
         };
         self.hide_timer.remaining = Some(deadline.saturating_duration_since(now));
         self.cancel_hide_source();
-        self.hide_timer.paused = true;
         true
     }
 
     pub(super) const fn resume_hide_timer(&mut self) -> Option<Duration> {
-        if !self.hide_timer.paused {
-            return None;
-        }
-        self.hide_timer.paused = false;
         self.hide_timer.remaining.take()
     }
 
     pub(in crate::ui) const fn hide_timer_is_paused(&self) -> bool {
-        self.hide_timer.paused
+        self.hide_timer.remaining.is_some()
     }
 
-    fn hide_timer_callback_fired(&self) -> bool {
+    pub(super) fn hide_timer_callback_fired(&self) -> bool {
         self.hide_timer
             .callback_fired
             .as_ref()

@@ -17,7 +17,7 @@ pub use self::dnd::{
 };
 pub use self::empty::EmptyStateAlignment;
 pub use self::metadata::NotificationMetadataConfig;
-pub use self::notification::{PanelImagePlacement, PanelNotificationLayout};
+pub use self::notification::{NotificationGrouping, PanelImagePlacement, PanelNotificationLayout};
 pub use self::sections::{
     default_panel_section_order, default_panel_widget_order, PanelSection, PanelWidgetSection,
 };

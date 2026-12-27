@@ -12,7 +12,6 @@ use crate::ui::entry::presentation::PopupEntryViewModel;
 use crate::ui::UiState;
 
 const POPUP_APPLICATION_ICON_SIZE: i32 = 24;
-const POPUP_CONVERSATION_AVATAR_SIZE: i32 = 46;
 
 pub(super) struct PopupLayout {
     pub(super) css_class: &'static str,
@@ -42,7 +41,7 @@ pub(super) fn build_popup_grid(
     header_row.set_hexpand(true);
     let application_identity =
         build_application_identity(state, notification, view, POPUP_APPLICATION_ICON_SIZE);
-    let header = build_identity_header(view);
+    let header = build_identity_header(view, state.config.popups.timestamp_visible);
     header_row.append(&application_identity.widget);
     header_row.append(&header.identity);
     header_row.append(&header.trailing);
@@ -80,9 +79,11 @@ pub(super) fn build_popup_grid(
     message_row.add_css_class("unixnotis-popup-message-row");
     message_row.set_hexpand(true);
     // Conversation pixels belong beside the message, not below its body as a thumbnail
-    if let Some(conversation_avatar) =
-        build_conversation_avatar(notification, view, POPUP_CONVERSATION_AVATAR_SIZE)
-    {
+    if let Some(conversation_avatar) = build_conversation_avatar(
+        notification,
+        view,
+        i32::from(state.config.popups.avatar_size),
+    ) {
         message_row.append(&conversation_avatar.widget);
     }
     message_row.append(&message);

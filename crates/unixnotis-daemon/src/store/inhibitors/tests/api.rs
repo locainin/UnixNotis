@@ -91,3 +91,20 @@ fn list_inhibitors_is_sorted_and_preserves_fields() {
         ]
     );
 }
+
+#[test]
+fn owner_disconnect_keeps_unrelated_scopes_counted() {
+    let mut store = NotificationStore::new(Config::default());
+    store.add_inhibitor("other".into(), "unrelated".into(), 0b10);
+    store.add_inhibitor("client".into(), "all".into(), 0);
+    store.add_inhibitor("client".into(), "other".into(), 0b10);
+    let before = store.control_state();
+    assert!(before.inhibited);
+    assert_eq!(before.inhibitor_count, 3);
+
+    assert!(store.remove_inhibitors_by_owner("client"));
+
+    let after = store.control_state();
+    assert!(!after.inhibited);
+    assert_eq!(after.inhibitor_count, 1);
+}

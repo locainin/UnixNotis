@@ -127,11 +127,10 @@ pub(super) fn is_relevant_media_change(
     changed: &HashMap<&str, zbus::zvariant::Value<'_>>,
     invalidated: &[&str],
 ) -> bool {
-    const KEYS: [&str; 8] = [
+    // Only changes to properties read by fetch_media_info require a refresh
+    const KEYS: [&str; 6] = [
         "Metadata",
         "PlaybackStatus",
-        "LoopStatus",
-        "Shuffle",
         "CanPlay",
         "CanPause",
         "CanGoNext",

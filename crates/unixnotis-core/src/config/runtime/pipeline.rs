@@ -14,7 +14,7 @@ pub(super) const MAX_SPACING: i32 = 256;
 pub(super) const MAX_MARGIN: i32 = 512;
 pub(super) const MAX_POPUP_TEXT_LINES: u8 = 12;
 pub(super) const MAX_POPUP_PRIMARY_ACTIONS: usize = 8;
-pub(super) const MAX_POPUP_TRANSITION_DURATION_MS: u32 = 5_000;
+pub(super) const MAX_TRANSITION_DURATION_MS: u32 = 5_000;
 pub(super) const MAX_CARD_HEIGHT: i32 = 2048;
 pub(super) const MAX_MEDIA_ART_SIZE: i32 = 512;
 pub(super) const MIN_MEDIA_TITLE_CHAR_LIMIT: usize = 1;
@@ -102,6 +102,10 @@ fn sanitize_panel_geometry(config: &mut Config) {
     panel::sanitize_widget_columns(&mut config.widgets);
 
     sanitize_margins(&mut config.panel.margin);
+    config.panel.reveal_duration_ms = config
+        .panel
+        .reveal_duration_ms
+        .min(MAX_TRANSITION_DURATION_MS);
     config.panel.empty_offset_top = config.panel.empty_offset_top.clamp(0, MAX_MARGIN);
 }
 
@@ -123,6 +127,10 @@ fn sanitize_popup_geometry(config: &mut Config) {
 
     // Keep card text and direct action rows bounded so one sender cannot create
     // an unbounded popup surface or an oversized direct-action lane
+    // Zero hides the optional conversation visual while preserving application identity
+    if config.popups.avatar_size != 0 {
+        config.popups.avatar_size = config.popups.avatar_size.clamp(16, 96);
+    }
     config.popups.title_lines = config.popups.title_lines.clamp(1, MAX_POPUP_TEXT_LINES);
     config.popups.body_lines = config
         .popups
@@ -135,7 +143,7 @@ fn sanitize_popup_geometry(config: &mut Config) {
     config.popups.transition_duration_ms = config
         .popups
         .transition_duration_ms
-        .min(MAX_POPUP_TRANSITION_DURATION_MS);
+        .min(MAX_TRANSITION_DURATION_MS);
 }
 
 fn sanitize_popup_timeouts(config: &mut Config) {
