@@ -19,6 +19,7 @@ pub(in crate::ui::notifications) struct NotificationRowWidgets {
     pub(super) decoration: unixnotis_ui::NotificationDecoration,
     // Styled notification card inside the ListView row wrapper
     pub(super) card: gtk::Box,
+    pub(super) rule_class: RefCell<Option<String>>,
     // Polygon wrapper clips both visual output and pointer hit testing
     pub(super) card_plate: unixnotis_ui::CutCorner,
     // Collapsed groups use two non-interactive rear silhouettes

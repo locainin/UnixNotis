@@ -274,6 +274,7 @@ pub(in crate::ui::notifications) fn build_notification_row(
             inline_reply: Default::default(),
             notify_key,
             action_snapshot: RefCell::default(),
+            rule_class: RefCell::new(None),
             icon_sig: RefCell::new(None),
         },
     )

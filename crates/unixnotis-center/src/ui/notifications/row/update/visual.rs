@@ -18,6 +18,7 @@ pub(super) fn apply_visual_state(
     has_thumbnail: bool,
 ) {
     let card = &row.card;
+    apply_rule_class(row, notification.card.style_class());
     super::layout::apply_notification_layout(row, data.presentation.layout);
     row.decoration.set_config(data.presentation.decoration);
     let is_critical = notification.urgency == Urgency::Critical as u8;
@@ -109,4 +110,18 @@ pub(super) fn set_widget_visible_if_changed<W: IsA<gtk::Widget>>(widget: &W, vis
     if widget.get_visible() != visible {
         widget.set_visible(visible);
     }
+}
+
+pub(super) fn apply_rule_class(row: &NotificationRowWidgets, next: Option<String>) {
+    let mut current = row.rule_class.borrow_mut();
+    if *current == next {
+        return;
+    }
+    if let Some(old) = current.as_deref() {
+        row.card.remove_css_class(old);
+    }
+    if let Some(class) = next.as_deref() {
+        row.card.add_css_class(class);
+    }
+    *current = next;
 }
