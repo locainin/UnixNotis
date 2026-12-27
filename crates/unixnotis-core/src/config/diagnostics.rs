@@ -1,7 +1,5 @@
 //! Structured configuration load diagnostics
 
-use std::collections::BTreeSet;
-
 use serde::Serialize;
 use toml::Value;
 use tracing::{info, warn};
@@ -73,16 +71,12 @@ pub(super) fn unknown_key_diagnostic(path: String) -> ConfigDiagnostic {
     }
 }
 
-pub(super) fn adjustment_diagnostics(before: &Config, after: &Config) -> Vec<ConfigDiagnostic> {
-    // TOML values provide one generic tree walk across every current and future config section
-    let Ok(before) = Value::try_from(before) else {
-        return Vec::new();
-    };
+pub(super) fn adjustment_diagnostics(before: &Value, after: &Config) -> Vec<ConfigDiagnostic> {
     let Ok(after) = Value::try_from(after) else {
         return Vec::new();
     };
     let mut diagnostics = Vec::new();
-    collect_adjustments("", Some(&before), Some(&after), &mut diagnostics);
+    collect_adjustments("", before, &after, &mut diagnostics);
     // Stable ordering keeps logs, doctor JSON, and regression fixtures deterministic
     diagnostics.sort_by(|left, right| {
         left.path
@@ -94,23 +88,37 @@ pub(super) fn adjustment_diagnostics(before: &Config, after: &Config) -> Vec<Con
 
 fn collect_adjustments(
     path: &str,
-    before: Option<&Value>,
-    after: Option<&Value>,
+    before: &Value,
+    after: &Value,
     diagnostics: &mut Vec<ConfigDiagnostic>,
 ) {
-    if before == after {
-        return;
-    }
     match (before, after) {
-        (Some(Value::Table(before)), Some(Value::Table(after))) => {
-            // A sorted set visits keys present on either side exactly once
-            let keys = before.keys().chain(after.keys()).collect::<BTreeSet<_>>();
-            for key in keys {
-                let child = join_path(path, key);
-                collect_adjustments(&child, before.get(key), after.get(key), diagnostics);
+        (Value::Table(before), Value::Table(after)) => {
+            // The final sort handles ordering, so the walk needs no separate set of keys
+            for (key, value) in before {
+                match after.get(key) {
+                    Some(updated) if value == updated => continue,
+                    Some(updated) => {
+                        collect_adjustments(&join_path(path, key), value, updated, diagnostics);
+                    }
+                    None => diagnostics.push(adjustment(
+                        &join_path(path, key),
+                        Some(safe_value(value)),
+                        None,
+                    )),
+                }
+            }
+            for (key, value) in after {
+                if !before.contains_key(key) {
+                    diagnostics.push(adjustment(
+                        &join_path(path, key),
+                        None,
+                        Some(safe_value(value)),
+                    ));
+                }
             }
         }
-        (Some(Value::Array(before)), Some(Value::Array(after))) => {
+        (Value::Array(before), Value::Array(after)) => {
             // Length changes are useful without exposing any array element text
             if before.len() != after.len() {
                 diagnostics.push(adjustment(
@@ -120,15 +128,16 @@ fn collect_adjustments(
                 ));
             }
             // Shared indices still need field-level diagnostics for structured entries
-            for index in 0..before.len().min(after.len()) {
-                let child = format!("{path}[{index}]");
-                collect_adjustments(&child, before.get(index), after.get(index), diagnostics);
+            for (index, (value, updated)) in before.iter().zip(after).enumerate() {
+                if value != updated {
+                    collect_adjustments(&format!("{path}[{index}]"), value, updated, diagnostics);
+                }
             }
         }
         _ => diagnostics.push(adjustment(
             path,
-            before.map(safe_value),
-            after.map(safe_value),
+            Some(safe_value(before)),
+            Some(safe_value(after)),
         )),
     }
 }

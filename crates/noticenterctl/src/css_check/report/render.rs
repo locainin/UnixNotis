@@ -28,25 +28,23 @@ pub(in super::super) fn render_css_check_report_with_style(
     lines.push(format!("  warnings: {warnings}"));
 
     if !report.diagnostics.is_empty() {
-        // Show the issue mix first so large reports are easier to scan
-        let category_counts = diagnostic_category_counts(&report.diagnostics);
-        if !category_counts.is_empty() {
-            lines.push(String::new());
-            lines.push(style.categories_title("diagnostic categories"));
-            for (label, count) in category_counts {
-                lines.push(format!("  {label}: {count}"));
-            }
+        // Declaration order defines both the summary and per-file category order
+        let mut counts = BTreeMap::new();
+        for diagnostic in &report.diagnostics {
+            *counts.entry(diagnostic.category).or_insert(0usize) += 1;
         }
-
-        let top_files = top_problem_files(&report.diagnostics);
-        if report.diagnostics.len() > 3 && !top_files.is_empty() {
-            // Large reports are easier to read when the noisiest files are called out early
+        lines.push(String::new());
+        lines.push(style.categories_title("diagnostic categories"));
+        for (category, count) in counts {
+            lines.push(format!("  {}: {count}", category.label()));
+        }
+        if report.diagnostics.len() > 3 {
             lines.push(String::new());
             lines.push(style.bold("top problem files"));
-            for (display_path, count) in top_files {
+            for (display_path, count) in top_problem_files(&report.diagnostics) {
                 lines.push(format!(
                     "  {}: {count} issue(s)",
-                    style.bold(safe_report_text(&display_path))
+                    style.bold(safe_report_text(display_path))
                 ));
             }
         }
@@ -111,80 +109,39 @@ pub(in super::super) fn render_css_check_report_with_style(
     lines.join("\n")
 }
 
-fn diagnostic_category_counts(diagnostics: &[CssCheckDiagnostic]) -> Vec<(&'static str, usize)> {
-    // Fixed slots keep the category summary stable from run to run
-    let mut counts = [0usize; 5];
-    for diagnostic in diagnostics {
-        counts[diagnostic.category.sort_rank() as usize] += 1;
-    }
-
-    let mut result = Vec::new();
-    for category in [
-        super::model::CssCheckCategory::Parse,
-        super::model::CssCheckCategory::Theme,
-        super::model::CssCheckCategory::Runtime,
-        super::model::CssCheckCategory::Lint,
-        super::model::CssCheckCategory::Geometry,
-    ] {
-        // Empty categories stay hidden so small reports stay short
-        let count = counts[category.sort_rank() as usize];
-        if count > 0 {
-            result.push((category.summary_label(), count));
-        }
-    }
-    result
-}
-
-fn top_problem_files(diagnostics: &[CssCheckDiagnostic]) -> Vec<(String, usize)> {
+fn top_problem_files(diagnostics: &[CssCheckDiagnostic]) -> Vec<(&str, usize)> {
     // File totals make big reports easier to skim before reading each section
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for diagnostic in diagnostics {
-        *counts.entry(diagnostic.display_path.clone()).or_insert(0) += 1;
+        *counts.entry(&diagnostic.display_path).or_insert(0) += 1;
     }
 
     let mut items = counts.into_iter().collect::<Vec<_>>();
     // Most noisy files should rise to the top, with path order breaking ties
-    items.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
-    items.into_iter().take(5).collect()
+    items.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(right.0)));
+    items.truncate(5);
+    items
 }
 
 fn collect_grouped_diagnostics(
     diagnostics: &[CssCheckDiagnostic],
     severity: CssCheckSeverity,
-) -> Vec<(String, Vec<CssCheckDiagnostic>)> {
-    // Stable ordering keeps test output and terminal output predictable
-    let mut items = diagnostics
-        .iter()
-        .filter(|item| item.severity == severity)
-        .cloned()
-        .collect::<Vec<_>>();
-    // This keeps parse before theme, then runtime, lint, and geometry
-    items.sort_by(|left, right| {
-        left.category
-            .sort_rank()
-            .cmp(&right.category.sort_rank())
-            .then_with(|| left.display_path.cmp(&right.display_path))
-            .then_with(|| left.line.cmp(&right.line))
-            .then_with(|| left.column.cmp(&right.column))
-            .then_with(|| left.message.cmp(&right.message))
-    });
-
-    let mut grouped = BTreeMap::<String, Vec<CssCheckDiagnostic>>::new();
-    for item in items {
-        // Group by file so repeated warnings read like one report instead of a log stream
-        grouped
-            .entry(item.display_path.clone())
-            .or_default()
-            .push(item);
+) -> BTreeMap<&str, Vec<&CssCheckDiagnostic>> {
+    // Borrow the original report and sort only within each displayed file
+    let mut grouped = BTreeMap::<&str, Vec<_>>::new();
+    for item in diagnostics.iter().filter(|item| item.severity == severity) {
+        grouped.entry(&item.display_path).or_default().push(item);
     }
-    // BTreeMap keeps file order deterministic without an extra sort pass here
-    grouped.into_iter().collect()
+    for items in grouped.values_mut() {
+        items.sort_by_key(|item| (item.category, item.line, item.column, &item.message));
+    }
+    grouped
 }
 
 fn append_diagnostic_section(
     lines: &mut Vec<String>,
     title: String,
-    grouped: &[(String, Vec<CssCheckDiagnostic>)],
+    grouped: &BTreeMap<&str, Vec<&CssCheckDiagnostic>>,
     style: ReportStyle,
 ) {
     if grouped.is_empty() {

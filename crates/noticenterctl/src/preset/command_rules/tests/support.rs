@@ -2,7 +2,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) use super::super::validate_command_paths_in_config_bytes;
+pub(super) fn validate_command_paths_in_config_bytes(
+    config_dir: &std::path::Path,
+    config_bytes: &[u8],
+    mode_label: &str,
+) -> anyhow::Result<()> {
+    let config = unixnotis_core::Config::parse(std::str::from_utf8(config_bytes)?)?;
+    super::super::validate_config_command_paths_stay_in_root(config_dir, &config, mode_label)
+}
 
 static TEST_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 

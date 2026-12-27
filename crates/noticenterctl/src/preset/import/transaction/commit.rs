@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use unixnotis_core::{Config, MAX_CONFIG_BYTES};
 
-use super::super::review::checks::{
-    validate_config_command_paths_for_import, validate_config_theme_paths_stay_in_root,
-};
+use super::super::review::checks::validate_import_config_paths;
 use super::apply::{apply_import_plan, finalize_import_transaction, rollback_import_transaction};
 use super::plan::ImportPlan;
 
@@ -26,7 +24,7 @@ pub(in crate::preset) fn commit_import_plan(
         }
     };
 
-    if let Err(err) = validate_imported_live_config(config_dir, &config) {
+    if let Err(err) = validate_import_config_paths(config_dir, &config) {
         rollback_import_transaction(transaction)?;
         return Err(err);
     }
@@ -48,10 +46,4 @@ fn load_imported_config(transaction: &super::apply::ImportTransaction) -> Result
     let config_text = std::str::from_utf8(&config_bytes)
         .context("imported config.toml is not valid UTF-8 before css-check")?;
     Config::parse(config_text).context("load imported config.toml before css-check")
-}
-
-fn validate_imported_live_config(config_dir: &Path, config: &Config) -> Result<()> {
-    // Recheck the live config so `--except config.toml` cannot reuse an outside local theme path
-    validate_config_theme_paths_stay_in_root(config_dir, config)?;
-    validate_config_command_paths_for_import(config_dir, config)
 }

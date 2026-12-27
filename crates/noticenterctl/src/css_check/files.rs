@@ -6,6 +6,26 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// Static checks and the GTK cache key share one bounded read per stylesheet
+pub(super) struct Stylesheet {
+    pub path: PathBuf,
+    pub text: String,
+    pub metadata: fs::Metadata,
+}
+
+impl Stylesheet {
+    pub fn read(path: &Path) -> Result<Self> {
+        let (bytes, metadata) = crate::preset::css_asset_refs::read_css_file_bounded(path)?;
+        let text = String::from_utf8(bytes)
+            .with_context(|| format!("CSS file is not valid UTF-8: {}", path.display()))?;
+        Ok(Self {
+            path: path.to_owned(),
+            text,
+            metadata,
+        })
+    }
+}
+
 pub(super) fn collect_css_files(root: &Path) -> Result<Vec<PathBuf>> {
     // Canonical root keeps symlink checks stable
     let canonical_root = fs::canonicalize(root)
@@ -65,7 +85,7 @@ fn is_backup_dir(path: &Path) -> bool {
         .is_some_and(|name| name.starts_with("Backup-"))
 }
 
-fn is_css_file(path: &Path) -> bool {
+pub(super) fn is_css_file(path: &Path) -> bool {
     // Only *.css files matter here
     path.extension()
         .and_then(|ext| ext.to_str())

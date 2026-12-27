@@ -65,16 +65,20 @@ Remove `config_version` from existing files. For example, the clear button label
 `{ mode = "direct", program = "date", args = ["+%H:%M"] }`. Only use
 `mode = "shell"` with a trusted `script` that needs shell syntax.
 
-`config check` exits unsuccessfully for a missing file, invalid TOML, or warnings
-such as ignored keys. It also reports runtime adjustments such as audio tool selection.
-Adjustments alone do not fail the check.
+`config init` writes just the TOML file. Use `config check` to validate it even
+before installing a theme. A missing file, invalid TOML, or warnings such as
+ignored keys fail the check. Runtime adjustments such as audio tool selection
+are informational.
 
 The panel and popups reload accepted UI settings and CSS. Restart the daemon with
 the configured user service manager to apply changes to rules, history, or sound.
 Run `noticenterctl theme export-stock` to copy the five bundled stylesheets to a
 new `stock-theme` directory beside the config. Point the corresponding `[theme]`
 keys at the edited files, for example `base_css = "stock-theme/base.css"`.
-Run `noticenterctl css-check` to validate the active stylesheets.
+Run `noticenterctl css-check` to validate the active stylesheets. It reads the same
+TOML and prints configuration diagnostics to stderr, so there is no need to run
+both commands to see them. Missing stylesheets and CSS errors fail this check.
+Warnings alone leave the exit status at zero.
 
 [More documentation in the wiki](https://github.com/locainin/UnixNotis/wiki)
 
@@ -143,10 +147,11 @@ When launched from a downloaded release, the installer verifies the bundled bina
 them into `$HOME/.local/bin` instead of building from source. The TUI shows the installed version and
 reports when a newer GitHub release is available.
 
-Maintainers can build a local release archive manually:
+Maintainers can build a local release archive using the workspace version.
 
 ```sh
-scripts/package-release.sh v1.3.0
+pkgid="$(cargo pkgid --locked -p unixnotis-installer)"
+scripts/package-release.sh "v${pkgid##*#}"
 ```
 
 ## Development

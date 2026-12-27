@@ -1,4 +1,4 @@
-use super::runner::lint_css_contents_with_properties;
+use super::lint_css_contents_with_properties;
 use crate::css_check::geometry::collect_custom_property_scopes;
 use crate::css_check::lint::CssCheckLintFinding;
 

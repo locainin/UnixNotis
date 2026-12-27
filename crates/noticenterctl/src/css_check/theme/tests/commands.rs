@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use super::helpers::TempDirGuard;
+use crate::css_check::fixtures::TempDirGuard;
 
 #[test]
 fn warns_when_command_path_points_outside_config_root() {

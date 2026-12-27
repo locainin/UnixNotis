@@ -4,9 +4,8 @@ use super::super::exec_review::{
     write_exec_content_review,
 };
 use super::super::render::RenderedExecReview;
-use crate::preset::import::review::checks::{
-    ImportedExecCommand, ImportedExecContent, ImportedExecFile,
-};
+use crate::preset::archive::BundleFile;
+use crate::preset::import::review::checks::{ImportedExecCommand, ImportedExecContent};
 use std::cell::Cell;
 use std::path::PathBuf;
 
@@ -20,13 +19,15 @@ fn exec_review_allows_empty_or_explicitly_trusted_exec_content() {
     };
     confirm_import_exec_content(&empty, false).expect("empty content does not need review");
 
-    let content = imported_exec_content();
+    let script = script_file();
+    let content = imported_exec_content(&script);
     confirm_import_exec_content(&content, true).expect("allow_exec bypasses interactive review");
 }
 
 #[test]
 fn exec_review_rejects_untrusted_exec_content_when_not_interactive() {
-    let content = imported_exec_content();
+    let script = script_file();
+    let content = imported_exec_content(&script);
 
     let error = confirm_import_exec_content_with_terminal_state(&content, false, false)
         .expect_err("noninteractive untrusted exec content should fail closed");
@@ -38,13 +39,15 @@ fn exec_review_rejects_untrusted_exec_content_when_not_interactive() {
 
 #[test]
 fn exec_review_rejects_each_independent_exec_content_kind() {
+    let script = script_file();
+    let content = imported_exec_content(&script);
     let command_only = ImportedExecContent {
-        commands: imported_exec_content().commands,
+        commands: content.commands,
         files: Vec::new(),
     };
     let file_only = ImportedExecContent {
         commands: Vec::new(),
-        files: imported_exec_content().files,
+        files: content.files,
     };
 
     for content in [&command_only, &file_only] {
@@ -61,7 +64,7 @@ fn exec_review_public_entry_rejects_untrusted_content_without_a_terminal() {
         return;
     }
 
-    confirm_import_exec_content(&imported_exec_content(), false)
+    confirm_import_exec_content(&imported_exec_content(&script_file()), false)
         .expect_err("captured test process must reject an interactive review");
 }
 
@@ -91,16 +94,17 @@ fn exec_review_incomplete_result_requires_explicit_override() {
 
 #[test]
 fn exec_review_incomplete_flow_never_reaches_final_approval_prompt() {
+    let file = BundleFile {
+        relative_path: PathBuf::from("assets/large.txt"),
+        contents: vec![b'x'; 70 * 1_024],
+        mode: 0o644,
+    };
     let content = ImportedExecContent {
         commands: vec![ImportedExecCommand {
             slot: "widgets.stats[0].cmd".to_string(),
             command: "sh assets/large.txt".to_string(),
         }],
-        files: vec![ImportedExecFile {
-            relative_path: PathBuf::from("assets/large.txt"),
-            contents: vec![b'x'; 70 * 1_024],
-            mode: 0o644,
-        }],
+        files: vec![&file],
     };
     let mut questions = Vec::new();
     let review_was_shown = Cell::new(false);
@@ -132,7 +136,7 @@ fn exec_review_complete_flow_requires_inspection_before_final_approval() {
     let review_was_shown = Cell::new(false);
 
     confirm_import_exec_content_with_interaction(
-        &imported_exec_content(),
+        &imported_exec_content(&script_file()),
         false,
         true,
         |question| {
@@ -163,7 +167,7 @@ fn exec_review_declined_inspection_never_shows_or_approves_content() {
     let mut prompt_count = 0;
 
     let error = confirm_import_exec_content_with_interaction(
-        &imported_exec_content(),
+        &imported_exec_content(&script_file()),
         false,
         true,
         |_question| {
@@ -182,16 +186,20 @@ fn exec_review_declined_inspection_never_shows_or_approves_content() {
     assert!(error.to_string().contains("review is required"));
 }
 
-fn imported_exec_content() -> ImportedExecContent {
+fn script_file() -> BundleFile {
+    BundleFile {
+        relative_path: PathBuf::from("scripts/check.sh"),
+        contents: b"#!/bin/sh\necho ok\n".to_vec(),
+        mode: 0o755,
+    }
+}
+
+fn imported_exec_content(script: &BundleFile) -> ImportedExecContent<'_> {
     ImportedExecContent {
         commands: vec![ImportedExecCommand {
             slot: "widgets.stats[0].cmd".to_string(),
             command: "scripts/check.sh".to_string(),
         }],
-        files: vec![ImportedExecFile {
-            relative_path: PathBuf::from("scripts/check.sh"),
-            contents: b"#!/bin/sh\necho ok\n".to_vec(),
-            mode: 0o755,
-        }],
+        files: vec![script],
     }
 }

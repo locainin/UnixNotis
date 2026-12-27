@@ -1,41 +1,11 @@
+use super::super::files::{collect_css_files, display_config_root, format_display_path};
+use crate::css_check::fixtures::TempDirGuard;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use super::super::files::{collect_css_files, display_config_root, format_display_path};
-
-static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-struct TempTree {
-    root: PathBuf,
-}
-
-impl TempTree {
-    fn new(name: &str) -> Self {
-        let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "unixnotis-css-check-{name}-{}-{id}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).expect("create temp tree");
-        Self { root }
-    }
-
-    fn path(&self) -> &Path {
-        &self.root
-    }
-}
-
-impl Drop for TempTree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
 
 #[test]
 fn collect_css_files_recurses_skips_backup_dirs_and_sorts_results() {
-    let temp = TempTree::new("collect");
+    let temp = TempDirGuard::new("collect");
     fs::create_dir_all(temp.path().join("theme/nested")).expect("create nested");
     fs::create_dir_all(temp.path().join("Backup-2026-01-01")).expect("create backup");
     fs::write(temp.path().join("theme/b.css"), "").expect("write b css");
@@ -59,7 +29,7 @@ fn collect_css_files_recurses_skips_backup_dirs_and_sorts_results() {
 
 #[test]
 fn collect_css_files_rejects_missing_root_with_context() {
-    let temp = TempTree::new("missing");
+    let temp = TempDirGuard::new("missing");
     let missing = temp.path().join("missing");
 
     let error = collect_css_files(&missing).expect_err("missing root should fail");

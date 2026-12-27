@@ -25,7 +25,7 @@ fn imported_css_changes_miss_the_cache() {
         },
     )
     .expect("first parse");
-    assert!(first.diagnostics[0].message.contains("broken-one"));
+    assert!(first[0].message.contains("broken-one"));
 
     pause_for_metadata_tick();
     fs::write(&imported_path, "broken-two").expect("rewrite imported css");
@@ -38,7 +38,7 @@ fn imported_css_changes_miss_the_cache() {
     .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert!(second.diagnostics[0].message.contains("broken-two"));
+    assert!(second[0].message.contains("broken-two"));
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn missing_import_that_appears_misses_the_cache() {
         },
     )
     .expect("first parse");
-    assert_eq!(first.error_count, 1);
+    assert_eq!(first.len(), 1);
 
     pause_for_metadata_tick();
     fs::write(&imported_path, ".ok { color: red; }").expect("create imported css");
@@ -79,8 +79,7 @@ fn missing_import_that_appears_misses_the_cache() {
     .expect("second parse");
 
     assert_eq!(invocations.get(), 2);
-    assert_eq!(second.error_count, 0);
-    assert!(second.diagnostics.is_empty());
+    assert!(second.is_empty());
 }
 
 #[test]
@@ -102,5 +101,5 @@ fn top_level_files_still_reuse_cache_when_imports_do_not_change() {
         .expect("second parse");
 
     assert_eq!(invocations.get(), 1);
-    assert_eq!(second.error_count, 1);
+    assert_eq!(second.len(), 1);
 }

@@ -1,91 +1,84 @@
 use anyhow::{Context, Result};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::super::files::Stylesheet;
 use super::model::{CssDependencyState, CssFileIdentity};
 use crate::preset::css_asset_refs::{
-    classify_file_url, collect_import_dependency_values, read_css_file_bounded,
-    read_css_path_text_bounded, CssImportReference, FileUrlClassification,
+    classify_file_url, collect_import_dependency_values, CssImportReference, FileUrlClassification,
 };
 
 const MAX_CSS_IMPORT_FILES: usize = 256;
 const MAX_CSS_IMPORT_DEPTH: usize = 32;
 const MAX_CSS_IMPORT_TOTAL_BYTES: u64 = 67_108_864;
 
-pub(in super::super) fn collect_import_dependency_states(
-    css_path: &Path,
+pub(super) fn collect_import_dependency_states(
+    sheet: &Stylesheet,
+    canonical_path: &Path,
 ) -> Result<Vec<CssDependencyState>> {
-    // Sorted dependency state gives cache keys deterministic ordering across runs
     let mut dependencies = BTreeMap::new();
-    let mut visited = HashSet::new();
-    let mut total_bytes = 0u64;
-    // Seed the root so an import cycle back to the first file terminates immediately
-    visited.insert(canonical_or_resolved_path(css_path)?);
-    collect_import_dependency_states_from(
-        css_path,
+    let mut total_bytes = 0;
+    collect_imports(
+        sheet,
+        canonical_path,
         0,
-        &mut visited,
         &mut dependencies,
         &mut total_bytes,
     )?;
     Ok(dependencies.into_values().collect())
 }
 
-fn collect_import_dependency_states_from(
-    css_path: &Path,
+fn collect_imports(
+    sheet: &Stylesheet,
+    root: &Path,
     depth: usize,
-    visited: &mut HashSet<PathBuf>,
-    dependencies: &mut BTreeMap<String, CssDependencyState>,
+    dependencies: &mut BTreeMap<PathBuf, CssDependencyState>,
     total_bytes: &mut u64,
 ) -> Result<()> {
-    // Depth is checked before reading so a chain cannot consume one extra file over budget
-    if depth > MAX_CSS_IMPORT_DEPTH {
-        anyhow::bail!("CSS import depth exceeds {MAX_CSS_IMPORT_DEPTH}");
-    }
-    // Every stylesheet uses the same regular-file and byte-limit contract
-    let contents = read_css_path_text_bounded(css_path)?;
-
-    for import_path in imported_css_paths(&contents, css_path)? {
-        // Capture identity and bytes from one descriptor before updating the cache model
-        let dependency = CssDependencyState::from_resolved_path(&import_path)?;
-        let dependency_key = dependency.path.clone();
-        let dependency_sort_key = dependency_key.to_string_lossy().into_owned();
-        let recurse = dependency.identity.is_some();
-
-        if !visited.insert(dependency_key) {
-            // Repeated imports and cycles share one dependency entry
+    for path in imported_css_paths(&sheet.text, &sheet.path)? {
+        let key = canonical_or_resolved_path(&path)?;
+        // Register each canonical target before descending, including cycles to the root
+        if key == root || dependencies.contains_key(&key) {
             continue;
         }
         if dependencies.len() >= MAX_CSS_IMPORT_FILES {
             anyhow::bail!("CSS imports exceed {MAX_CSS_IMPORT_FILES} files");
         }
-        if let Some(identity) = dependency.identity.as_ref() {
-            // Missing optional imports have no bytes and do not consume the byte budget
-            *total_bytes = total_bytes
-                .checked_add(identity.size)
-                .filter(|total| *total <= MAX_CSS_IMPORT_TOTAL_BYTES)
-                .ok_or_else(|| {
-                    anyhow::anyhow!("CSS imports exceed {MAX_CSS_IMPORT_TOTAL_BYTES} total bytes")
-                })?;
+        if !path.try_exists()? {
+            // A future save creating a missing import must invalidate the cached result
+            dependencies.insert(
+                key.clone(),
+                CssDependencyState {
+                    path: key,
+                    identity: None,
+                    content_hash: None,
+                },
+            );
+            continue;
         }
-
-        dependencies
-            .entry(dependency_sort_key)
-            .or_insert(dependency);
-
-        if recurse {
-            // Only existing regular imports can carry another dependency layer
-            collect_import_dependency_states_from(
-                &import_path,
-                depth + 1,
-                visited,
-                dependencies,
-                total_bytes,
-            )?;
+        if depth >= MAX_CSS_IMPORT_DEPTH {
+            anyhow::bail!("CSS import depth exceeds {MAX_CSS_IMPORT_DEPTH}");
         }
+        // Hash, identify and parse imports from the same descriptor capture
+        let child = Stylesheet::read(&path)?;
+        let identity = CssFileIdentity::from_metadata(&child.metadata)?;
+        *total_bytes = total_bytes
+            .checked_add(child.text.len() as u64)
+            .filter(|total| *total <= MAX_CSS_IMPORT_TOTAL_BYTES)
+            .ok_or_else(|| {
+                anyhow::anyhow!("CSS imports exceed {MAX_CSS_IMPORT_TOTAL_BYTES} total bytes")
+            })?;
+        dependencies.insert(
+            key.clone(),
+            CssDependencyState {
+                path: key,
+                identity: Some(identity),
+                content_hash: Some(blake3::hash(child.text.as_bytes()).to_hex().to_string()),
+            },
+        );
+        collect_imports(&child, root, depth + 1, dependencies, total_bytes)?;
     }
-
     Ok(())
 }
 
@@ -145,32 +138,4 @@ fn canonical_or_resolved_path(path: &Path) -> Result<PathBuf> {
     }
     let current_dir = std::env::current_dir().context("resolve current directory for css path")?;
     Ok(current_dir.join(path))
-}
-
-pub(in super::super) fn hash_css_file_bytes(path: &Path) -> Result<String> {
-    // Hash the exact bytes GTK would read so cached hits stay honest
-    let (bytes, _metadata) = read_css_file_bounded(path)?;
-    Ok(blake3::hash(&bytes).to_hex().to_string())
-}
-
-impl CssDependencyState {
-    fn from_resolved_path(path: &Path) -> Result<Self> {
-        let path_key = canonical_or_resolved_path(path)?;
-        if !path.exists() {
-            // Missing imports stay in the cache model so later creation invalidates the result
-            return Ok(Self {
-                path: path_key,
-                identity: None,
-                content_hash: None,
-            });
-        }
-        // The descriptor read below remains authoritative if the visible path changes after this hint
-        let (bytes, metadata) = read_css_file_bounded(path)?;
-
-        Ok(Self {
-            path: path_key,
-            identity: Some(CssFileIdentity::from_metadata(&metadata)?),
-            content_hash: Some(blake3::hash(&bytes).to_hex().to_string()),
-        })
-    }
 }

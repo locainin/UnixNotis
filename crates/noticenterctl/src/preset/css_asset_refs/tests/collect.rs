@@ -1,6 +1,6 @@
 use super::super::{
-    collect_external_css_asset_refs_from_bundle, collect_external_css_asset_refs_from_collected,
-    collect_external_css_asset_refs_from_paths, collect_local_css_asset_paths_from_captures,
+    collect_external_css_asset_refs, collect_external_css_asset_refs_from_bundle,
+    collect_external_css_asset_refs_from_collected, collect_local_css_asset_paths_from_captures,
 };
 use crate::preset::archive::BundleFile;
 use crate::preset::config_root::{PresetFileSource, SecureFileCapture};
@@ -79,8 +79,11 @@ fn finds_relative_parent_escape_in_live_css() {
         ".panel { background-image: url(\"../outside.png\"); }\n",
     );
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, &[css_path]).expect("scan css");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("scan css");
 
     // The exact reason string matters because export and css-check print it back to the user
     assert_eq!(refs.len(), 1);
@@ -97,8 +100,11 @@ fn percent_encoded_parent_traversal_is_decoded_before_containment_checks() {
         ".panel { background-image: url('..%2f..%2foutside.png'); }\n",
     );
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, &[css_path]).expect("scan css");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("scan css");
 
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].reason, "relative path leaves the config root");
@@ -115,8 +121,11 @@ fn finds_remote_url_in_live_css() {
         ".panel { background-image: url(\"https://example.com/panel.png\"); }\n",
     );
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, &[css_path]).expect("scan css");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("scan css");
 
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].reason, "remote url");
@@ -141,9 +150,11 @@ fn valid_non_file_uri_schemes_are_external_and_never_collected_as_local_paths() 
         },
     )]);
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, std::slice::from_ref(&css_path))
-            .expect("classify external URI schemes");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("classify external URI schemes");
     let paths = collect_local_css_asset_paths_from_captures(&config_dir, &[css_path], &captures)
         .expect("collect local dependencies");
 
@@ -247,8 +258,11 @@ fn quoted_import_outside_root_requires_review() {
     fs::create_dir_all(&config_dir).expect("create config dir");
     let css_path = root.write("xdg/unixnotis/base.css", "@import \"../outside.css\";\n");
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, &[css_path]).expect("scan css");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("scan css");
 
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].asset_ref, "../outside.css");
@@ -335,8 +349,11 @@ fn nonlocal_and_malformed_file_urls_require_review() {
          .b { background: url('file:///config/bad%ZZ.png'); }\n",
     );
 
-    let refs = collect_external_css_asset_refs_from_paths(&config_dir, &[css_path])
-        .expect("classify file URLs");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("classify file URLs");
 
     assert_eq!(refs.len(), 2);
     assert_eq!(refs[0].reason, "non-local file URL");
@@ -353,8 +370,11 @@ fn escaped_import_and_url_require_review() {
         "@import \"\\2f tmp/outside.css\";\n.a { background: url(\"\\2f tmp/a.png\"); }\n",
     );
 
-    let refs =
-        collect_external_css_asset_refs_from_paths(&config_dir, &[css_path]).expect("scan css");
+    let refs = collect_external_css_asset_refs(
+        &config_dir,
+        [(&css_path, fs::read_to_string(&css_path).expect("fixture"))],
+    )
+    .expect("scan css");
 
     assert_eq!(refs.len(), 2);
     assert!(refs

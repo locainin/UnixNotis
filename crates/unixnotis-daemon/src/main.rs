@@ -4,7 +4,6 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::manual_let_else,
-    clippy::needless_continue,
     clippy::needless_pass_by_ref_mut,
     clippy::needless_pass_by_value,
     clippy::option_if_let_else,
@@ -48,7 +47,10 @@ async fn main() -> Result<()> {
     let config = startup.report.config;
     init_tracing(&config);
     unixnotis_core::log_config_diagnostics(&startup.report.diagnostics);
-    info!(config_source = startup.source, "configuration loaded");
+    info!(
+        config_source = startup.source.label(),
+        "configuration loaded"
+    );
     if unixnotis_core::util::diagnostic_mode() {
         info!(
             limit = unixnotis_core::util::log_limit(),

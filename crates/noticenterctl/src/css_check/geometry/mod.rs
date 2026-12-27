@@ -1,6 +1,5 @@
 //! Geometry-aware CSS linting, parsing, and panel budget modeling
 
-mod check;
 mod model;
 mod parse;
 mod stock;
@@ -10,7 +9,8 @@ pub(in crate::css_check::geometry) mod test_support;
 #[cfg(test)]
 mod tests;
 
-pub(in crate::css_check) use check::lint_geometry_css_files_with_config;
+pub(super) use model::GeometryModel;
+pub(super) use parse::collect_geometry_from_contents_with_properties;
 pub(super) use parse::{
     can_model_horizontal_size_value, collect_custom_property_scopes, CssCustomPropertyScopes,
 };

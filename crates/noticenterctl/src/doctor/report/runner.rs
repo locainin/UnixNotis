@@ -48,7 +48,10 @@ pub async fn run(
     // Missing persistent logs are represented as notes and never stop doctor
     let logs = collect_logs(service_result.selected, verbose).await;
 
-    let report = DoctorReport::new(checks, config_result.diagnostics, logs);
+    let diagnostics = config_result
+        .report
+        .map_or_else(Vec::new, |report| report.diagnostics);
+    let report = DoctorReport::new(checks, diagnostics, logs);
     // Rendering happens before exit aggregation so failed reports remain attachable
     let rendered = if json {
         render_json(&report)?

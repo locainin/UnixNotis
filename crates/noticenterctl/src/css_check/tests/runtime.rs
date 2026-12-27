@@ -2,25 +2,26 @@ use std::path::{Path, PathBuf};
 
 use unixnotis_core::{Config, PANEL_RUNTIME_WIDTH_MIN};
 
-use super::super::runtime::{display_config_path, panel_width_floor_warning};
+use super::super::files::format_display_path;
+use super::super::runtime::panel_width_floor_warning;
 
 #[test]
-fn display_config_path_matches_css_display_style_when_config_is_inside_root() {
+fn format_display_path_matches_css_display_style_when_config_is_inside_root() {
     let config_dir = PathBuf::from("/tmp/unixnotis-config");
     let config_path = config_dir.join("config.toml");
 
     assert_eq!(
-        display_config_path(&config_dir, "$CONFIG/unixnotis", &config_path),
+        format_display_path(&config_dir, "$CONFIG/unixnotis", &config_path),
         "$CONFIG/unixnotis/config.toml"
     );
 }
 
 #[test]
-fn display_config_path_keeps_external_config_paths_literal() {
+fn format_display_path_keeps_external_config_paths_literal() {
     let config_dir = PathBuf::from("/tmp/unixnotis-config");
 
     assert_eq!(
-        display_config_path(
+        format_display_path(
             &config_dir,
             "$CONFIG/unixnotis",
             Path::new("/tmp/other/config.toml")

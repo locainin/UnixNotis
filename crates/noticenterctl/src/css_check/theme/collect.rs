@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
@@ -7,15 +7,12 @@ use unixnotis_core::Config;
 use crate::preset::command_rules::{
     collect_host_specific_command_paths, collect_outside_command_paths,
 };
-use crate::preset::css_asset_refs::collect_external_css_asset_refs_from_paths;
+use crate::preset::css_asset_refs::collect_external_css_asset_refs;
 
-use super::super::files::{collect_css_files, format_display_path};
+use super::super::files::{collect_css_files, format_display_path, is_css_file, Stylesheet};
 use super::super::report::{CssCheckActiveFile, CssCheckCategory, CssCheckDiagnostic};
 use super::model::CssCheckInputs;
-use super::paths::{
-    dedupe_key_for_theme_file, has_css_extension, join_config_keys, normalize_target_key,
-    theme_targets,
-};
+use super::paths::{join_config_keys, normalize_target_key, theme_targets};
 
 pub(in super::super) fn collect_css_check_inputs_from(
     config_dir: &Path,
@@ -30,14 +27,12 @@ pub(in super::super) fn collect_css_check_inputs_from(
 
     // Extra root css files are tracked so the report can explain what was skipped
     let root_css_files = collect_css_files(config_dir)?;
-    let root_css_set: HashSet<_> = root_css_files.iter().cloned().collect();
 
     let targets = theme_targets(theme_paths);
     let mut diagnostics = Vec::new();
     let mut notes = Vec::new();
     let mut files = Vec::new();
     let mut active_files = Vec::new();
-    let mut seen_files = HashSet::new();
     let mut duplicate_slots: BTreeMap<_, Vec<&'static str>> = BTreeMap::new();
     let mut outside_root = 0usize;
     let mut non_css_targets = 0usize;
@@ -52,47 +47,39 @@ pub(in super::super) fn collect_css_check_inputs_from(
             // Outside theme files work, but they make the setup less portable
             outside_root += 1;
         }
-        if !has_css_extension(&target.path) {
+        if !is_css_file(&target.path) {
             // The UI still loads these files, so css-check should not skip them
             non_css_targets += 1;
         }
 
-        duplicate_slots
+        let slots = duplicate_slots
             .entry(normalize_target_key(&target.path))
-            .or_default()
-            .push(target.config_key);
-
-        if !target.path.exists() {
-            diagnostics.push(CssCheckDiagnostic::warning(
-                CssCheckCategory::Theme,
-                target.display_path(config_dir, display_root),
-                format!(
-                    "configured {} target is missing; UnixNotis will create a default theme file there on startup, so css-check is validating less than the live UI expects",
-                    target.slot_name
-                ),
-            ));
+            .or_default();
+        slots.push(target.config_key);
+        // Aliased slots share one read and one diagnostic for a bad file
+        if slots.len() > 1 {
             continue;
         }
-
-        if !target.path.is_file() {
-            diagnostics.push(CssCheckDiagnostic::warning(
-                CssCheckCategory::Theme,
-                target.display_path(config_dir, display_root),
-                format!(
-                    "configured {} target is not a regular file",
-                    target.slot_name
-                ),
-            ));
-            continue;
-        }
-
-        // One parse and one lint pass per real file is enough
-        //
-        // Canonical paths collapse symlink aliases and repeated logical paths
-        // back onto the same on-disk file before GTK sees them
-        let dedupe_key = dedupe_key_for_theme_file(&target.path);
-        if seen_files.insert(dedupe_key) {
-            files.push(target.path.clone());
+        match Stylesheet::read(&target.path) {
+            Ok(sheet) => files.push(sheet),
+            Err(error) => {
+                let missing = error.chain().any(|cause| {
+                    cause.downcast_ref::<rustix::io::Errno>() == Some(&rustix::io::Errno::NOENT)
+                });
+                let message = if missing {
+                    format!("configured {} target is missing", target.slot_name)
+                } else {
+                    format!("{error:#}")
+                };
+                diagnostics.push(CssCheckDiagnostic::error(
+                    CssCheckCategory::Parse,
+                    target.display_path(config_dir, display_root),
+                    None,
+                    None,
+                    message,
+                    None,
+                ));
+            }
         }
     }
 
@@ -124,24 +111,6 @@ pub(in super::super) fn collect_css_check_inputs_from(
         ));
     }
 
-    // CSS can still pull assets from outside the config root
-    let external_css_refs = collect_external_css_asset_refs_from_paths(config_dir, &files)?;
-    let external_css_asset_refs = external_css_refs.len();
-    let remote_css_asset_refs = external_css_refs
-        .iter()
-        .filter(|asset_ref| asset_ref.reason == "remote url")
-        .count();
-    let local_external_css_asset_refs = external_css_asset_refs - remote_css_asset_refs;
-    for asset_ref in external_css_refs {
-        // Asset findings are tied to the css file that referenced them
-        let message = format_external_css_asset_ref_message(display_root, &asset_ref);
-        diagnostics.push(CssCheckDiagnostic::warning(
-            CssCheckCategory::Theme,
-            format_display_path(config_dir, display_root, &asset_ref.css_file),
-            message,
-        ));
-    }
-
     for slots in duplicate_slots.values() {
         if slots.len() < 2 {
             continue;
@@ -158,10 +127,9 @@ pub(in super::super) fn collect_css_check_inputs_from(
         ));
     }
 
-    let configured_existing: HashSet<_> = files.iter().cloned().collect();
-    let skipped_extra_css = root_css_set
+    let skipped_extra_css = root_css_files
         .iter()
-        .filter(|path| !configured_existing.contains(*path))
+        .filter(|path| !targets.iter().any(|slot| slot.path == **path))
         .count();
 
     if outside_root > 0 {
@@ -187,17 +155,6 @@ pub(in super::super) fn collect_css_check_inputs_from(
         ));
     }
 
-    // Keep the live css-check notes aligned with the preset safety prompts
-    if local_external_css_asset_refs > 0 {
-        notes.push(format!(
-            "{local_external_css_asset_refs} css asset reference(s) leave {display_root}"
-        ));
-    }
-    if remote_css_asset_refs > 0 {
-        notes.push(format!(
-            "{remote_css_asset_refs} css asset reference(s) use remote URLs"
-        ));
-    }
     if non_css_targets > 0 {
         notes.push(format!(
             "{non_css_targets} configured theme file(s) do not end in .css and were checked because config.toml points to them"
@@ -210,13 +167,59 @@ pub(in super::super) fn collect_css_check_inputs_from(
     }
 
     // Sorting here keeps downstream lint and parse output deterministic
-    files.sort();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(CssCheckInputs {
         files,
         active_files,
         notes,
         diagnostics,
     })
+}
+
+pub(in super::super) fn check_assets(
+    inputs: &mut CssCheckInputs,
+    config_dir: &Path,
+    display_root: &str,
+) -> Result<()> {
+    let CssCheckInputs {
+        files,
+        diagnostics,
+        notes,
+        ..
+    } = inputs;
+    // CSS can still pull assets from outside the config root
+    let external_css_refs = collect_external_css_asset_refs(
+        config_dir,
+        files.iter().map(|sheet| (&sheet.path, &sheet.text)),
+    )?;
+    let external_css_asset_refs = external_css_refs.len();
+    let remote_css_asset_refs = external_css_refs
+        .iter()
+        .filter(|asset_ref| asset_ref.reason == "remote url")
+        .count();
+    let local_external_css_asset_refs = external_css_asset_refs - remote_css_asset_refs;
+    for asset_ref in external_css_refs {
+        // Asset findings are tied to the css file that referenced them
+        let message = format_external_css_asset_ref_message(display_root, &asset_ref);
+        diagnostics.push(CssCheckDiagnostic::warning(
+            CssCheckCategory::Theme,
+            format_display_path(config_dir, display_root, &asset_ref.css_file),
+            message,
+        ));
+    }
+
+    // Keep the live css-check notes aligned with the preset safety prompts
+    if local_external_css_asset_refs > 0 {
+        notes.push(format!(
+            "{local_external_css_asset_refs} css asset reference(s) leave {display_root}"
+        ));
+    }
+    if remote_css_asset_refs > 0 {
+        notes.push(format!(
+            "{remote_css_asset_refs} css asset reference(s) use remote URLs"
+        ));
+    }
+    Ok(())
 }
 
 fn format_external_css_asset_ref_message(

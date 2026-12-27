@@ -1,22 +1,22 @@
+use super::super::files::Stylesheet;
+use super::super::report::CssCheckDiagnostic;
 use anyhow::{Context, Result};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::dependencies::{collect_import_dependency_states, hash_css_file_bytes};
-use super::model::{CachedParseDiagnostic, CssFileIdentity, CssParseReport, CssParseWorkItem};
+use super::dependencies::collect_import_dependency_states;
+use super::model::{CachedParseDiagnostic, CssFileIdentity, CssParseWorkItem};
 use super::parse::{parse_css_file_with_gtk, render_cached_diagnostics};
 use super::store::{default_css_parse_cache_path, CssParseCacheState};
 
 pub(in super::super) fn validate_css_parse_files(
-    files: &[PathBuf],
+    files: &mut [Stylesheet],
     config_dir: &Path,
     display_root: &str,
-) -> Result<CssParseReport> {
-    // Work items lock in identity before any parser callbacks run
-    let work_items = build_parse_work_items(files)?;
+) -> Result<Vec<CssCheckDiagnostic>> {
     let cache_path = default_css_parse_cache_path();
     run_cached_parse_session(
-        &work_items,
+        files,
         config_dir,
         display_root,
         cache_path.as_deref(),
@@ -25,51 +25,51 @@ pub(in super::super) fn validate_css_parse_files(
 }
 
 pub(in super::super) fn run_cached_parse_session<F>(
-    work_items: &[CssParseWorkItem],
+    files: &mut [Stylesheet],
     config_dir: &Path,
     display_root: &str,
     cache_path: Option<&Path>,
     mut parse_file: F,
-) -> Result<CssParseReport>
+) -> Result<Vec<CssCheckDiagnostic>>
 where
     F: FnMut(&CssParseWorkItem) -> Result<Vec<CachedParseDiagnostic>>,
 {
     // Cache state is optional so tests can inject a fixed path or skip persistence
     let mut cache = cache_path.map(|path| CssParseCacheState::load(path.to_path_buf()));
     let mut diagnostics = Vec::new();
-    let mut error_count = 0usize;
 
-    for work_item in work_items {
+    for sheet in files {
+        let mut current = build_parse_work_item(sheet)?;
         // Cached hits still get rendered into fresh user-facing diagnostics
         if let Some(cached_diagnostics) = cache
             .as_mut()
-            .map(|cache| cache.lookup(work_item))
+            .map(|cache| cache.lookup(&current))
             .transpose()?
             .flatten()
         {
             // A cache hit is usable only while the live path still matches its captured key
-            let current = build_parse_work_item(&work_item.load_path)?;
-            if current == *work_item {
+            *sheet = Stylesheet::read(&current.load_path)?;
+            let refreshed = build_parse_work_item(sheet)?;
+            if refreshed == current {
                 let cached_diagnostics = render_cached_diagnostics(
                     cached_diagnostics,
-                    work_item,
+                    &current,
                     config_dir,
                     display_root,
                 );
-                error_count += cached_diagnostics.len();
                 diagnostics.extend(cached_diagnostics);
                 continue;
             }
+            current = refreshed;
         }
 
-        let mut current = build_parse_work_item(&work_item.load_path)?;
         let mut completed = false;
         for attempt in 0..2 {
             // The helper may read a live path, so its result needs a matching post-parse snapshot
             let fresh_diagnostics = parse_file(&current)?;
-            let after_parse = build_parse_work_item(&current.load_path)?;
+            *sheet = Stylesheet::read(&current.load_path)?;
+            let after_parse = build_parse_work_item(sheet)?;
             if after_parse == current {
-                error_count += fresh_diagnostics.len();
                 diagnostics.extend(render_cached_diagnostics(
                     &fresh_diagnostics,
                     &current,
@@ -107,31 +107,17 @@ where
         cache.save();
     }
 
-    Ok(CssParseReport {
-        diagnostics,
-        error_count,
-    })
+    Ok(diagnostics)
 }
 
-pub(in super::super) fn build_parse_work_items(files: &[PathBuf]) -> Result<Vec<CssParseWorkItem>> {
-    let mut work_items = Vec::with_capacity(files.len());
-    for path in files {
-        work_items.push(build_parse_work_item(path)?);
-    }
-    Ok(work_items)
-}
-
-fn build_parse_work_item(path: &Path) -> Result<CssParseWorkItem> {
-    // Metadata should come from the real target, not the symlink shell
-    let metadata =
-        fs::metadata(path).with_context(|| format!("read css metadata {}", path.display()))?;
-    let canonical_path =
-        fs::canonicalize(path).with_context(|| format!("resolve css file {}", path.display()))?;
+fn build_parse_work_item(sheet: &Stylesheet) -> Result<CssParseWorkItem> {
+    let canonical_path = fs::canonicalize(&sheet.path)
+        .with_context(|| format!("resolve css file {}", sheet.path.display()))?;
     Ok(CssParseWorkItem {
-        load_path: path.to_path_buf(),
+        load_path: sheet.path.clone(),
+        dependencies: collect_import_dependency_states(sheet, &canonical_path)?,
         canonical_path,
-        identity: CssFileIdentity::from_metadata(&metadata)?,
-        content_hash: hash_css_file_bytes(path)?,
-        dependencies: collect_import_dependency_states(path)?,
+        identity: CssFileIdentity::from_metadata(&sheet.metadata)?,
+        content_hash: blake3::hash(sheet.text.as_bytes()).to_hex().to_string(),
     })
 }

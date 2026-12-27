@@ -40,7 +40,8 @@ fn adjustment_diagnostics_report_safe_scalar_changes_and_hide_commands() {
     after.widgets.refresh_interval_ms = 100;
     after.widgets.volume.get_cmd = CommandSpec::direct("pactl", ["get-sink-volume"]);
 
-    let diagnostics = adjustment_diagnostics(&before, &after);
+    let snapshot = Value::try_from(before).expect("serialize initial config");
+    let diagnostics = adjustment_diagnostics(&snapshot, &after);
 
     assert!(diagnostics.iter().any(|item| {
         item.path.as_deref() == Some("widgets.refresh_interval_ms")
@@ -73,7 +74,7 @@ fn array_adjustments_report_length_and_changed_items_exactly_once() {
     let after = Value::Array(vec![Value::Integer(2), Value::Integer(3)]);
     let mut diagnostics = Vec::new();
 
-    collect_adjustments("items", Some(&before), Some(&after), &mut diagnostics);
+    collect_adjustments("items", &before, &after, &mut diagnostics);
 
     assert_eq!(diagnostics.len(), 2);
     assert!(diagnostics.iter().any(|diagnostic| {
@@ -194,8 +195,7 @@ fn safe_values_distinguish_finite_and_non_finite_numbers() {
     );
 }
 
-#[test]
-fn diagnostic_logger_emits_each_current_diagnostic() {
+fn capture_logs(action: impl FnOnce()) -> String {
     let output = Arc::new(Mutex::new(Vec::new()));
     let writer_output = output.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -203,23 +203,76 @@ fn diagnostic_logger_emits_each_current_diagnostic() {
         .with_ansi(false)
         .with_writer(move || CapturedWriter(writer_output.clone()))
         .finish();
+    tracing::subscriber::with_default(subscriber, action);
+    let bytes = output
+        .lock()
+        .expect("lock captured diagnostic output")
+        .clone();
+    String::from_utf8(bytes).expect("diagnostic output should be UTF-8")
+}
+
+#[test]
+fn diagnostic_logger_emits_each_current_diagnostic() {
     let diagnostics = vec![
         unknown_key_diagnostic("panel.unknown".to_string()),
         unknown_key_diagnostic("media.unknown".to_string()),
     ];
 
-    tracing::subscriber::with_default(subscriber, || {
-        log_config_diagnostics(&diagnostics);
-    });
-
-    let rendered = String::from_utf8(
-        output
-            .lock()
-            .expect("lock captured diagnostic output")
-            .clone(),
-    )
-    .expect("diagnostic output should be UTF-8");
+    let rendered = capture_logs(|| log_config_diagnostics(&diagnostics));
     assert!(rendered.contains("config.unknown-key"));
     assert!(rendered.contains("panel.unknown"));
     assert!(rendered.contains("media.unknown"));
+}
+
+#[test]
+fn card_limit_warns_once_with_the_final_count() {
+    let mut config = Config::default();
+    let widgets = &mut config.widgets;
+    widgets
+        .toggles
+        .resize_with(crate::MAX_TOGGLE_WIDGETS, Default::default);
+    widgets
+        .stats
+        .resize_with(crate::MAX_STAT_WIDGETS, Default::default);
+    widgets
+        .cards
+        .resize_with(crate::MAX_CARD_WIDGETS + 1, Default::default);
+
+    let rendered = capture_logs(|| crate::config::runtime::sanitize_config(&mut config));
+
+    let kept = crate::MAX_TOTAL_WIDGETS - crate::MAX_TOGGLE_WIDGETS - crate::MAX_STAT_WIDGETS;
+    assert_eq!(config.widgets.cards.len(), kept);
+    assert_eq!(rendered.matches("widget count exceeded").count(), 1);
+    assert!(rendered.contains(&format!("kept={kept}")));
+}
+
+#[test]
+fn reports_added_removed_and_changed_keys_in_path_order() {
+    let report = Config::parse_with_report(
+        "[media.source_aliases]\nSpotify = 'Player'\nother = ' Other '\nuntouched = 'Label'\n",
+    )
+    .expect("parse aliases");
+    let changes: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter_map(|diagnostic| {
+            let alias = diagnostic
+                .path
+                .as_deref()?
+                .strip_prefix("media.source_aliases.")?;
+            Some((
+                alias,
+                diagnostic.original.is_some(),
+                diagnostic.effective.is_some(),
+            ))
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            ("Spotify", true, false),
+            ("other", true, true),
+            ("spotify", false, true)
+        ]
+    );
 }

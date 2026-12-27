@@ -327,7 +327,9 @@ fn load_default_reads_config_when_default_file_exists() {
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
     let _home = EnvGuard::set("HOME", root.as_os_str());
     // This exercises the public default loader instead of the explicit-path helper
-    let config = Config::load_default().expect("default config should load");
+    let startup = Config::load_for_startup(None).expect("default config should load");
+    assert_eq!(startup.source, crate::ConfigOrigin::Default);
+    let config = startup.report.config;
 
     assert_eq!(config.panel.title, "Default Path Title");
 
@@ -344,7 +346,7 @@ fn load_default_returns_sanitized_stock_config_when_file_is_missing() {
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
     let _home = EnvGuard::set("HOME", root.as_os_str());
     let startup = Config::load_for_startup(None).expect("missing config should fall back");
-    assert_eq!(startup.source, "builtin");
+    assert_eq!(startup.source, crate::ConfigOrigin::Builtin);
     assert!(Config::load_for_startup(Some(startup.path)).is_err());
     let config = startup.report.config;
 
@@ -411,7 +413,7 @@ fn default_config_rejects_unusable_parent() {
     fs::write(root.join("unixnotis"), "file").expect("invalid parent");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
     assert!(matches!(
-        Config::load_default(),
+        Config::load_for_startup(None),
         Err(ConfigError::ReadFailed(_))
     ));
     fs::remove_dir_all(root).expect("clean up");
@@ -425,7 +427,7 @@ fn broken_default_link_does_not_select_builtin_settings() {
     fs::create_dir_all(&directory).expect("config directory");
     std::os::unix::fs::symlink("missing", directory.join("config.toml")).expect("config link");
     let xdg = EnvGuard::set("XDG_CONFIG_HOME", root.as_os_str());
-    let result = Config::load_default();
+    let result = Config::load_for_startup(None);
     fs::remove_dir_all(root).expect("clean up");
     drop(xdg);
     drop(guard);

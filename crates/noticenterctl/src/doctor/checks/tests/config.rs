@@ -103,6 +103,9 @@ fn config_override_drives_resolution_and_preserves_diagnostic_details() {
 
     assert_eq!(result.config_path, config_path);
     let diagnostic = result
+        .report
+        .as_ref()
+        .expect("loaded config")
         .diagnostics
         .iter()
         .find(|diagnostic| diagnostic.code == "config.unknown-key")

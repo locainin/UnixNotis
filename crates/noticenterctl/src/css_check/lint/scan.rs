@@ -31,7 +31,7 @@ impl Default for LintOptions {
     }
 }
 
-pub(super) fn lint_css_contents_with_properties(
+pub(in crate::css_check) fn lint_css_contents_with_properties(
     contents: &str,
     custom_properties: &CssCustomPropertyScopes,
 ) -> Vec<CssCheckLintFinding> {

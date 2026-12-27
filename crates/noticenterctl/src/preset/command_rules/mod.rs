@@ -10,7 +10,7 @@ mod tokens;
 
 pub use checks::{
     collect_host_specific_command_paths, collect_outside_command_paths,
-    validate_command_paths_in_config_bytes, validate_config_command_paths_stay_in_root,
+    validate_config_command_paths_stay_in_root,
 };
 pub use collect::collect_command_references_from_config;
 pub use model::{CommandReference, HostSpecificCommandPath, OutsideCommandPath};

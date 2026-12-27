@@ -21,7 +21,10 @@ pub fn prepare_ui(cli_path: Option<&Path>) -> Result<(Config, PathBuf, ThemePath
     // Logging depends on the selected config, so replay its diagnostics after initialization
     init_tracing(&config);
     log_config_diagnostics(&startup.report.diagnostics);
-    info!(config_source = startup.source, "UI configuration loaded");
+    info!(
+        config_source = startup.source.label(),
+        "UI configuration loaded"
+    );
     if util::diagnostic_mode() {
         info!(
             limit = util::log_limit(),

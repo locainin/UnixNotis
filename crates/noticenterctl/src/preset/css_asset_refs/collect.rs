@@ -6,8 +6,8 @@ use url::Url;
 
 use super::parse::{collect_import_values, collect_url_values, CssImportReference};
 use super::{
-    asset_path_reason, classify_file_url, has_css_extension, read_css_path_text_bounded,
-    read_css_text, ExternalCssAssetRef, FileUrlClassification,
+    asset_path_reason, classify_file_url, has_css_extension, read_css_text, ExternalCssAssetRef,
+    FileUrlClassification,
 };
 use crate::preset::archive::BundleFile;
 use crate::preset::config_root::PresetFileSource;
@@ -16,27 +16,20 @@ use crate::preset::pathing::normalize_lexical_path;
 
 const MAX_COLLECTED_CSS_REFERENCES: usize = 4_096;
 
-pub(in crate::preset) fn collect_external_css_asset_refs_from_bundle(
+pub(in crate::preset) fn collect_external_css_asset_refs_from_bundle<'a>(
     config_dir: &Path,
-    files: &[BundleFile],
+    files: impl IntoIterator<Item = &'a BundleFile>,
 ) -> Result<Vec<ExternalCssAssetRef>> {
-    let mut refs = Vec::new();
-
-    // Bundle files are already in memory, so import can warn before any write happens
-    for file in files {
-        if !has_css_extension(&file.relative_path) {
-            continue;
-        }
-        // Bundle CSS paths are rebuilt under the target config root so the warning matches import
-        let css_path = config_dir.join(&file.relative_path);
-        let css_text = String::from_utf8_lossy(&file.contents);
-        extend_external_refs(
-            &mut refs,
-            collect_external_refs_from_text(config_dir, &css_path, css_text.as_ref())?,
-        )?;
-    }
-
-    Ok(refs)
+    let sheets = files
+        .into_iter()
+        .filter(|file| has_css_extension(&file.relative_path))
+        .map(|file| {
+            (
+                config_dir.join(&file.relative_path),
+                String::from_utf8_lossy(&file.contents),
+            )
+        });
+    collect_external_css_asset_refs(config_dir, sheets)
 }
 
 pub(in crate::preset) fn collect_external_css_asset_refs_from_collected(
@@ -62,21 +55,17 @@ pub(in crate::preset) fn collect_external_css_asset_refs_from_collected(
     Ok(refs)
 }
 
-pub fn collect_external_css_asset_refs_from_paths(
+pub fn collect_external_css_asset_refs(
     config_dir: &Path,
-    css_paths: &[PathBuf],
+    sheets: impl IntoIterator<Item = (impl AsRef<Path>, impl AsRef<str>)>,
 ) -> Result<Vec<ExternalCssAssetRef>> {
     let mut refs = Vec::new();
-
-    for css_path in css_paths {
-        // css-check reads the on-disk stylesheet directly because no bundle exists in that flow
-        let css_text = read_css_path_text_bounded(css_path)?;
+    for (path, text) in sheets {
         extend_external_refs(
             &mut refs,
-            collect_external_refs_from_text(config_dir, css_path, &css_text)?,
+            collect_external_refs_from_text(config_dir, path.as_ref(), text.as_ref())?,
         )?;
     }
-
     Ok(refs)
 }
 

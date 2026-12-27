@@ -7,7 +7,7 @@ use super::constants::WIDTH_WARNING_TOLERANCE_PX;
 use super::media;
 
 #[derive(Default)]
-pub(in crate::css_check::geometry) struct GeometryModel {
+pub(in crate::css_check) struct GeometryModel {
     // Panel chrome is the first width budget every child must fit inside
     pub(super) panel: HorizontalBoxMetrics,
     // Toggle widths are tracked as section, grid, and item layers
@@ -45,7 +45,7 @@ pub(in crate::css_check::geometry) struct GeometryModel {
 }
 
 impl GeometryModel {
-    pub(in crate::css_check::geometry) fn finalize_warnings(&self, config: &Config) -> Vec<String> {
+    pub(in crate::css_check) fn finalize_warnings(&self, config: &Config) -> Vec<String> {
         let mut warnings = Vec::new();
 
         // The file-level scan only gathers numbers

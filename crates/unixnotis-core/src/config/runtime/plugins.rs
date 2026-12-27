@@ -39,11 +39,11 @@ pub(super) fn sanitize_widget_configs(config: &mut Config) {
 fn limit_widget_counts(config: &mut Config) {
     truncate_widgets(&mut config.widgets.toggles, MAX_TOGGLE_WIDGETS, "toggle");
     truncate_widgets(&mut config.widgets.stats, MAX_STAT_WIDGETS, "stat");
-    truncate_widgets(&mut config.widgets.cards, MAX_CARD_WIDGETS, "card");
 
     // Keep earlier groups first because toggles and compact stats are the primary controls
     let used = config.widgets.toggles.len() + config.widgets.stats.len();
-    let card_budget = MAX_TOTAL_WIDGETS.saturating_sub(used);
+    // Apply both limits together so a single warning reports the original and final counts
+    let card_budget = MAX_CARD_WIDGETS.min(MAX_TOTAL_WIDGETS.saturating_sub(used));
     truncate_widgets(&mut config.widgets.cards, card_budget, "card");
 }
 

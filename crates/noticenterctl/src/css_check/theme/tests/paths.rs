@@ -3,7 +3,7 @@ use std::fs;
 use unixnotis_core::Config;
 
 use super::super::collect_css_check_inputs_from;
-use super::helpers::TempDirGuard;
+use crate::css_check::fixtures::TempDirGuard;
 
 #[test]
 fn includes_active_targets_outside_config_root_and_skips_unused_css() {
@@ -57,7 +57,10 @@ fn includes_active_targets_outside_config_root_and_skips_unused_css() {
         inputs.active_files.last().map(|file| file.slot_name),
         Some("[theme].media_css")
     );
-    assert!(inputs.files.iter().any(|path| path == &external_panel));
+    assert!(inputs
+        .files
+        .iter()
+        .any(|sheet| sheet.path == external_panel));
     assert!(inputs
         .notes
         .iter()
@@ -160,7 +163,7 @@ fn dedupes_theme_slots_that_resolve_to_the_same_real_file() {
     let popup_path_count = inputs
         .files
         .iter()
-        .filter(|path| path.ends_with("popup.css") || path.ends_with("popup-link.css"))
+        .filter(|sheet| sheet.path.ends_with("popup.css") || sheet.path.ends_with("popup-link.css"))
         .count();
     assert_eq!(popup_path_count, 1);
     assert_eq!(inputs.files.len(), 4);

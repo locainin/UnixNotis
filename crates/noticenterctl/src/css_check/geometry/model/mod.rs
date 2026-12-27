@@ -13,7 +13,8 @@ pub(in crate::css_check::geometry) use super::stock::baselines::{
 pub(in crate::css_check::geometry) use box_metrics::{
     HorizontalBoxMetrics, HorizontalEdges, VerticalBoxMetrics, VerticalEdges,
 };
-pub(in crate::css_check::geometry) use state::{width_warning, GeometryModel};
+pub(in crate::css_check::geometry) use state::width_warning;
+pub(in crate::css_check) use state::GeometryModel;
 
 #[cfg(test)]
 #[path = "tests/state.rs"]
