@@ -162,17 +162,26 @@ impl RowData {
             && self.stack_depth == other.stack_depth
             && self.is_active == other.is_active
             && self.presentation == other.presentation
-            && Self::same_notification(&self.notification, &other.notification)
+            && Self::same_notification(self.kind, &self.notification, &other.notification)
     }
 
     fn same_notification(
+        kind: RowKind,
         left: &Option<Rc<NotificationView>>,
         right: &Option<Rc<NotificationView>>,
     ) -> bool {
         match (left, right) {
             // Matching shared snapshots guarantee matching notification contents
             (None, None) => true,
-            (Some(left), Some(right)) => Rc::ptr_eq(left, right),
+            (Some(left), Some(right)) => {
+                // Headers draw only attribution and app branding. A changed message
+                // must update the card without restarting the header icon pipeline
+                Rc::ptr_eq(left, right)
+                    || (kind == RowKind::GroupHeader
+                        && left.attribution == right.attribution
+                        && left.image.claimed_theme_icon == right.image.claimed_theme_icon
+                        && left.image.claimed_desktop_id == right.image.claimed_desktop_id)
+            }
             _ => false,
         }
     }
@@ -214,16 +223,13 @@ impl RowItem {
     }
 
     pub fn update(&self, data: RowData) {
-        // Batch change notifications so row bindings update once per mutation
-        let _notify_guard = self.freeze_notify();
-        {
-            let mut slot = self.imp().data.borrow_mut();
-            if slot.is_equivalent(&data) {
-                return;
-            }
-            *slot = data;
+        // Even when header pixels stay unchanged, release the previous sample and
+        // retain the current generation for later binds. Drop the borrow before emitting
+        let previous = self.imp().data.replace(data);
+        let changed = !previous.is_equivalent(&self.imp().data.borrow());
+        if changed {
+            self.emit_by_name::<()>("updated", &[]);
         }
-        self.emit_by_name::<()>("updated", &[]);
     }
 
     pub fn data(&self) -> RowData {

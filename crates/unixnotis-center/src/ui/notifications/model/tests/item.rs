@@ -195,16 +195,90 @@ fn row_data_equivalence_requires_every_rendered_field_to_match() {
 }
 
 #[test]
-fn row_data_same_notification_matches_none_and_shared_rc_only() {
+fn cards_match_only_shared_or_missing_snapshots() {
     let left = notification(1);
     let right = notification(1);
 
-    assert!(RowData::same_notification(&None, &None));
     assert!(RowData::same_notification(
+        RowKind::Notification,
+        &None,
+        &None
+    ));
+    assert!(RowData::same_notification(
+        RowKind::Notification,
         &Some(left.clone()),
         &Some(left.clone())
     ));
-    assert!(!RowData::same_notification(&Some(left), &Some(right)));
-    assert!(!RowData::same_notification(&Some(notification(2)), &None));
-    assert!(!RowData::same_notification(&None, &Some(notification(2))));
+    assert!(!RowData::same_notification(
+        RowKind::Notification,
+        &Some(left),
+        &Some(right)
+    ));
+    assert!(!RowData::same_notification(
+        RowKind::Notification,
+        &Some(notification(2)),
+        &None
+    ));
+    assert!(!RowData::same_notification(
+        RowKind::Notification,
+        &None,
+        &Some(notification(2))
+    ));
+}
+
+#[test]
+fn header_refreshes_only_when_its_identity_or_layout_changes() {
+    let header = RowItem::new(RowData::group_header(
+        Rc::from("terminal"),
+        1,
+        false,
+        notification(3),
+        RowPresentation::default(),
+    ));
+    let updates = Rc::new(Cell::new(0));
+    let signals = updates.clone();
+    header.connect_local("updated", false, move |_| {
+        signals.set(signals.get() + 1);
+        None
+    });
+
+    let mut changed = header.data();
+    let next = Rc::make_mut(changed.notification.as_mut().expect("sample"));
+    next.generation += 1;
+    next.body = "Transfer 45%".into();
+    header.update(changed);
+    assert_eq!(
+        updates.get(),
+        0,
+        "updates to the card must leave its header alone"
+    );
+    assert_eq!(
+        header
+            .data()
+            .notification
+            .expect("latest sample")
+            .generation,
+        4
+    );
+
+    let mut changed = header.data();
+    Rc::make_mut(changed.notification.as_mut().expect("sample"))
+        .image
+        .claimed_theme_icon = "terminal".into();
+    header.update(changed);
+    assert_eq!(
+        updates.get(),
+        1,
+        "the badge must refresh when icon hints change"
+    );
+    let mut changed = header.data();
+    Rc::make_mut(changed.notification.as_mut().expect("sample"))
+        .attribution
+        .claimed_name = "Another app".into();
+    header.update(changed);
+    assert_eq!(updates.get(), 2, "trust and attribution must stay current");
+    let mut changed = header.data();
+    changed.count += 1;
+    header.update(changed);
+    assert_eq!(updates.get(), 3);
 }
