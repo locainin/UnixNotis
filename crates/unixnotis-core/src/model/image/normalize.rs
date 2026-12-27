@@ -2,6 +2,28 @@
 
 use super::{ImageData, NotificationImage, MAX_IMAGE_BYTES, MAX_IMAGE_DIMENSION};
 
+impl ImageData {
+    /// Return the validated row size for a retained RGB or RGBA texture
+    #[must_use]
+    pub fn texture_stride(&self) -> Option<usize> {
+        if self.width > MAX_IMAGE_DIMENSION
+            || self.height > MAX_IMAGE_DIMENSION
+            || self.bits_per_sample != 8
+            || !matches!(self.channels, 3 | 4)
+        {
+            return None;
+        }
+        NotificationImage::normalized_rowstride(
+            self.width,
+            self.height,
+            self.rowstride,
+            self.bits_per_sample,
+            self.channels,
+            self.data.len(),
+        )
+    }
+}
+
 impl NotificationImage {
     /// Returns the maximum decoded image payload retained by the notification model
     #[must_use]
@@ -16,23 +38,7 @@ impl NotificationImage {
     }
 
     pub(super) fn is_image_data_usable(data: &ImageData) -> bool {
-        // Hard dimension caps keep texture creation and D-Bus payloads predictable
-        if data.width > MAX_IMAGE_DIMENSION || data.height > MAX_IMAGE_DIMENSION {
-            return false;
-        }
-        if data.bits_per_sample != 8 || data.channels != 4 {
-            return false;
-        }
-        // Reject invalid rowstride/data lengths early to protect downstream consumers
-        Self::normalized_rowstride(
-            data.width,
-            data.height,
-            data.rowstride,
-            data.bits_per_sample,
-            data.channels,
-            data.data.len(),
-        )
-        .is_some()
+        data.channels == 4 && data.texture_stride().is_some()
     }
 
     /// Validates raw pixels and normalizes supported RGB images to RGBA

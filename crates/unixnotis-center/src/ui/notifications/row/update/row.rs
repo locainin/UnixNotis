@@ -14,7 +14,7 @@ use super::super::state::{IconSignature, NotificationRowWidgets};
 use super::actions::{clear_actions, update_actions};
 use super::labels::update_notification_text;
 use super::metadata::update_metadata_labels;
-use super::thumbnail::{has_content_thumbnail, panel_lead_visual, PanelLeadVisual};
+use super::thumbnail::update_thumbnail;
 use super::visual::{apply_visual_state, set_widget_visible_if_changed};
 use crate::ui::notifications::item::RowData;
 
@@ -52,6 +52,7 @@ pub(in crate::ui::notifications) fn clear_notification_row(
         widget.set_visible(false);
     }
     icon_resolver.clear_identity_badge(&row.icon);
+    row.thumbnail_source.take();
     row.thumbnail.clear();
     for label in [
         &row.app_label,
@@ -101,12 +102,6 @@ pub(in crate::ui::notifications) fn update_notification_row(
     // a previous notification generation
     row.default_activation.set_target(default_target);
     let show_identity = !data.group_owns_identity();
-    // The daemon has already assigned the visual role after attribution and safe decoding
-    let lead_visual = panel_lead_visual(
-        &presentation,
-        data.presentation.show_avatar,
-        data.presentation.show_thumbnail,
-    );
     update_notification_text(
         row,
         &presentation.identity.primary_label,
@@ -180,66 +175,12 @@ pub(in crate::ui::notifications) fn update_notification_row(
     // Group rows keep the measured top lane so dismiss never covers message text
     set_widget_visible_if_changed(&row.header, true);
     set_widget_visible_if_changed(&row.close_button, true);
-    // Clear paintable state before selecting a new role on a recycled row
-    row.thumbnail.clear();
-    row.thumbnail
-        .remove_css_class(hooks::panel_card::CONTENT_IMAGE);
-    row.thumbnail
-        .remove_css_class(hooks::panel_card::SENDER_VISUAL);
-    let mut actual_visual = lead_visual;
-    match actual_visual {
-        PanelLeadVisual::ConversationAvatar => {
-            icon_resolver.apply_sender_visual(&row.thumbnail, notification);
-        }
-        PanelLeadVisual::ContentImage => {
-            row.thumbnail
-                .add_css_class(hooks::panel_card::CONTENT_IMAGE);
-            icon_resolver.apply_content_visual(&row.thumbnail, notification);
-        }
-        PanelLeadVisual::DecorativeSenderVisual => {
-            icon_resolver.apply_sender_visual(&row.thumbnail, notification);
-            row.thumbnail
-                .add_css_class(hooks::panel_card::SENDER_VISUAL);
-        }
-        PanelLeadVisual::None => {}
-    }
-
-    // A malformed preferred avatar must not hide independently valid content media
-    if actual_visual == PanelLeadVisual::ConversationAvatar
-        && row.thumbnail.paintable().is_none()
-        && data.presentation.show_thumbnail
-        && has_content_thumbnail(&presentation)
-    {
-        row.thumbnail.clear();
-        row.thumbnail
-            .remove_css_class(hooks::panel_card::SENDER_VISUAL);
-        row.thumbnail
-            .add_css_class(hooks::panel_card::CONTENT_IMAGE);
-        icon_resolver.apply_content_visual(&row.thumbnail, notification);
-        if row.thumbnail.paintable().is_some() {
-            actual_visual = PanelLeadVisual::ContentImage;
-        } else {
-            // Invalid content stays out of the lane instead of reserving a blank slot
-            row.thumbnail
-                .remove_css_class(hooks::panel_card::CONTENT_IMAGE);
-            actual_visual = PanelLeadVisual::None;
-        }
-    }
-
-    // A semantic role is not enough to reserve a slot; the bounded texture must exist
-    let has_thumbnail =
-        actual_visual != PanelLeadVisual::None && row.thumbnail.paintable().is_some();
-    if has_thumbnail {
-        // Choose after fallback so malformed avatars never dictate the content image size
-        let layout = data.presentation.layout;
-        let size = i32::from(if actual_visual == PanelLeadVisual::ConversationAvatar {
-            layout.avatar_size
-        } else {
-            layout.thumbnail_size
-        });
-        row.thumbnail.set_pixel_size(size);
-        row.thumbnail.set_size_request(size, size);
-    }
+    let has_thumbnail = update_thumbnail(
+        row,
+        notification_snapshot,
+        &presentation,
+        &data.presentation,
+    );
     apply_visual_state(
         row,
         data,

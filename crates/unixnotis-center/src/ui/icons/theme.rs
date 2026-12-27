@@ -7,9 +7,8 @@ use std::path::{Path, PathBuf};
 
 use gio::prelude::FileExt;
 use gtk::gdk;
-use gtk::prelude::*;
 use gtk::{IconLookupFlags, IconPaintable, TextDirection};
-use unixnotis_core::{AttributionStatus, ImageData, NotificationImage, NotificationView};
+use unixnotis_core::{AttributionStatus, NotificationView};
 
 pub(super) enum IconSource {
     Paintable(IconPaintable),
@@ -151,127 +150,6 @@ fn is_missing_icon(path: &Path) -> bool {
         return false; // Non-UTF8 or missing filename stem; don't classify as missing placeholder.
     };
     stem.starts_with("image-missing")
-}
-
-pub(super) fn image_data_texture(image: &NotificationImage) -> Option<gdk::Texture> {
-    // Only proceed if the notification actually carried image-data (not just a name/path hint)
-    if image.content_image.data.is_empty() {
-        return None;
-    }
-
-    image_data_texture_for_data(&image.content_image)
-}
-
-pub(super) fn image_data_texture_for_data(data: &ImageData) -> Option<gdk::Texture> {
-    // The standard image-data payload for notifications is typically 8 bits per channel
-    // If it's not 8, the byte layout is ambiguous for this path, so reject it
-    if data.bits_per_sample != 8 {
-        return None;
-    }
-    // Negative rowstride is invalid for pixel buffers
-    if data.rowstride < 0 {
-        return None;
-    }
-
-    // Reject non-positive dimensions before creating the texture
-    if data.width <= 0 || data.height <= 0 {
-        return None;
-    }
-    let width = data.width as usize;
-    let height = data.height as usize;
-    let width_i32 = i32::try_from(width).ok()?;
-    let height_i32 = i32::try_from(height).ok()?;
-
-    // Select a conversion path based on the channel layout
-    // RGBA can be used directly, RGB is expanded to RGBA with an opaque alpha
-    let (bytes, stride) = match data.channels {
-        4 => {
-            // Rowstride is bytes per row; hint payloads may include padding
-            // If rowstride is invalid/zero, fall back to tightly packed RGBA (width * 4)
-            let min_stride = width.checked_mul(4)?;
-            let stride = if data.rowstride > 0 {
-                data.rowstride as usize
-            } else {
-                min_stride
-            };
-            // Validate rowstride and buffer length before building the texture
-            if stride < min_stride {
-                return None;
-            }
-            let required = stride.checked_mul(height)?;
-            if data.data.len() < required {
-                return None;
-            }
-            (gtk::glib::Bytes::from(&data.data), stride)
-        }
-        3 => {
-            // RGB payloads are valid per spec; expand to RGBA with alpha=255
-            let (expanded, stride) = expand_rgb_to_rgba(data)?;
-            (gtk::glib::Bytes::from(&expanded), stride)
-        }
-        _ => {
-            // Other channel counts are not supported by the RGBA texture path
-            return None;
-        }
-    };
-
-    // Build a GPU texture from the raw pixel bytes. MemoryFormat must match the byte layout
-    Some(
-        gdk::MemoryTexture::new(
-            width_i32,
-            height_i32,
-            gdk::MemoryFormat::R8g8b8a8,
-            &bytes,
-            stride,
-        )
-        .upcast::<gdk::Texture>(),
-    )
-}
-
-fn expand_rgb_to_rgba(data: &unixnotis_core::ImageData) -> Option<(Vec<u8>, usize)> {
-    // Expand RGB to RGBA while honoring per-row padding in the source buffer
-    let width = usize::try_from(data.width).ok()?;
-    let height = usize::try_from(data.height).ok()?;
-    if width == 0 || height == 0 {
-        return None;
-    }
-
-    // Source stride handles optional per-row padding for RGB input
-    let min_src_stride = width.checked_mul(3)?;
-    let src_stride = if data.rowstride > 0 {
-        data.rowstride as usize
-    } else {
-        min_src_stride
-    };
-    if src_stride < min_src_stride {
-        return None;
-    }
-    let required = src_stride.checked_mul(height)?;
-    if data.data.len() < required {
-        return None;
-    }
-
-    // Destination uses tightly packed RGBA rows
-    let dst_stride = width.checked_mul(4)?;
-    let mut rgba = vec![0u8; dst_stride.checked_mul(height)?];
-
-    // Copy RGB per pixel and append opaque alpha
-    for y in 0..height {
-        let src_row_start = y * src_stride;
-        let dst_row_start = y * dst_stride;
-        let src_row = &data.data[src_row_start..src_row_start + min_src_stride];
-        let dst_row = &mut rgba[dst_row_start..dst_row_start + dst_stride];
-        for x in 0..width {
-            let src = x * 3;
-            let dst = x * 4;
-            dst_row[dst] = src_row[src];
-            dst_row[dst + 1] = src_row[src + 1];
-            dst_row[dst + 2] = src_row[src + 2];
-            dst_row[dst + 3] = 255;
-        }
-    }
-
-    Some((rgba, dst_stride))
 }
 
 #[cfg(test)]

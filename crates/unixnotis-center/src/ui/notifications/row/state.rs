@@ -48,6 +48,8 @@ pub(in crate::ui::notifications) struct NotificationRowWidgets {
     pub(super) body_row: gtk::Box,
     // Optional large image preview for notifications with image hints
     pub(super) thumbnail: gtk::Image,
+    // Never keep the previous raster alive solely for comparison
+    pub(super) thumbnail_source: RefCell<Weak<NotificationView>>,
     // Message column keeps text and actions beside a lead visual
     pub(super) text_stack: gtk::Box,
     // Summary line with stronger visual weight
