@@ -17,6 +17,8 @@ pub struct ImageData {
     pub has_alpha: bool,
     pub bits_per_sample: i32,
     pub channels: i32,
+    // Keep the D-Bus ay signature while transferring each raster as a single slice
+    #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
 }
 
