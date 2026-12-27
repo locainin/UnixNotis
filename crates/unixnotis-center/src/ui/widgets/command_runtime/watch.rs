@@ -3,16 +3,14 @@
 use std::cell::RefCell;
 use std::io::{self, BufRead};
 use std::process::Child;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 
-use async_channel::{TryRecvError, TrySendError};
+use async_channel::{Sender, TrySendError};
 use gtk::glib;
 use tracing::warn;
 use unixnotis_core::{util, CommandSpec, PanelDebugLevel};
 
+use crate::control::UiEvent;
 use crate::diagnostics::{panel_debug as debug, performance as perf_probe};
 
 use super::exec::spawn_watch_command;
@@ -26,14 +24,15 @@ pub(in crate::ui::widgets) struct CommandWatch {
     // Reader thread that consumes watch stdout
     thread: Option<std::thread::JoinHandle<()>>,
     // GTK-side debounce task for event coalescing
-    task: Option<glib::JoinHandle<()>>,
-    // Tracks whether the watch process is still emitting events
-    active: Arc<AtomicBool>,
+    task: glib::JoinHandle<()>,
 }
 
 pub(in crate::ui::widgets) fn needs_polling(handle: &RefCell<Option<CommandWatch>>) -> bool {
     let mut watch = handle.borrow_mut();
-    if watch.as_ref().is_some_and(CommandWatch::is_active) {
+    if watch
+        .as_ref()
+        .is_some_and(|watch| !watch.task.source().is_destroyed())
+    {
         return false;
     }
 
@@ -44,10 +43,8 @@ pub(in crate::ui::widgets) fn needs_polling(handle: &RefCell<Option<CommandWatch
 
 impl Drop for CommandWatch {
     fn drop(&mut self) {
-        self.active.store(false, Ordering::Release);
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
+        // A deliberate stop must cancel the callback and its pending exit notification
+        self.task.abort();
         let cmd = std::mem::take(&mut self.cmd);
         let child = self.child.take();
         let thread = self.thread.take();
@@ -63,6 +60,7 @@ impl Drop for CommandWatch {
 
 pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
     cmd: &CommandSpec,
+    events: &Sender<UiEvent>,
     on_event: F,
 ) -> Option<CommandWatch> {
     if cmd.is_empty() {
@@ -75,7 +73,6 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
     });
 
     let cmd_string = cmd.display_lossy();
-    let cmd_for_thread = cmd_string.clone();
     // Spawn watch command with stdout piped so events can be consumed
     let mut child = match spawn_watch_command(cmd) {
         Ok(child) => child,
@@ -98,23 +95,15 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
 
     // Single-slot channel coalesces bursts from noisy watch commands
     let (tx, rx) = async_channel::bounded::<()>(1);
-    let on_event = Rc::new(on_event);
-    let debounce = Duration::from_millis(120);
-    let active = Arc::new(AtomicBool::new(true));
+    let events = events.clone();
     let task = glib::MainContext::default().spawn_local({
-        let on_event = on_event;
         let cmd = cmd_string.clone();
         async move {
-            // Debounce loop coalesces bursts into fewer refresh callbacks
             while rx.recv().await.is_ok() {
-                loop {
-                    glib::timeout_future(debounce).await;
-                    match rx.try_recv() {
-                        Ok(()) => while rx.try_recv().is_ok() {},
-                        Err(TryRecvError::Empty) => break,
-                        Err(TryRecvError::Closed) => return,
-                    }
-                }
+                // One callback per burst, even when the producer exits during the wait
+                glib::timeout_future(Duration::from_millis(120)).await;
+                // The single slot holds at most one additional signal from this window
+                let _ = rx.try_recv();
                 debug::log(PanelDebugLevel::Verbose, || {
                     let snippet = util::log_snippet(&cmd);
                     format!("watch event: {snippet}")
@@ -122,12 +111,13 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
                 perf_probe::watch_event();
                 on_event();
             }
+            // An otherwise idle panel has no timer to notice a failed monitor
+            let _ = events.send(UiEvent::WidgetWatchEnded).await;
         }
     });
 
     let thread = std::thread::spawn({
-        let cmd = cmd_for_thread;
-        let active = Arc::clone(&active);
+        let cmd = cmd_string.clone();
         move || {
             let reader = io::BufReader::new(stdout);
             let mut events = 0usize;
@@ -146,7 +136,6 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
                     Err(TrySendError::Closed(())) => break,
                 }
             }
-            active.store(false, Ordering::Release);
             debug::log(PanelDebugLevel::Info, || {
                 let snippet = util::log_snippet(&cmd);
                 format!("watch stopped: {snippet} (events={events})")
@@ -158,15 +147,8 @@ pub(in crate::ui::widgets) fn start_command_watch<F: Fn() + 'static>(
         cmd: cmd_string,
         child: Some(child),
         thread: Some(thread),
-        task: Some(task),
-        active,
+        task,
     })
-}
-
-impl CommandWatch {
-    pub(in crate::ui::widgets) fn is_active(&self) -> bool {
-        self.active.load(Ordering::Acquire)
-    }
 }
 
 fn should_emit_watch_event(cmd: &str, line: &str) -> bool {

@@ -68,18 +68,28 @@ fn public_refresh_honors_recorded_backoff() {
 }
 
 #[gtk::test]
-fn public_watch_lifecycle_controls_the_owned_handle() {
+fn watch_lifecycle_tracks_panel_visibility() {
+    crate::test_support::configure_command_test_root();
+    let (events, receiver) = async_channel::bounded(1);
     let config = SliderWidgetConfig {
         watch_cmd: Some(CommandSpec::direct("sleep", ["2"])),
         ..SliderWidgetConfig::default()
     };
     let slider = CommandSlider::new(config, "volume-slider");
 
-    slider.set_watch_active(true);
-    assert!(slider.watch_handle.borrow().is_some());
+    slider.sync_watch(Some(&events));
+    assert!(slider
+        .next_poll_in(Instant::now(), Duration::from_secs(1))
+        .is_none());
+    slider.sync_watch(None);
+    assert!(slider
+        .next_poll_in(Instant::now(), Duration::from_secs(1))
+        .is_some());
+    assert!(receiver.is_empty());
 
-    slider.set_watch_active(false);
-    assert!(slider.watch_handle.borrow().is_none());
+    let passive = CommandSlider::new(SliderWidgetConfig::default(), "volume-slider");
+    passive.sync_watch(Some(&events));
+    assert!(passive.watch_handle.borrow().is_none());
 }
 
 fn assert_close(actual: f64, expected: f64) {

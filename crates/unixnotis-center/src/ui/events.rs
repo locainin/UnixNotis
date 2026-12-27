@@ -199,8 +199,16 @@ impl UiState {
                 let message = format!("work area update: {:?}", self.work_area);
                 self.log_debug(PanelDebugLevel::Info, move || message);
             }
+            UiEvent::WidgetWatchEnded => self.restart_refresh_timer(),
             UiEvent::RefreshWidgets => {
-                // One-shot timers are re-armed after each refresh tick
+                // A close or reload may have replaced the timer while this event was queued
+                if !self
+                    .refresh_source
+                    .as_ref()
+                    .is_some_and(|task| task.source().is_destroyed())
+                {
+                    return;
+                }
                 self.refresh_source = None;
                 // Track actual timer fire count to spot reschedule churn
                 crate::diagnostics::performance::refresh_timer_fired();

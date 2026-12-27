@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use unixnotis_core::SliderWidgetConfig;
 
+use crate::control::UiEvent;
 use crate::ui::widgets::command_runtime::backoff::RefreshBackoff;
-use crate::ui::widgets::command_runtime::watch::CommandWatch;
+use crate::ui::widgets::command_runtime::watch::{start_command_watch, CommandWatch};
 use crate::ui::widgets::refresh::RefreshGate;
 
 use super::refresh::{
@@ -118,9 +119,22 @@ impl CommandSlider {
         )
     }
 
-    pub fn set_watch_active(&self, active: bool) {
-        // Panel visibility owns watch lifecycle so hidden panels do not keep monitor commands alive
-        super::refresh::set_watch_active(self, active);
+    pub fn sync_watch(&self, events: Option<&async_channel::Sender<UiEvent>>) {
+        let mut handle = self.watch_handle.borrow_mut();
+        let Some(events) = events else {
+            handle.take();
+            return;
+        };
+        let Some(cmd) = self.config.watch_cmd.as_ref() else {
+            return;
+        };
+        if handle.is_none() {
+            let request = SliderRefreshRequest::from_config(&self.config);
+            let state = self.refresh_state();
+            *handle = start_command_watch(cmd, events, move || {
+                request_refresh(request.clone(), state.clone(), Duration::from_secs(1), true);
+            });
+        }
     }
 
     pub(super) fn refresh_state(&self) -> SliderRefreshState {

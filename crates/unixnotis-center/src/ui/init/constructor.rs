@@ -8,10 +8,7 @@ use std::sync::Arc;
 use unixnotis_core::PanelDebugLevel;
 
 use super::super::{hyprland, icons, panel, UiState, UiStateInit};
-use super::builders::{
-    build_media_widget, build_notification_list, build_widget_sections, has_visible_widget_section,
-    icon_resolver_for_widgets,
-};
+use super::builders::{build_media_widget, build_notification_list, icon_resolver_for_widgets};
 use crate::diagnostics::panel_debug as debug;
 
 impl UiState {
@@ -32,11 +29,6 @@ impl UiState {
         let panel_visible_flag = Arc::new(AtomicBool::new(false));
         let widget_icon_resolver = icon_resolver_for_widgets(&init.config_path);
         let media = build_media_widget(&panel, &init);
-        let extra_widgets = build_widget_sections(&panel, &init, &widget_icon_resolver);
-        list.set_empty_layout(
-            !init.config.panel.widgets_collapsed && has_visible_widget_section(&panel),
-        );
-
         panel::header::actions::connect_dnd_toggle(
             &panel,
             dnd_guard.clone(),
@@ -94,7 +86,7 @@ impl UiState {
         }
 
         // Long-lived state owns every channel, guard, and optional widget built above
-        Self {
+        let mut state = Self {
             config: init.config,
             config_path: init.config_path,
             css: init.css,
@@ -118,11 +110,11 @@ impl UiState {
             media,
             media_handle: init.media_handle,
             pending_media: None,
-            volume: extra_widgets.volume,
-            brightness: extra_widgets.brightness,
-            toggles: extra_widgets.toggles,
-            stats: extra_widgets.stats,
-            cards: extra_widgets.cards,
+            volume: None,
+            brightness: None,
+            toggles: None,
+            stats: None,
+            cards: None,
             command_tx: init.command_tx,
             event_tx: init.event_tx,
             widget_toggle_handler,
@@ -131,6 +123,9 @@ impl UiState {
             // Reload notices preserve independent config and CSS failure identities
             reload_notices: super::super::reload::ReloadNoticeState::default(),
             _runtime: init.runtime,
-        }
+        };
+        state.sync_widget_sections(None);
+        state.sync_widget_visibility();
+        state
     }
 }

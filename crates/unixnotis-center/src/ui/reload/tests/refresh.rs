@@ -1,45 +1,6 @@
-use super::{interval_due, is_due_delay, update_next_delay};
+use super::{interval_due, is_due_delay};
 use std::time::Duration;
 use std::time::Instant;
-
-#[test]
-fn deadline_scheduler_supports_lower_idle_wakeups_than_fixed_ticks() {
-    // Legacy slow polling wakes every 3s with defaults (20 wakeups/minute)
-    let legacy_wakeups_per_min = 60.0 / 3.0;
-
-    // Deadline model uses each widget's own due time. Stable stats at 12s and
-    // calendar at daily cadence produce a 12s next wakeup (5 wakeups/minute)
-    let mut next = None;
-    update_next_delay(&mut next, Some(Duration::from_secs(12)));
-    update_next_delay(&mut next, Some(Duration::from_hours(24)));
-    let delay = next.expect("next deadline");
-    let deadline_wakeups_per_min = 60.0 / delay.as_secs_f64();
-
-    assert!(deadline_wakeups_per_min < legacy_wakeups_per_min);
-    assert_eq!(delay, Duration::from_secs(12));
-}
-
-#[test]
-fn update_next_delay_keeps_the_earliest_widget_deadline() {
-    let mut next = None;
-
-    // Later candidates must not push out a near-term wakeup
-    update_next_delay(&mut next, Some(Duration::from_secs(10)));
-    update_next_delay(&mut next, Some(Duration::from_secs(30)));
-    update_next_delay(&mut next, Some(Duration::from_secs(2)));
-
-    assert_eq!(next, Some(Duration::from_secs(2)));
-}
-
-#[test]
-fn update_next_delay_ignores_disabled_widget_lanes() {
-    let mut next = Some(Duration::from_secs(8));
-
-    // None means a widget has no polling work and should not affect the timer
-    update_next_delay(&mut next, None);
-
-    assert_eq!(next, Some(Duration::from_secs(8)));
-}
 
 #[test]
 fn interval_due_returns_none_when_lane_is_disabled() {
@@ -90,4 +51,136 @@ fn sub_millisecond_refresh_delay_counts_as_due() {
 #[test]
 fn larger_refresh_delay_waits_for_the_next_timer() {
     assert!(!is_due_delay(Duration::from_millis(2)));
+}
+
+use crate::control::UiEvent;
+use crate::ui::test_state::state;
+use crate::ui::widgets::{cards::CardGrid, stats::StatGrid};
+use unixnotis_core::{CardWidgetConfig, CommandSpec, StatWidgetConfig};
+
+#[gtk::test]
+fn zero_slow_interval_disables_periodic_reads_but_keeps_calendar_deadlines() {
+    let (_directory, mut state) = state();
+    let widgets = &mut state.config.widgets;
+    widgets.refresh_interval_slow_ms = 0;
+    widgets.stats.push(StatWidgetConfig {
+        enabled: true,
+        cmd: Some(CommandSpec::direct("printf", ["42"])),
+        ..StatWidgetConfig::default()
+    });
+    widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        cmd: Some(CommandSpec::direct("printf", ["Example"])),
+        ..CardWidgetConfig::default()
+    });
+    state.stats = StatGrid::new(widgets, &state.widget_icon_resolver);
+    state.cards = CardGrid::new(widgets, &state.widget_icon_resolver);
+    assert_eq!(state.next_refresh_delay(Instant::now()), None);
+    // A fast-lane tick must not dispatch the disabled slow lane either
+    state.refresh_widgets(false);
+    assert_eq!(
+        state
+            .stats
+            .as_ref()
+            .expect("stats grid")
+            .next_refresh_in(Instant::now()),
+        Some(Duration::ZERO)
+    );
+
+    state.config.widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        kind: Some("calendar".to_owned()),
+        ..CardWidgetConfig::default()
+    });
+    state.cards = CardGrid::new(&state.config.widgets, &state.widget_icon_resolver);
+    assert_eq!(
+        state.next_refresh_delay(Instant::now()),
+        Some(Duration::ZERO)
+    );
+    state.refresh_widgets(false);
+    let midnight = state.next_refresh_delay(Instant::now()).expect("next day");
+    assert!(midnight > Duration::ZERO && midnight <= Duration::from_hours(26));
+    // An overdue command takes priority over the next calendar boundary
+    state.config.widgets.refresh_interval_slow_ms = 1_000;
+    assert_eq!(
+        state.next_refresh_delay(Instant::now()),
+        Some(Duration::ZERO)
+    );
+}
+
+#[gtk::test]
+fn static_cards_do_not_arm_a_timer() {
+    let (_dir, mut state) = state();
+    state.config.widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        subtitle: Some("Local notes".into()),
+        ..CardWidgetConfig::default()
+    });
+    state.cards = CardGrid::new(&state.config.widgets, &state.widget_icon_resolver);
+    assert_eq!(state.next_refresh_delay(Instant::now()), None);
+}
+
+fn arm_refresh(state: &mut crate::ui::UiState) -> async_channel::Receiver<UiEvent> {
+    let (sender, receiver) = async_channel::bounded(1);
+    state.event_tx = sender;
+    state.panel_visible = true;
+    state.config.widgets.stats.push(StatWidgetConfig {
+        enabled: true,
+        cmd: Some(CommandSpec::direct("printf", ["42"])),
+        ..StatWidgetConfig::default()
+    });
+    state.stats = StatGrid::new(&state.config.widgets, &state.widget_icon_resolver);
+    state.start_refresh_timer();
+    receiver
+}
+
+#[gtk::test]
+fn full_queue_delays_the_refresh_instead_of_losing_it() {
+    let (_dir, mut state) = state();
+    let receiver = arm_refresh(&mut state);
+    state
+        .event_tx
+        .try_send(UiEvent::FilterChanged)
+        .expect("fill queue");
+    let context = gtk::glib::MainContext::default();
+    context.block_on(gtk::glib::timeout_future(Duration::from_millis(40)));
+    assert!(matches!(receiver.try_recv(), Ok(UiEvent::FilterChanged)));
+    context.block_on(gtk::glib::timeout_future(Duration::from_millis(20)));
+    let tick = receiver.try_recv().expect("delayed refresh");
+    assert!(matches!(tick, UiEvent::RefreshWidgets));
+    state.handle_event(tick);
+    assert!(state
+        .next_refresh_delay(Instant::now())
+        .is_some_and(|delay| !delay.is_zero()));
+    state.stop_refresh_timer();
+}
+
+#[gtk::test]
+fn stopping_after_expiry_does_not_cancel_a_new_timer() {
+    let (_dir, mut state) = state();
+    let receiver = arm_refresh(&mut state);
+    let context = gtk::glib::MainContext::default();
+    context.block_on(gtk::glib::timeout_future(Duration::from_millis(40)));
+    let expired = receiver.try_recv().expect("refresh queued");
+    state.stop_refresh_timer();
+    state.start_refresh_timer();
+    state.handle_event(expired);
+    // The stale event must not refresh the new grid or discard its pending source
+    assert_eq!(
+        state.next_refresh_delay(Instant::now()),
+        Some(Duration::ZERO)
+    );
+    assert!(state.refresh_source.is_some());
+    state.stop_refresh_timer();
+}
+
+#[gtk::test]
+fn placeholder_stats_do_not_arm_a_timer() {
+    let (_dir, mut state) = state();
+    state.config.widgets.stats.push(StatWidgetConfig {
+        enabled: true,
+        ..StatWidgetConfig::default()
+    });
+    state.stats = StatGrid::new(&state.config.widgets, &state.widget_icon_resolver);
+    assert_eq!(state.next_refresh_delay(Instant::now()), None);
 }

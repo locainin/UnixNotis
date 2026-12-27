@@ -4,7 +4,7 @@ use gtk::prelude::*;
 use gtk::Align;
 use unixnotis_core::{
     css::hooks, PanelClearButtonPlacement, PanelConfig, PanelSection, PanelWidgetSection,
-    WidgetDensity,
+    WidgetDensity, WidgetsConfig,
 };
 
 use super::header::actions::build_clear_button;
@@ -24,13 +24,14 @@ pub(in crate::ui) struct PanelSectionWidgets {
     pub(in crate::ui) clear_header_button: gtk::Button,
     pub(in crate::ui) toggle_section_header: gtk::Label,
     pub(in crate::ui) stat_section_header: gtk::Label,
+    pub(in crate::ui) card_section_header: gtk::Label,
     pub(in crate::ui) footer: gtk::Label,
     pub(in crate::ui) media_container: gtk::Box,
 }
 
 pub(super) fn build_panel_sections(
     config: &PanelConfig,
-    widget_density: WidgetDensity,
+    widgets: &WidgetsConfig,
 ) -> PanelSectionWidgets {
     let body_stack = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body_stack.add_css_class(hooks::panel_shell::BODY_STACK);
@@ -54,16 +55,12 @@ pub(super) fn build_panel_sections(
         hooks::panel_shell::STAT_SECTION,
         &config.system_status_label,
     );
-    let card_container = build_plain_section_box(hooks::panel_shell::CARD_SECTION);
+    let (card_container, card_section_header) =
+        build_section_box(hooks::panel_shell::CARD_SECTION, &config.cards_label);
 
     let widget_stack = gtk::Box::new(gtk::Orientation::Vertical, 8);
     widget_stack.add_css_class(hooks::panel_shell::WIDGET_STACK);
-    apply_widget_density(
-        &widget_stack,
-        &quick_controls,
-        &media_container,
-        widget_density,
-    );
+    apply_widget_density(&widget_stack, &quick_controls, &media_container, widgets);
     for section in &config.widget_order {
         match section {
             PanelWidgetSection::Media => widget_stack.append(&media_container),
@@ -149,6 +146,7 @@ pub(super) fn build_panel_sections(
         clear_header_button,
         toggle_section_header,
         stat_section_header,
+        card_section_header,
         footer,
         media_container,
     }
@@ -158,12 +156,18 @@ pub fn apply_widget_density(
     widget_stack: &gtk::Box,
     quick_controls: &gtk::Box,
     media_container: &gtk::Box,
-    density: WidgetDensity,
+    widgets: &WidgetsConfig,
 ) {
-    let compact = density == WidgetDensity::Compact;
+    let compact = widgets.density == WidgetDensity::Compact;
     // Runtime spacing changes immediately while CSS classes handle theme-specific padding
-    widget_stack.set_spacing(if compact { 6 } else { 8 });
-    quick_controls.set_spacing(if compact { 6 } else { 10 });
+    let section_spacing = widgets
+        .section_spacing
+        .unwrap_or(if compact { 6 } else { 8 });
+    let slider_spacing = widgets
+        .slider_spacing
+        .unwrap_or(if compact { 6 } else { 10 });
+    widget_stack.set_spacing(i32::from(section_spacing));
+    quick_controls.set_spacing(i32::from(slider_spacing));
     media_container.set_spacing(if compact { 6 } else { 8 });
     if compact {
         widget_stack.remove_css_class(hooks::panel_shell::WIDGET_DENSITY_COMFORTABLE);

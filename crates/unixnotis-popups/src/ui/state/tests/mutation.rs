@@ -1,4 +1,4 @@
-use crate::ui::entry::PopupEntry;
+use crate::ui::support::popup_root;
 use gtk::prelude::*;
 use unixnotis_core::{
     hooks, CloseReason, Config, ImageData, NotificationImage, NotificationKey, NotificationView,
@@ -49,6 +49,10 @@ fn popup_events_preserve_newest_generation_and_exact_close_identity() {
         "replacement"
     );
 
+    // Late suppressed updates must not remove the newer visible generation
+    state.update_popup(notification(7, 1, "late suppression"), false);
+    assert_eq!(state.popups[&7].notification.generation, 2);
+
     // A delayed close for generation one must leave generation two visible
     state.handle_event(UiEvent::NotificationClosed(
         NotificationKey {
@@ -91,20 +95,12 @@ fn identical_generation_updates_keep_the_existing_widget() {
 
     state.add_popup(original.clone());
     assert_materialized_and_visible_commands(&mut command_rx, original.key());
-    let original_root = state
-        .popups
-        .get(&original.id)
-        .and_then(|entry| entry.root.clone())
-        .expect("original popup root");
+    let original_root = popup_root(&state, original.id);
 
     let original_key = original.key();
     state.update_popup(original, true);
 
-    let current_root = state
-        .popups
-        .get(&11)
-        .and_then(|entry| entry.root.clone())
-        .expect("unchanged popup root");
+    let current_root = popup_root(&state, 11);
     assert_eq!(current_root, original_root);
     match command_rx
         .try_recv()
@@ -114,6 +110,26 @@ fn identical_generation_updates_keep_the_existing_widget() {
         command => panic!("unexpected duplicate-update command: {command:?}"),
     }
     assert!(command_rx.try_recv().is_err());
+}
+
+#[gtk::test]
+fn same_generation_changes_refresh_visible_content() {
+    let (mut state, _commands) = popup_state_with_commands("org.unixnotis.PopupContentRefresh", 1);
+    let original = notification(11, 1, "original");
+    state.add_popup(original.clone());
+    let initial = popup_root(&state, 11);
+
+    let mut changed = original;
+    changed.summary = "edited".into();
+    state.update_popup(changed.clone(), true);
+    let refreshed = popup_root(&state, 11);
+    assert_ne!(refreshed, initial);
+    assert!(descendant_has_text(refreshed.upcast_ref(), "edited"));
+
+    // A completed icon refresh invalidates the old row even after the dirty flag clears
+    state.invalidate_icon_sources();
+    state.update_popup(changed, true);
+    assert_ne!(popup_root(&state, 11), refreshed);
 }
 
 #[gtk::test]
@@ -175,7 +191,7 @@ fn popup_image_builders_distinguish_content_badges_and_missing_sources() {
     };
     // Image categories retain real content even when the thumbnail is compact
     assert!(UiState::build_content_image_widget(&content).is_some());
-    let content_root = state.build_popup_root(&content);
+    let content_root = state.build_popup_widgets(&content).root;
     assert!(content_root.has_css_class(hooks::popup_card::HAS_IMAGE));
     assert!(descendant_has_class(
         content_root.upcast_ref(),
@@ -188,7 +204,7 @@ fn popup_image_builders_distinguish_content_badges_and_missing_sources() {
     // Empty content and badge sources must not create placeholder image widgets
     assert!(UiState::build_content_image_widget(&missing_content).is_none());
     assert!(state.build_app_icon_widget(&missing_content, 20).is_none());
-    let missing_root = state.build_popup_root(&missing_content);
+    let missing_root = state.build_popup_widgets(&missing_content).root;
     assert!(!missing_root.has_css_class(hooks::popup_card::HAS_IMAGE));
     assert!(!descendant_has_class(
         missing_root.upcast_ref(),
@@ -214,7 +230,7 @@ fn popup_image_builders_distinguish_content_badges_and_missing_sources() {
         channels: 4,
         data: vec![255, 32, 32, 255],
     };
-    let decorative_root = state.build_popup_root(&decorative);
+    let decorative_root = state.build_popup_widgets(&decorative).root;
     // Application identity art never enters the message-content lane below the body
     assert!(!descendant_has_class(
         decorative_root.upcast_ref(),
@@ -269,11 +285,7 @@ fn identical_update_rebuilds_a_row_after_icon_source_invalidation() {
         .is_some_and(|entry| entry.resolved.is_none()));
 
     state.add_popup(notification.clone());
-    let old_root = state
-        .popups
-        .get(&notification.id)
-        .and_then(|entry| entry.root.clone())
-        .expect("initial popup root");
+    let old_root = popup_root(&state, notification.id);
 
     // Simulate the icon monitor seeing the newly installed themed icon
     state.icon_cache.insert(
@@ -290,8 +302,9 @@ fn identical_update_rebuilds_a_row_after_icon_source_invalidation() {
         .popups
         .get(&notification.id)
         .expect("popup should remain active");
-    assert_ne!(entry.root.as_ref(), Some(&old_root));
-    assert_eq!(entry.icon_source_generation, 1);
+    let widgets = entry.widgets.as_ref().expect("visible card");
+    assert_ne!(widgets.root, old_root);
+    assert_eq!(widgets.icon_source_generation, 1);
     assert!(state
         .icon_cache
         .get(&cache_key)
@@ -307,7 +320,7 @@ fn popup_widget_tree_keeps_one_identity_grid_and_overlay_close_control() {
         "Sent through /usr/bin/notify-send",
         "relay:notify-send:builder".to_string(),
     );
-    let root = state.build_popup_root(&relayed);
+    let root = state.build_popup_widgets(&relayed).root;
     let overlay = root
         .first_child()
         .and_downcast::<gtk::Overlay>()
@@ -377,7 +390,7 @@ fn popup_display_timeout_hides_only_the_local_banner_generation() {
     state.handle_event(hidden);
 
     assert!(!state.popups.contains_key(&first.id));
-    assert!(state.hidden_popups.contains(&first.key()));
+    assert_eq!(state.hidden_popups.get(&first.id), Some(&first.generation));
 
     // An update for the same live generation must not resurrect its banner
     state.handle_event(UiEvent::NotificationUpdated(first.clone(), true));
@@ -392,7 +405,7 @@ fn popup_display_timeout_hides_only_the_local_banner_generation() {
         first.key(),
         unixnotis_core::CloseReason::DismissedByUser,
     ));
-    assert!(!state.hidden_popups.contains(&first.key()));
+    assert!(!state.hidden_popups.contains_key(&first.id));
 
     // A replacement generation is a new notification lifecycle
     let replacement = notification(31, 2, "replacement action");
@@ -577,19 +590,17 @@ fn visible_popup_materialization_and_rebuild_replace_the_exact_widget_generation
     assert!(original_entry.is_materialized());
     assert_eq!(state.visible_popups, vec![original.id]);
     let original_root = original_entry
+        .widgets
+        .as_ref()
+        .expect("visible popup")
         .root
-        .clone()
-        .expect("visible popup should have a root");
+        .clone();
     assert!(original_root.is_visible());
     assert_materialized_and_visible_commands(&mut command_rx, original.key());
 
     let replacement = notification(21, 2, "replacement");
     state.update_popup(replacement.clone(), true);
-    let replacement_root = state
-        .popups
-        .get(&replacement.id)
-        .and_then(|entry| entry.root.clone())
-        .expect("replacement popup should have a root");
+    let replacement_root = popup_root(&state, replacement.id);
     assert_ne!(original_root, replacement_root);
     assert!(descendant_has_text(
         replacement_root.upcast_ref(),
@@ -610,14 +621,9 @@ fn visible_popup_callbacks_report_each_generation_only_once() {
         .popups
         .get(&original.id)
         .expect("visible popup should be stored");
-    let revealer = entry
-        .revealer
-        .as_ref()
-        .expect("visible popup should have a revealer");
-    let visibility = entry
-        .visibility
-        .as_ref()
-        .expect("visible popup should retain its visibility binding");
+    let widgets = entry.widgets.as_ref().expect("visible popup");
+    let revealer = &widgets.revealer;
+    let visibility = &widgets.visibility;
     visibility.report_if_visible(revealer, &state.popup_window, &state.command_tx);
     visibility.report_if_visible(revealer, &state.popup_window, &state.command_tx);
     assert!(
@@ -786,34 +792,16 @@ fn popup_decorations_reserve_space_outside_the_clipped_card() {
     let mut state = popup_state("org.unixnotis.PopupDecorationGeometry");
     state.config.theme.notification_corners.top_left = 12;
     let sample = notification(91, 1, "Decorated popup");
-    let plain = state.build_popup_entry(PopupEntry::queued(sample.clone(), 0));
-    plain
-        .root
-        .as_ref()
-        .expect("materialized card")
-        .set_visible(true);
-    let plain_child = plain
-        .revealer
-        .as_ref()
-        .expect("popup revealer")
-        .child()
-        .expect("popup child");
+    let plain = state.build_popup_widgets(&sample);
+    plain.root.set_visible(true);
+    let plain_child = plain.revealer.child().expect("popup child");
     let plain_height = plain_child.measure(gtk::Orientation::Vertical, 380).1;
 
     state.config.theme.notification_decoration.top_height = 28;
     state.config.theme.notification_decoration.bottom_height = 10;
-    let decorated = state.build_popup_entry(PopupEntry::queued(sample, 0));
-    decorated
-        .root
-        .as_ref()
-        .expect("materialized card")
-        .set_visible(true);
-    let decorated_child = decorated
-        .revealer
-        .as_ref()
-        .expect("popup revealer")
-        .child()
-        .expect("decorated child");
+    let decorated = state.build_popup_widgets(&sample);
+    decorated.root.set_visible(true);
+    let decorated_child = decorated.revealer.child().expect("decorated child");
     assert_eq!(
         decorated_child.measure(gtk::Orientation::Vertical, 380).1 - plain_height,
         38,
@@ -837,16 +825,23 @@ fn popup_reload_and_replacement_keep_decorations_without_restarting_visibility()
     let sample = notification(92, 1, "Initial popup");
     state.add_popup(sample.clone());
     let revealer = state.popups[&sample.id]
+        .widgets
+        .as_ref()
+        .expect("visible card")
         .revealer
-        .clone()
-        .expect("live revealer");
+        .clone();
 
+    let previous = state.config.clone();
     state.config.theme.notification_corners.top_left = 12;
     state.config.theme.notification_decoration.top_height = 28;
-    state.refresh_after_config_reload();
+    state.refresh_after_config_reload(&previous);
     assert_eq!(
-        state.popups[&sample.id].revealer.as_ref(),
-        Some(&revealer),
+        state.popups[&sample.id]
+            .widgets
+            .as_ref()
+            .expect("visible card")
+            .revealer,
+        revealer,
         "config reload must retain the visibility binding and revealer"
     );
     let wrapper = revealer
@@ -874,16 +869,17 @@ fn popup_reload_and_replacement_keep_decorations_without_restarting_visibility()
         "reloading and replacing must retain one stack entry"
     );
 
+    let previous = state.config.clone();
     state.config.theme.notification_decoration =
         unixnotis_core::NotificationDecorationConfig::default();
     state.config.theme.notification_corners = unixnotis_core::CutCorners::default();
-    state.refresh_after_config_reload();
+    state.refresh_after_config_reload(&previous);
     assert_eq!(
         revealer.child().as_ref(),
         state.popups[&sample.id]
-            .root
+            .widgets
             .as_ref()
-            .map(gtk::glib::object::Cast::upcast_ref::<gtk::Widget>),
+            .map(|widgets| widgets.root.upcast_ref::<gtk::Widget>()),
         "disabling decoration and clipping must restore the plain card"
     );
     state.remove_popup_if_generation(unixnotis_core::NotificationKey {
@@ -1014,4 +1010,30 @@ fn disconnect_invalidates_pending_hide_for_reused_key() {
     });
     state.handle_event(hidden);
     assert_eq!(state.popups[&1].notification.summary, "new daemon");
+}
+
+#[gtk::test]
+fn locally_hidden_generation_blocks_older_add_update_and_seed() {
+    let (mut state, _commands) =
+        popup_state_with_commands("org.unixnotis.PopupHiddenGeneration", 1);
+    let (tx, rx) = async_channel::bounded(4);
+    state.set_popup_event_sender(tx);
+    let mut current = notification(70, 2, "current");
+    current.popup_hide_after_ms = 1;
+    state.add_popup(current);
+    let hide =
+        wait_for_ui_event(&rx, std::time::Duration::from_millis(500)).expect("local timeout");
+    state.handle_event(hide);
+    let older = notification(70, 1, "older");
+    state.remove_popup_if_generation(older.key());
+    state.add_popup(older.clone());
+    assert!(state.popups.is_empty());
+    state.update_popup(older.clone(), true);
+    assert!(state.popups.is_empty());
+    state.reconcile_seed(vec![older]);
+    assert!(state.popups.is_empty());
+    assert!(state.popup_order.is_empty());
+    state.add_popup(notification(70, 3, "replacement"));
+    assert_eq!(state.popups[&70].notification.generation, 3);
+    assert!(state.hidden_popups.is_empty());
 }

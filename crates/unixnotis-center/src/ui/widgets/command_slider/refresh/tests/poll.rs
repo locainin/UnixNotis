@@ -64,7 +64,9 @@ fn polling_uses_the_recorded_backoff_deadline() {
 
 #[gtk::test]
 fn active_watch_suppresses_polling_until_it_exits() {
-    let watch = start_command_watch(&CommandSpec::direct("sleep", ["2"]), || {})
+    crate::test_support::configure_command_test_root();
+    let (events, _receiver) = async_channel::bounded(1);
+    let watch = start_command_watch(&CommandSpec::direct("sleep", ["2"]), &events, || {})
         .expect("watch should start");
     let watch = RefCell::new(Some(watch));
     let gate = RefreshGate::default();

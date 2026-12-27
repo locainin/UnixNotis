@@ -1,5 +1,5 @@
 use gtk::prelude::*;
-use unixnotis_core::{hooks, WidgetDensity};
+use unixnotis_core::hooks;
 use unixnotis_core::{PanelClearButtonPlacement, PanelConfig, PanelSection};
 
 use super::{
@@ -21,7 +21,10 @@ fn notification_header_row_stays_visible_for_header_clear_button() {
 
 #[gtk::test]
 fn compact_widget_density_updates_spacing_and_state_class() {
-    let sections = build_panel_sections(&PanelConfig::default(), WidgetDensity::Compact);
+    let sections = build_panel_sections(
+        &PanelConfig::default(),
+        &unixnotis_core::WidgetsConfig::default(),
+    );
 
     assert_eq!(sections.widget_stack.spacing(), 6);
     assert_eq!(sections.quick_controls.spacing(), 6);
@@ -36,7 +39,13 @@ fn compact_widget_density_updates_spacing_and_state_class() {
 
 #[gtk::test]
 fn notification_scroller_keeps_scrollbar_space_without_global_settings() {
-    let sections = build_panel_sections(&PanelConfig::default(), WidgetDensity::Comfortable);
+    let sections = build_panel_sections(
+        &PanelConfig::default(),
+        &unixnotis_core::WidgetsConfig {
+            density: unixnotis_core::WidgetDensity::Comfortable,
+            ..unixnotis_core::WidgetsConfig::default()
+        },
+    );
 
     assert!(!sections.scroller.is_overlay_scrolling());
     assert_eq!(
@@ -64,7 +73,13 @@ fn build_panel_sections_can_place_notifications_before_widgets() {
         ..PanelConfig::default()
     };
 
-    let sections = build_panel_sections(&config, unixnotis_core::WidgetDensity::Comfortable);
+    let sections = build_panel_sections(
+        &config,
+        &unixnotis_core::WidgetsConfig {
+            density: unixnotis_core::WidgetDensity::Comfortable,
+            ..unixnotis_core::WidgetsConfig::default()
+        },
+    );
     let first = sections
         .body_stack
         .first_child()
@@ -77,7 +92,13 @@ fn build_panel_sections_can_place_notifications_before_widgets() {
 #[gtk::test]
 fn apply_panel_body_section_order_can_move_notifications_before_widgets() {
     let config = PanelConfig::default();
-    let sections = build_panel_sections(&config, unixnotis_core::WidgetDensity::Comfortable);
+    let sections = build_panel_sections(
+        &config,
+        &unixnotis_core::WidgetsConfig {
+            density: unixnotis_core::WidgetDensity::Comfortable,
+            ..unixnotis_core::WidgetsConfig::default()
+        },
+    );
 
     apply_panel_body_section_order(
         &sections.body_stack,

@@ -1,6 +1,5 @@
 //! Widget module wiring and shared exports for the center panel
 
-pub mod brightness;
 pub mod cards;
 mod command_runtime;
 mod command_slider;
@@ -12,7 +11,7 @@ mod plugin;
 mod refresh;
 pub mod stats;
 pub mod toggles;
-pub mod volume;
 
 pub use command_runtime::set_command_config_dir;
 pub use command_slider::CommandSlider;
+pub(super) use grid::apply_grid_layout;

@@ -88,6 +88,10 @@ impl UiState {
             &self.panel.sections.stat_section_header,
             &config.panel.system_status_label,
         );
+        self.update_section_header(
+            &self.panel.sections.card_section_header,
+            &config.panel.cards_label,
+        );
         if config.panel.notification_section_visible {
             self.panel
                 .sections
@@ -113,7 +117,7 @@ impl UiState {
             &self.panel.sections.widget_stack,
             &self.panel.sections.quick_controls,
             &self.panel.sections.media_container,
-            config.widgets.density,
+            &config.widgets,
         );
         self.panel
             .sections

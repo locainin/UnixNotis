@@ -62,22 +62,22 @@ impl UiState {
             if let Some(toggles) = self.toggles.as_ref() {
                 if force || toggles.needs_polling() {
                     perf_probe::refresh_toggles_called();
-                    toggles.refresh();
+                    toggles.refresh(force);
                 }
             }
             self.last_slow_refresh = Some(now);
         }
 
         // Widget-level backoff logic scales from this baseline
-        let slow_base = Duration::from_millis(slow_ms.max(1));
+        let slow_base = Duration::from_millis(slow_ms);
         if let Some(stats) = self.stats.as_ref() {
-            if force || stats.next_refresh_in(now) == Some(Duration::ZERO) {
+            if force || (slow_ms > 0 && stats.next_refresh_in(now) == Some(Duration::ZERO)) {
                 perf_probe::refresh_stats_called();
                 stats.refresh(slow_base, force);
             }
         }
         if let Some(cards) = self.cards.as_ref() {
-            if force || cards.next_refresh_in(now) == Some(Duration::ZERO) {
+            if force || cards.next_refresh_in(now, slow_ms > 0) == Some(Duration::ZERO) {
                 perf_probe::refresh_cards_called();
                 cards.refresh(slow_base, force);
             }
@@ -91,19 +91,16 @@ impl UiState {
         let now = Instant::now();
         // Arm a one-shot timer for the nearest widget deadline rather than
         // running a fixed periodic tick
-        let Some(mut delay) = self.next_refresh_delay(now) else {
+        let Some(delay) = self.next_refresh_delay(now) else {
             return;
         };
-        // GLib timeout granularity is millisecond-based
-        // Any sub-millisecond delay can collapse into immediate re-fire churn
-        if delay < Duration::from_millis(1) {
-            delay = Duration::from_millis(1);
-        }
+        let delay = delay.max(Duration::from_millis(1));
         let event_tx = self.event_tx.clone();
-        let id = glib::timeout_add_local_once(delay, move || {
-            let _ = event_tx.try_send(UiEvent::RefreshWidgets);
-        });
-        self.refresh_source = Some(id);
+        // Keep ownership until delivery, including time spent waiting for a full UI queue
+        self.refresh_source = Some(glib::MainContext::default().spawn_local(async move {
+            glib::timeout_future(delay).await;
+            let _ = event_tx.send(UiEvent::RefreshWidgets).await;
+        }));
         perf_probe::refresh_timer_armed();
         self.log_debug(PanelDebugLevel::Info, move || {
             format!("refresh timer armed for {} ms", delay.as_millis())
@@ -111,48 +108,52 @@ impl UiState {
     }
 
     fn next_refresh_delay(&self, now: Instant) -> Option<Duration> {
-        let mut next = None;
-        if self.config.widgets.refresh_interval_ms > 0 {
-            let fast_base = Duration::from_millis(self.config.widgets.refresh_interval_ms.max(1));
-            if let Some(volume) = self.volume.as_ref() {
-                update_next_delay(&mut next, volume.next_poll_in(now, fast_base));
+        let widgets = &self.config.widgets;
+        let fast = Duration::from_millis(widgets.refresh_interval_ms);
+        let slow = widgets.refresh_interval_slow_ms;
+        let slider_delay = |slider: &crate::ui::widgets::CommandSlider| {
+            if fast.is_zero() {
+                None
+            } else {
+                slider.next_poll_in(now, fast)
             }
-            if let Some(brightness) = self.brightness.as_ref() {
-                update_next_delay(&mut next, brightness.next_poll_in(now, fast_base));
+        };
+        let toggle_delay = self.toggles.as_ref().and_then(|grid| {
+            if grid.needs_polling() {
+                interval_due(now, self.last_slow_refresh, slow)
+            } else {
+                None
             }
-        }
-
-        let toggles_poll = self
-            .toggles
+        });
+        let stat_delay = if slow == 0 {
+            None
+        } else {
+            self.stats
+                .as_ref()
+                .and_then(|grid| grid.next_refresh_in(now))
+        };
+        // Calendar changes are based on the local date even when command polling is off
+        let card_delay = self
+            .cards
             .as_ref()
-            .is_some_and(super::super::widgets::toggles::ToggleGrid::needs_polling);
-        if toggles_poll {
-            // Slow lane uses the configured slower interval by default
-            update_next_delay(
-                &mut next,
-                interval_due(
-                    now,
-                    self.last_slow_refresh,
-                    self.config.widgets.refresh_interval_slow_ms,
-                ),
-            );
-        }
-
-        if let Some(stats) = self.stats.as_ref() {
-            // Stats/cards expose their own next deadline, including backoff
-            update_next_delay(&mut next, stats.next_refresh_in(now));
-        }
-        if let Some(cards) = self.cards.as_ref() {
-            update_next_delay(&mut next, cards.next_refresh_in(now));
-        }
-        next
+            .and_then(|grid| grid.next_refresh_in(now, slow > 0));
+        [
+            self.volume.as_ref().and_then(slider_delay),
+            self.brightness.as_ref().and_then(slider_delay),
+            toggle_delay,
+            stat_delay,
+            card_delay,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     pub(in crate::ui) fn stop_refresh_timer(&mut self) {
-        if let Some(id) = self.refresh_source.take() {
-            id.remove();
+        if let Some(task) = self.refresh_source.take() {
+            // Aborting a completed task is safe if its UI event is already queued
+            task.abort();
         }
-        self.last_slow_refresh = None;
         self.log_debug(PanelDebugLevel::Info, || {
             "refresh timer stopped".to_string()
         });
@@ -176,17 +177,6 @@ fn interval_due(now: Instant, last: Option<Instant>, interval_ms: u64) -> Option
         Some(last) => base.saturating_sub(now.saturating_duration_since(last)),
         None => Duration::ZERO,
     })
-}
-
-fn update_next_delay(next: &mut Option<Duration>, candidate: Option<Duration>) {
-    let Some(candidate) = candidate else {
-        return;
-    };
-    match next {
-        // Keep the earliest non-empty candidate as the next one-shot wakeup
-        Some(current) if candidate >= *current => {}
-        _ => *next = Some(candidate),
-    }
 }
 
 fn is_due_delay(delay: Duration) -> bool {

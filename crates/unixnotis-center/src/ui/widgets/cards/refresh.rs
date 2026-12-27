@@ -18,27 +18,27 @@ use crate::ui::widgets::plugin::{parse_card_plugin_payload, PluginOutputLimits};
 
 impl CardItem {
     pub(super) fn refresh(&self, base_interval: Duration, force: bool) {
-        // Calendar cards use a date boundary instead of command polling
-        if self.is_calendar {
-            debug::log(PanelDebugLevel::Verbose, || "calendar refresh".to_string());
-            let now = Instant::now();
-            if !force {
-                // Calendar content only changes at day boundaries, so skip work until midnight
-                if let Some(next_due) = self.calendar_next_due.get() {
-                    if now < next_due {
-                        return;
-                    }
-                }
-            }
-            self.refresh_calendar(base_interval);
-            return;
-        }
-        // Hidden cards do not spend process or plugin resources
         if !self.root.is_visible() {
             return;
         }
-        let now = Instant::now();
-        if !self.refresh_backoff.borrow().should_refresh(now, force) {
+        if self.calendar.is_some() {
+            // Calendar content only changes at day boundaries
+            if force
+                || self
+                    .calendar_next_due
+                    .get()
+                    .is_none_or(|due| due <= Instant::now())
+            {
+                self.refresh_calendar(base_interval);
+            }
+            return;
+        }
+        if (!force && base_interval.is_zero())
+            || !self
+                .refresh_backoff
+                .borrow()
+                .should_refresh(Instant::now(), force)
+        {
             return;
         }
         debug::log(PanelDebugLevel::Verbose, || {
@@ -52,11 +52,7 @@ impl CardItem {
             self.refresh_plugin(plugin, base_interval);
             return;
         }
-        // Static cards still advance backoff so the scheduler remains calm
         let Some(cmd) = self.config.cmd.as_ref() else {
-            self.refresh_backoff
-                .borrow_mut()
-                .note_success(Instant::now(), base_interval, false);
             return;
         };
         self.inflight.set(true);
@@ -118,17 +114,21 @@ impl CardItem {
         });
     }
 
-    pub(super) fn next_refresh_in(&self, now: Instant) -> Option<Duration> {
+    pub(super) fn next_refresh_in(&self, now: Instant, polling: bool) -> Option<Duration> {
         // The panel scheduler asks every visible card for its nearest deadline
         if !self.root.is_visible() {
             return None;
         }
-        if self.is_calendar {
+        if self.calendar.is_some() {
             return self
                 .calendar_next_due
                 .get()
                 .map(|due| due.saturating_duration_since(now))
                 .or(Some(Duration::ZERO));
+        }
+        if !polling || (self.config.cmd.is_none() && self.config.plugin.is_none()) {
+            // Static cards have no changing source and never need a wakeup
+            return None;
         }
         if self.inflight.get() {
             // Keep the UI scheduler calm while async card commands are already in flight

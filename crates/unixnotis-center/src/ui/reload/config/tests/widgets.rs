@@ -22,21 +22,106 @@ fn reloaded_list_applies_explicit_empty_alignment() {
 }
 
 #[gtk::test]
-fn widget_rebuild_starts_configured_watches_when_panel_is_open() {
+fn last_watcher_exit_resumes_polling_without_another_timer() {
+    let (sender, receiver) = async_channel::bounded(1);
     let (_config_dir, mut state) = state();
     state.panel_visible = true;
+    state.event_tx = sender;
     let mut config = state.config.clone();
     config.widgets.toggles = vec![ToggleWidgetConfig {
         enabled: true,
         kind: Some("reload-watch".to_string()),
         label: "Reload watch".to_string(),
         state_cmd: Some(CommandSpec::direct("printf", ["0"])),
-        watch_cmd: Some(CommandSpec::direct("sleep", ["2"])),
+        watch_cmd: Some(CommandSpec::direct("sleep", ["0.2"])),
         ..ToggleWidgetConfig::default()
     }];
 
-    state.apply_widget_sections_after_reload(&config, true);
+    let previous = std::mem::replace(&mut state.config, config);
+    state.sync_widget_sections(Some(&previous.widgets));
 
     let toggles = state.toggles.as_ref().expect("toggle grid should rebuild");
     assert!(!toggles.needs_polling());
+    assert!(state.refresh_source.is_none());
+
+    let context = gtk::glib::MainContext::default();
+    let stopped = context
+        .block_on(async {
+            gtk::glib::future_with_timeout(std::time::Duration::from_secs(2), receiver.recv()).await
+        })
+        .expect("watcher exit must wake the idle scheduler")
+        .expect("open UI queue");
+    state.handle_event(stopped);
+    assert!(state.toggles.as_ref().expect("toggle grid").needs_polling());
+    assert!(state.refresh_source.is_some());
+    state.stop_refresh_timer();
+}
+
+#[gtk::test]
+fn explicit_brightness_toggle_is_interactive_and_keeps_other_controls() {
+    let (_dir, mut state) = state();
+    let mut config = state.config.clone();
+    config.widgets.volume.enabled = true;
+    config.widgets.brightness.enabled = true;
+    config.widgets.brightness.toggle_cmd = None;
+    let previous = std::mem::replace(&mut state.config, config.clone());
+    state.sync_widget_sections(Some(&previous.widgets));
+    let volume = state.volume.as_ref().expect("volume").root.clone();
+    let brightness = state.brightness.as_ref().expect("brightness").root.clone();
+    assert!(!brightness.first_child().expect("icon").can_target());
+
+    config.widgets.brightness.toggle_cmd = Some(CommandSpec::direct("true", [] as [&str; 0]));
+    let previous = std::mem::replace(&mut state.config, config);
+    state.sync_widget_sections(Some(&previous.widgets));
+    let updated = &state.brightness.as_ref().expect("brightness").root;
+    assert!(updated.first_child().expect("toggle action").can_target());
+    assert_eq!(state.volume.as_ref().expect("volume").root, volume);
+    assert_eq!(volume.next_sibling().as_ref(), Some(updated.upcast_ref()));
+    assert!(brightness.parent().is_none());
+}
+
+#[gtk::test]
+fn section_spacing_and_card_heading_override_density_on_reload() {
+    let (_dir, mut state) = state();
+    for (text, stack, sliders, label) in [
+        ("[panel]\ncards_label = 'Schedule'\n[widgets]\nsection_spacing = 0\nslider_spacing = 17", 0, 17, "Schedule"),
+        ("[widgets]\ndensity = 'comfortable'", 8, 10, ""),
+    ] {
+        let config = unixnotis_core::Config::parse(text).expect("layout");
+        state.apply_reloaded_panel(&config);
+        let sections = &state.panel.sections;
+        assert_eq!(sections.widget_stack.spacing(), stack);
+        assert_eq!(sections.quick_controls.spacing(), sliders);
+        let header = sections.card_container.first_child().expect("heading").downcast::<gtk::Label>().expect("card label");
+        assert_eq!(header.text(), label);
+        assert_eq!(header.get_visible(), !label.is_empty());
+    }
+}
+
+#[gtk::test]
+fn unrelated_card_change_keeps_toggle_deadline() {
+    let (_config_dir, mut state) = state();
+    state.panel_visible = true;
+    let previous = state.config.widgets.clone();
+    state.config.widgets.toggles.push(ToggleWidgetConfig {
+        enabled: true,
+        label: "Test".into(),
+        state_cmd: Some(CommandSpec::direct("printf", ["1"])),
+        ..ToggleWidgetConfig::default()
+    });
+    state.sync_widget_sections(Some(&previous));
+    let last = state.last_slow_refresh.expect("initial read");
+    let previous = state.config.widgets.clone();
+    state
+        .config
+        .widgets
+        .cards
+        .push(unixnotis_core::CardWidgetConfig {
+            enabled: true,
+            subtitle: Some("Notes".into()),
+            ..unixnotis_core::CardWidgetConfig::default()
+        });
+    state.sync_widget_sections(Some(&previous));
+    assert_eq!(state.last_slow_refresh, Some(last));
+    state.stop_refresh_timer();
 }

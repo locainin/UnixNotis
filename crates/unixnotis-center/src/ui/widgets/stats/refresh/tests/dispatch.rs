@@ -22,7 +22,7 @@ fn missing_card_source_renders_the_placeholder() {
     );
     assert!(groups.is_empty());
     assert_eq!(item.value_label.text(), "n/a");
-    assert_eq!(item.last_value.borrow().as_deref(), Some("n/a"));
+    assert_eq!(item.next_refresh_in(Instant::now()), None);
 }
 
 #[gtk::test]
@@ -54,6 +54,13 @@ fn shared_readers_skip_hidden_and_busy_cards() {
         assert_eq!(item.value_label.text(), "42%");
         assert!(!item.inflight.get());
         assert!(item.builtin.borrow().is_some());
+        assert!(item
+            .next_refresh_in(now)
+            .is_some_and(|delay| !delay.is_zero()));
+        assert_eq!(
+            item.next_refresh_in(now + Duration::from_mins(1)),
+            Some(Duration::ZERO)
+        );
     }
 
     // Losing a response must release the card without erasing its last good value

@@ -20,12 +20,10 @@ impl UiState {
         // Refresh source indexes before deciding which materialized rows need rebuilding
         self.refresh_icon_sources_if_needed();
         // Seed is a full snapshot, so desired popups come only from this list
-        let desired = desired_seed_popups(active, &self.control_state)
-            .into_iter()
-            .filter(|notification| !self.hidden_popups.contains(&notification.key()))
-            .collect::<Vec<_>>();
+        let mut desired = desired_seed_popups(active, &self.control_state);
+        desired.retain(|notification| !self.popup_was_hidden(notification.key()));
         let plan = build_reconcile_plan(
-            &mut self.popups,
+            &self.popups,
             &self.popup_order,
             desired,
             self.icon_source_generation,
@@ -71,7 +69,7 @@ impl UiState {
 }
 
 fn build_reconcile_plan(
-    local: &mut HashMap<u32, PopupEntry>,
+    local: &HashMap<u32, PopupEntry>,
     local_order: &VecDeque<u32>,
     mut desired: Vec<NotificationView>,
     icon_source_generation: u64,
@@ -89,15 +87,10 @@ fn build_reconcile_plan(
 
     // Keep the seed's owned payloads so updates never copy image buffers
     desired.retain(|notification| {
-        let Some(entry) = local.get_mut(&notification.id) else {
+        let Some(entry) = local.get(&notification.id) else {
             return true;
         };
-        // Queued rows will use current icons when first built
-        if !entry.is_materialized() {
-            entry.icon_source_generation = icon_source_generation;
-        }
-        entry.icon_source_generation != icon_source_generation
-            || entry.notification != *notification
+        entry.icons_changed(icon_source_generation) || entry.notification != *notification
     });
 
     ReconcilePlan {

@@ -35,3 +35,12 @@ pub(super) fn popup_state(
         command_rx,
     )
 }
+
+pub(super) fn popup_root(state: &UiState, id: u32) -> gtk::Box {
+    state.popups[&id]
+        .widgets
+        .as_ref()
+        .expect("visible popup")
+        .root
+        .clone()
+}

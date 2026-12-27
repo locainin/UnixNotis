@@ -2,9 +2,9 @@ use std::collections::HashSet;
 
 use super::super::window::refresh_popup_input_region;
 use super::super::UiState;
-use super::mutation::VisiblePopupUpdate;
 use gtk::prelude::*;
 use tracing::{debug, warn};
+use unixnotis_core::Config;
 
 use crate::dbus::UiCommand;
 use crate::ui::entry::try_send_command;
@@ -21,12 +21,12 @@ impl UiState {
             .take(visible_popup_target(self.popup_order.len(), max_visible))
             .copied()
             .collect::<Vec<u32>>();
-        let update = self.apply_visible_popups(desired_visible);
+        let stack_changed = self.apply_visible_popups(desired_visible);
         // Window visibility follows the rows GTK actually represents, not just the
         // logical popup order that was requested upstream
         let window_changed =
             set_window_visible_if_changed(&self.popup_window, !self.visible_popups.is_empty());
-        if needs_input_region_refresh(force_region_refresh, update.stack_changed, window_changed) {
+        if needs_input_region_refresh(force_region_refresh, stack_changed, window_changed) {
             refresh_popup_input_region(
                 &self.popup_window,
                 &self.popup_stack,
@@ -40,29 +40,35 @@ impl UiState {
         );
     }
 
-    pub(in super::super) fn refresh_after_config_reload(&mut self) {
-        // Rebuild only materialized content while retaining each revealer and hide timer
-        let materialized_roots = self.visible_popups.len();
-        for index in 0..materialized_roots {
-            self.rebuild_materialized_popup(self.visible_popups[index]);
+    pub(in super::super) fn refresh_after_config_reload(&mut self, previous: &Config) {
+        // A placement or policy edit must not discard drafts or armed confirmations
+        let rebuild = card_settings_changed(previous, &self.config);
+        // Reload only changes the visible prefix length, never the popup order
+        let retained = self
+            .visible_popups
+            .len()
+            .min(self.config.popups.max_visible);
+        for index in 0..retained {
+            let id = self.visible_popups[index];
+            if rebuild
+                || self
+                    .popups
+                    .get(&id)
+                    .is_some_and(|entry| entry.icons_changed(self.icon_source_generation))
+            {
+                self.rebuild_materialized_popup(id);
+            }
         }
-        // Re-run visibility so max_visible changes take effect right away
+        // Newly visible rows are built directly from the accepted configuration
         self.update_popup_visibility(true);
-        debug!(
-            materialized_roots,
-            visible_target =
-                visible_popup_target(self.popups.len(), self.config.popups.max_visible),
-            total = self.popups.len(),
-            "popup config reload refreshed"
-        );
     }
 
-    fn apply_visible_popups(&mut self, desired_visible: Vec<u32>) -> VisiblePopupUpdate {
+    fn apply_visible_popups(&mut self, desired_visible: Vec<u32>) -> bool {
         // Leaving the visible slice drops widget trees so overflow stays lightweight
         let previous_visible = std::mem::take(&mut self.visible_popups);
         let desired_visible_set = desired_visible.iter().copied().collect::<HashSet<_>>();
         let restack_ids = visible_popup_restack_ids(&previous_visible, &desired_visible);
-        let mut update = VisiblePopupUpdate::default();
+        let mut stack_changed = false;
         let mut applied_visible = Vec::with_capacity(desired_visible.len());
         let mut newly_materialized = Vec::new();
         for id in &previous_visible {
@@ -71,7 +77,7 @@ impl UiState {
                 continue;
             }
             self.dematerialize_popup(*id);
-            update.stack_changed = true;
+            stack_changed = true;
         }
 
         // Attach or move only the rows that actually changed order
@@ -88,22 +94,23 @@ impl UiState {
                 warn!(id, "popup marked visible but entry is missing");
                 continue;
             };
-            let Some(revealer) = entry.revealer.as_ref() else {
+            let Some(widgets) = &entry.widgets else {
                 warn!(id, "popup marked visible but revealer is missing");
                 continue;
             };
 
+            let revealer = &widgets.revealer;
             let needs_attach = revealer.parent().is_none();
             if needs_attach {
                 // Freshly materialized rows enter the stack once before reveal state is flipped
                 self.popup_stack.append(revealer);
-                update.stack_changed = true;
+                stack_changed = true;
             }
 
             if needs_attach || restack_ids.contains(id) {
                 self.popup_stack
                     .reorder_child_after(revealer, previous_revealer.as_ref());
-                update.stack_changed = true;
+                stack_changed = true;
             }
 
             previous_revealer = Some(revealer.clone());
@@ -120,20 +127,18 @@ impl UiState {
 
         // Visible rows get their final reveal state after the stack order is correct
         for id in &applied_visible {
-            let Some(entry) = self.popups.get(id) else {
+            let Some(widgets) = self.popups.get(id).and_then(|entry| entry.widgets.as_ref()) else {
                 continue;
             };
-            let (Some(root), Some(revealer)) = (entry.root.as_ref(), entry.revealer.as_ref())
-            else {
-                continue;
-            };
+            let root = &widgets.root;
+            let revealer = &widgets.revealer;
             if !root.is_visible() {
                 root.set_visible(true);
-                update.stack_changed = true;
+                stack_changed = true;
             }
             if !revealer.reveals_child() {
                 revealer.set_reveal_child(true);
-                update.stack_changed = true;
+                stack_changed = true;
             }
             if !root.has_css_class("unixnotis-popup-visible") {
                 root.add_css_class("unixnotis-popup-visible");
@@ -144,8 +149,25 @@ impl UiState {
         for key in newly_materialized {
             self.schedule_popup_hide(key);
         }
-        update
+        stack_changed
     }
+}
+
+// Only settings consumed while constructing a GTK card require a new widget tree
+fn card_settings_changed(previous: &Config, current: &Config) -> bool {
+    let old = &previous.popups;
+    let new = &current.popups;
+    old.title_lines != new.title_lines
+        || old.body_lines != new.body_lines
+        || old.timestamp_visible != new.timestamp_visible
+        || old.avatar_size != new.avatar_size
+        || old.image_placement != new.image_placement
+        || old.max_primary_actions != new.max_primary_actions
+        || old.transition != new.transition
+        || old.transition_duration_ms != new.transition_duration_ms
+        || previous.panel.reduced_motion != current.panel.reduced_motion
+        || previous.theme.notification_corners != current.theme.notification_corners
+        || previous.theme.notification_decoration != current.theme.notification_decoration
 }
 
 fn set_window_visible_if_changed(window: &gtk::ApplicationWindow, visible: bool) -> bool {

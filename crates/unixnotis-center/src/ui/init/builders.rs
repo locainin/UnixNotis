@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
-use super::super::{icons, media, notifications, panel, widgets, UiStateInit};
+use super::super::{icons, media, notifications, panel, UiStateInit};
 
 pub(super) fn build_notification_list(
     panel: &panel::widgets::PanelWidgets,
@@ -45,35 +45,6 @@ pub(super) fn build_media_widget(
     media
 }
 
-pub(super) struct ExtraWidgets {
-    // Volume and brightness use the same command slider implementation
-    pub(super) volume: Option<widgets::volume::VolumeWidget>,
-    pub(super) brightness: Option<widgets::brightness::BrightnessWidget>,
-    // Extra sections are optional and can be disabled independently
-    pub(super) toggles: Option<widgets::toggles::ToggleGrid>,
-    pub(super) stats: Option<widgets::stats::StatGrid>,
-    pub(super) cards: Option<widgets::cards::CardGrid>,
-}
-
-pub(super) fn build_widget_sections(
-    panel: &panel::widgets::PanelWidgets,
-    init: &UiStateInit,
-    icon_resolver: &unixnotis_core::IconAssetResolver,
-) -> ExtraWidgets {
-    let (volume, brightness) =
-        super::super::widget_builders::build_quick_controls(panel, &init.config);
-    let (toggles, stats, cards) =
-        super::super::widget_builders::build_extra_widgets(panel, &init.config, icon_resolver);
-
-    ExtraWidgets {
-        volume,
-        brightness,
-        toggles,
-        stats,
-        cards,
-    }
-}
-
 pub(super) fn icon_resolver_for_widgets(
     config_path: &std::path::Path,
 ) -> unixnotis_core::IconAssetResolver {
@@ -88,13 +59,4 @@ pub(super) fn icon_resolver_for_widgets(
             unixnotis_core::IconAssetResolver::disabled()
         }
     }
-}
-
-pub(super) fn has_visible_widget_section(panel: &panel::widgets::PanelWidgets) -> bool {
-    // Empty-state spacing depends on whether any upper panel section is visible
-    panel.sections.quick_controls.get_visible()
-        || panel.sections.media_container.get_visible()
-        || panel.sections.toggle_container.get_visible()
-        || panel.sections.stat_container.get_visible()
-        || panel.sections.card_container.get_visible()
 }

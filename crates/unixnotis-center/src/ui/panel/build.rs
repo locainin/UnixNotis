@@ -50,7 +50,7 @@ pub fn build_panel_widgets(app: &gtk::Application, config: &Config) -> PanelWidg
     let header = build_panel_header(&config.panel);
     let reload_notice = build_reload_notice();
     let action_notice = build_action_notice();
-    let sections = build_panel_sections(&config.panel, config.widgets.density);
+    let sections = build_panel_sections(&config.panel, &config.widgets);
     // Body chrome wraps the content without becoming part of configurable section ordering
     let body_chrome = build_panel_body_chrome(&sections.body_stack);
     let overlay = gtk::Overlay::new();

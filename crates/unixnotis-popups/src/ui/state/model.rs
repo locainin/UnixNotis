@@ -1,7 +1,7 @@
 //! Popup UI state owned by the GTK main thread
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -30,8 +30,8 @@ pub struct UiState {
     pub(in crate::ui) popup_input_region: PopupInputRegionState,
     pub(in crate::ui) popups: HashMap<u32, PopupEntry>,
     pub(in crate::ui) popup_order: VecDeque<u32>,
-    // A hidden banner stays hidden for its exact generation until it is replaced
-    pub(in crate::ui) hidden_popups: HashSet<unixnotis_core::NotificationKey>,
+    // An expired banner blocks delayed events up to and including its generation
+    pub(in crate::ui) hidden_popups: HashMap<u32, u64>,
     // Only visible ids need repeated GTK updates during backlog churn
     pub(in crate::ui) visible_popups: Vec<u32>,
     // Latest daemon gate state used to keep visible popups in policy

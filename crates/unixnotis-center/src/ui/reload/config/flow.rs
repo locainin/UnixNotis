@@ -26,15 +26,14 @@ impl UiState {
                 return ConfigReloadOutcome::Rejected { failure };
             }
         };
-        let widgets_changed = self.config.widgets != reload.config.widgets;
 
         // UI defaults are compared against the previous config before committing the new one
         let css = self.apply_reloaded_theme(&reload);
         self.apply_reloaded_panel(&reload.config);
         // Media depends on panel geometry, so it needs the new width before widgets rebuild
         self.apply_media_config(&reload.config);
-        self.apply_widget_sections_after_reload(&reload.config, widgets_changed);
-        self.config = reload.config;
+        let previous = std::mem::replace(&mut self.config, reload.config);
+        self.sync_widget_sections(Some(&previous.widgets));
         self.apply_list_config_after_reload();
         self.refresh_counts();
         self.finish_reload_runtime();

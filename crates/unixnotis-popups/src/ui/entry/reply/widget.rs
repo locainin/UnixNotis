@@ -13,12 +13,19 @@ use crate::dbus::UiCommand;
 use unixnotis_ui::presentation::default_activation::mark_interactive;
 use unixnotis_ui::presentation::{NotificationKind, NotificationPresentation, ReplyPresentation};
 
+// Keep the live editor together so a restyle preserves the draft and any pending submission
+pub(in crate::ui) struct ReplyEditor {
+    pub(in crate::ui) root: gtk::Box,
+    pub(in crate::ui) input: gtk::Entry,
+    pub(in crate::ui::entry) revealer: gtk::Revealer,
+}
+
 pub(in crate::ui::entry) fn build_inline_reply(
     notification: &NotificationView,
     view: &NotificationPresentation,
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
     duration_ms: u32,
-) -> Option<gtk::Box> {
+) -> Option<ReplyEditor> {
     if view.kind != NotificationKind::Communication
         || view.trust.reply != ReplyPresentation::Available
     {
@@ -77,7 +84,11 @@ pub(in crate::ui::entry) fn build_inline_reply(
     );
     connect_cancel(&entry, &revealer, &cancel, &error, &submitted);
 
-    Some(root)
+    Some(ReplyEditor {
+        root,
+        input: entry,
+        revealer,
+    })
 }
 
 fn connect_reveal(
