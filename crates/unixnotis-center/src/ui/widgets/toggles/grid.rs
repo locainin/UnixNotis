@@ -143,6 +143,7 @@ impl ToggleItem {
         let button = gtk::ToggleButton::new();
         // Base class applies shared visual treatment for all toggle cards
         button.add_css_class(hooks::toggle_card::ROOT);
+        crate::ui::widgets::kind_css::apply_widget_id(&button, config.id.as_deref());
         button.set_focusable(true);
         // Tooltip stays optional so hover can stay visually quiet in compact layouts
         if show_tooltips {

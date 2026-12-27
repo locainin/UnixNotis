@@ -7,6 +7,8 @@ use crate::CommandSpec;
 #[serde(default)]
 pub struct StatWidgetConfig {
     pub enabled: bool,
+    /// Optional unique selector for the widget root, independent of kind and position
+    pub id: Option<String>,
     pub label: String,
     pub icon: Option<String>,
     pub icon_asset: Option<String>,
@@ -22,6 +24,7 @@ pub struct StatWidgetConfig {
 impl StatWidgetConfig {
     pub(super) fn default_cpu() -> Self {
         Self {
+            id: None,
             enabled: true,
             label: "CPU".to_string(),
             icon: Some("utilities-system-monitor-symbolic".to_string()),
@@ -40,6 +43,7 @@ impl StatWidgetConfig {
 
     pub(super) fn default_memory() -> Self {
         Self {
+            id: None,
             enabled: true,
             label: "RAM".to_string(),
             icon: Some("drive-harddisk-symbolic".to_string()),
@@ -58,6 +62,7 @@ impl StatWidgetConfig {
 
     pub(super) fn default_battery() -> Self {
         Self {
+            id: None,
             enabled: true,
             label: "Battery".to_string(),
             icon: Some("battery-full-symbolic".to_string()),
@@ -78,6 +83,7 @@ impl StatWidgetConfig {
 impl Default for StatWidgetConfig {
     fn default() -> Self {
         Self {
+            id: None,
             enabled: false,
             label: "Stat".to_string(),
             icon: None,

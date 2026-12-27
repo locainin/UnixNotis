@@ -35,6 +35,7 @@ pub(super) fn deserialize_config(contents: &str) -> Result<(Config, Vec<String>)
     })
     .map_err(|error| error.to_string())?;
     restore_brightness_optional_defaults(&mut config, missing_brightness_options);
+    config.widgets.validate_ids()?;
     for (index, rule) in config.rules.iter().enumerate() {
         if rule
             .style

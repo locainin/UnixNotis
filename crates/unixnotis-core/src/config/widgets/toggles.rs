@@ -23,8 +23,9 @@ pub enum ToggleBackend {
 #[serde(default)]
 pub struct ToggleWidgetConfig {
     pub enabled: bool,
-    /// Stable identifier used for CSS classes
-    /// Labels can change without changing the toggle identity
+    /// Optional unique selector for the widget root, independent of kind and position
+    pub id: Option<String>,
+    /// Shared type for kind styling, icon selection and mixed widget rows
     pub kind: Option<String>,
     pub label: String,
     pub icon: String,
@@ -43,6 +44,7 @@ pub struct ToggleWidgetConfig {
 impl ToggleWidgetConfig {
     pub(super) fn default_wifi() -> Self {
         Self {
+            id: None,
             enabled: true,
             kind: Some(commands::TOGGLE_KIND_WIFI.to_string()),
             label: "Wi-Fi".to_string(),
@@ -59,6 +61,7 @@ impl ToggleWidgetConfig {
 
     pub(super) fn default_bluetooth() -> Self {
         Self {
+            id: None,
             enabled: true,
             kind: Some(commands::TOGGLE_KIND_BLUETOOTH.to_string()),
             label: "Bluetooth".to_string(),
@@ -76,6 +79,7 @@ impl ToggleWidgetConfig {
 
     pub(super) fn default_airplane() -> Self {
         Self {
+            id: None,
             enabled: true,
             kind: Some(commands::TOGGLE_KIND_AIRPLANE.to_string()),
             label: "Airplane".to_string(),
@@ -93,6 +97,7 @@ impl ToggleWidgetConfig {
 
     pub(super) fn default_night() -> Self {
         Self {
+            id: None,
             enabled: true,
             kind: Some(commands::TOGGLE_KIND_NIGHT.to_string()),
             label: "Night".to_string(),
@@ -121,6 +126,7 @@ impl ToggleWidgetConfig {
 impl Default for ToggleWidgetConfig {
     fn default() -> Self {
         Self {
+            id: None,
             enabled: false,
             kind: None,
             label: "Toggle".to_string(),

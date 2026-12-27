@@ -13,6 +13,7 @@ impl StatItem {
     pub(super) fn new(config: StatWidgetConfig, icon_resolver: &IconAssetResolver) -> Self {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.add_css_class(hooks::stat_card::ROOT);
+        crate::ui::widgets::kind_css::apply_widget_id(&card, config.id.as_deref());
         if config.plugin.is_some() {
             // Plugin cards expose a dedicated theme hook
             card.add_css_class(hooks::stat_card::PLUGIN);

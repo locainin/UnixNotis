@@ -132,3 +132,51 @@ fn rows_resolve_kinds_only_among_enabled_widgets() {
     }
     assert!(crate::Config::parse(&format!("{text}[['stat.2','stat.3']]")).is_ok());
 }
+
+#[test]
+fn widget_ids_are_validated_across_sections() {
+    for (input, reason) in [
+        ("[widgets.volume]\nid = ''", "widgets.volume.id"),
+        (
+            "[widgets.brightness]\nid = 'bad id'",
+            "widgets.brightness.id",
+        ),
+        (
+            "[[widgets.toggles]]\nid = '.toggle'",
+            "widgets.toggles[0].id",
+        ),
+        ("[[widgets.stats]]\nid = 'cpu/1'", "widgets.stats[0].id"),
+        ("[[widgets.cards]]\nid = 'bad\\id'", "widgets.cards[0].id"),
+        (
+            "[widgets.volume]\nid = 'shared'\n[[widgets.cards]]\nid = 'shared'",
+            "duplicate",
+        ),
+        (
+            "[[widgets.stats]]\nid = 'primary'\n[[widgets.stats]]\nid = 'primary'",
+            "duplicate",
+        ),
+    ] {
+        let error =
+            crate::Config::parse(input).expect_err("invalid widget id must reject the config");
+        assert!(error.to_string().contains(reason), "{input}: {error}");
+    }
+}
+
+#[test]
+fn widget_ids_round_trip_independently_of_kind() {
+    let id = "Z".repeat(64);
+    let config = crate::Config::parse(&format!(
+        "\
+[[widgets.cards]]
+kind = 'weather'
+id = '{id}'
+[[widgets.cards]]
+kind = 'weather'
+id = 'Next-day_2'"
+    ))
+    .expect("same kind can have distinct IDs");
+    let saved = toml::to_string(&config).expect("serialize widgets");
+    assert!(saved.contains(&id));
+    assert!(saved.contains("Next-day_2"));
+    assert!(crate::Config::parse(&format!("[[widgets.cards]]\nid = '{id}x'")).is_err());
+}

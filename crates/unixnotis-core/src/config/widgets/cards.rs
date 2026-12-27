@@ -7,6 +7,8 @@ use crate::CommandSpec;
 #[serde(default)]
 pub struct CardWidgetConfig {
     pub enabled: bool,
+    /// Optional unique selector for the widget root, independent of kind and position
+    pub id: Option<String>,
     pub kind: Option<String>,
     pub layout: CardLayout,
     pub title: String,
@@ -27,6 +29,7 @@ pub struct CardWidgetConfig {
 impl CardWidgetConfig {
     pub(super) fn default_calendar() -> Self {
         Self {
+            id: None,
             // Calendar remains available but hidden in the compact first-install layout
             enabled: false,
             kind: Some("calendar".to_string()),
@@ -47,6 +50,7 @@ impl CardWidgetConfig {
 
     pub(super) fn default_weather() -> Self {
         Self {
+            id: None,
             // Weather needs user data, so the empty placeholder stays opt-in
             enabled: false,
             kind: Some("weather".to_string()),
@@ -69,6 +73,7 @@ impl CardWidgetConfig {
 impl Default for CardWidgetConfig {
     fn default() -> Self {
         Self {
+            id: None,
             enabled: false,
             kind: None,
             layout: CardLayout::Default,

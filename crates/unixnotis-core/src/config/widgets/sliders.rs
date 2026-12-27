@@ -6,6 +6,8 @@ use crate::CommandSpec;
 #[serde(default)]
 pub struct SliderWidgetConfig {
     pub enabled: bool,
+    /// Optional unique selector for the widget root, independent of kind and position
+    pub id: Option<String>,
     pub label: String,
     pub icon: String,
     pub icon_muted: Option<String>,
@@ -66,6 +68,7 @@ impl SliderWidgetConfig {
 
     pub(super) fn default_volume() -> Self {
         Self {
+            id: None,
             enabled: true,
             label: "Volume".to_string(),
             icon: "audio-volume-high-symbolic".to_string(),
@@ -91,6 +94,7 @@ impl SliderWidgetConfig {
 
     pub(in crate::config) fn default_brightness() -> Self {
         Self {
+            id: None,
             enabled: true,
             label: "Brightness".to_string(),
             icon: "display-brightness-symbolic".to_string(),
