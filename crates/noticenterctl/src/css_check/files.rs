@@ -1,10 +1,14 @@
 //! File walking and display-path helpers for css-check
 
+use crate::preset::css_asset_refs::has_css_extension;
 use anyhow::{Context, Result};
+use rustix::fs::{open, Mode, OFlags};
 use std::collections::HashSet;
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use unixnotis_core::MAX_CSS_FILE_BYTES;
 
 // Static checks and the GTK cache key share one bounded read per stylesheet
 pub(super) struct Stylesheet {
@@ -15,7 +19,42 @@ pub(super) struct Stylesheet {
 
 impl Stylesheet {
     pub fn read(path: &Path) -> Result<Self> {
-        let (bytes, metadata) = crate::preset::css_asset_refs::read_css_file_bounded(path)?;
+        // Nonblocking opens make special files fail safely instead of freezing diagnostics
+        let fd = open(path, OFlags::CLOEXEC.union(OFlags::NONBLOCK), Mode::empty())
+            .with_context(|| format!("open CSS file {}", path.display()))?;
+        let mut file = fs::File::from(fd);
+        let metadata = file
+            .metadata()
+            .with_context(|| format!("inspect CSS file {}", path.display()))?;
+        if !metadata.is_file() {
+            anyhow::bail!("CSS path is not a regular file: {}", path.display());
+        }
+        if metadata.len() > MAX_CSS_FILE_BYTES {
+            anyhow::bail!(
+                "CSS file exceeds {MAX_CSS_FILE_BYTES} bytes: {}",
+                path.display()
+            );
+        }
+
+        // The metadata length is only a reserve hint because the file may still change while read
+        let reserve =
+            usize::try_from(metadata.len()).context("CSS file size does not fit in memory")?;
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(reserve)
+            .context("reserve memory for CSS file")?;
+        file.by_ref()
+            .take(MAX_CSS_FILE_BYTES.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .with_context(|| format!("read CSS file {}", path.display()))?;
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if size > MAX_CSS_FILE_BYTES {
+            anyhow::bail!(
+                "CSS file grew beyond {MAX_CSS_FILE_BYTES} bytes: {}",
+                path.display()
+            );
+        }
+
         let text = String::from_utf8(bytes)
             .with_context(|| format!("CSS file is not valid UTF-8: {}", path.display()))?;
         Ok(Self {
@@ -26,7 +65,7 @@ impl Stylesheet {
     }
 }
 
-pub(super) fn collect_css_files(root: &Path) -> Result<Vec<PathBuf>> {
+pub(super) fn collect_css_files(root: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
     // Canonical root keeps symlink checks stable
     let canonical_root = fs::canonicalize(root)
         .with_context(|| format!("resolve config directory {}", root.display()))?;
@@ -34,7 +73,7 @@ pub(super) fn collect_css_files(root: &Path) -> Result<Vec<PathBuf>> {
     visited.insert(canonical_root.clone());
 
     // Depth-first walk is enough here and keeps memory small
-    let mut stack = vec![root.to_path_buf()];
+    let mut stack = vec![canonical_root.clone()];
     let mut results = Vec::new();
     while let Some(dir) = stack.pop() {
         let entries = fs::read_dir(&dir)
@@ -43,39 +82,30 @@ pub(super) fn collect_css_files(root: &Path) -> Result<Vec<PathBuf>> {
             let entry = entry?;
             let path = entry.path();
             let file_type = entry.file_type()?;
-            let is_dir = if file_type.is_dir() {
-                true
-            } else if file_type.is_symlink() {
-                // Shared theme trees may use symlinked folders
-                path.is_dir()
-            } else {
-                false
-            };
-
-            if is_dir {
+            if file_type.is_dir() || (file_type.is_symlink() && path.is_dir()) {
                 if is_backup_dir(&path) {
                     continue;
                 }
-                if let Ok(canonical) = fs::canonicalize(&path) {
-                    // Stay inside the config tree even when symlinks point elsewhere
-                    if !canonical.starts_with(&canonical_root) {
-                        continue;
-                    }
-                    if !visited.insert(canonical) {
-                        continue;
-                    }
+                // Traverse only resolved directories inside the root, once per target
+                let Ok(canonical) = fs::canonicalize(&path) else {
+                    continue;
+                };
+                if canonical.starts_with(&canonical_root) && visited.insert(canonical.clone()) {
+                    stack.push(canonical);
                 }
-                stack.push(path);
-                continue;
-            }
-
-            if is_css_file(&path) {
-                results.push(path);
+            } else if has_css_extension(&path) {
+                // Ordinary files already have a canonical parent from the directory walk
+                results.push(if file_type.is_symlink() {
+                    fs::canonicalize(&path).unwrap_or(path)
+                } else {
+                    path
+                });
             }
         }
     }
     results.sort();
-    Ok(results)
+    results.dedup();
+    Ok((canonical_root, results))
 }
 
 fn is_backup_dir(path: &Path) -> bool {
@@ -83,13 +113,6 @@ fn is_backup_dir(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with("Backup-"))
-}
-
-pub(super) fn is_css_file(path: &Path) -> bool {
-    // Only *.css files matter here
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
 }
 
 pub(super) fn display_config_root(config_dir: &Path) -> String {

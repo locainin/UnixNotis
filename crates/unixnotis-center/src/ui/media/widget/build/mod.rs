@@ -14,4 +14,4 @@ mod plan_tests;
 mod widgets_tests;
 
 // Widget assembly is the public entry for the surrounding media widget module
-pub(super) use self::widgets::build_media_widget;
+pub(super) use self::widgets::{build_media_widget, MediaWidgetParts};

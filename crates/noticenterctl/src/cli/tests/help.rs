@@ -39,6 +39,10 @@ fn root_help_lists_the_supported_command_groups() {
 fn command_help_lists_user_facing_controls() {
     for (arguments, expected) in [
         (
+            vec!["noticenterctl", "config", "--help"],
+            vec!["init", "example", "check"],
+        ),
+        (
             vec!["noticenterctl", "doctor", "--help"],
             vec![
                 "repair-session",

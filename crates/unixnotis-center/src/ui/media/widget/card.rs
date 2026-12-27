@@ -27,7 +27,6 @@ pub(super) fn set_scrolled_content_width(boundary: &gtk::ScrolledWindow, width: 
     }
 }
 
-#[derive(Clone)]
 pub(super) struct MediaCardWidgets {
     pub(super) root: gtk::Box,
     pub(super) art: gtk::Picture,
@@ -47,8 +46,7 @@ pub(super) struct MediaCardWidgets {
     pub(super) next_button: gtk::Button,
     pub(super) prev_button: gtk::Button,
     pub(super) art_state: Rc<RefCell<MediaArtState>>,
-    pub(super) display: Rc<RefCell<MediaDisplayConfig>>,
-    pub(super) player_total: Rc<Cell<usize>>,
+    pub(super) display: RefCell<MediaDisplayConfig>,
 }
 
 impl MediaCardWidgets {
@@ -75,7 +73,6 @@ impl MediaCardWidgets {
 
     pub(super) fn update(&self, info: &MediaInfo, current: usize, total: usize) {
         let display = self.display.borrow().clone();
-        self.player_total.set(total);
 
         update_optional_label(
             &self.source_label,

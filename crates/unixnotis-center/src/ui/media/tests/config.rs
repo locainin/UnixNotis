@@ -25,14 +25,14 @@ fn sample_media(title: &str) -> MediaInfo {
     }
 }
 
-fn find_label_with_class(root: &gtk::Widget, class_name: &str) -> Option<gtk::Label> {
+fn find_with_class<T: IsA<gtk::Widget>>(root: &gtk::Widget, class_name: &str) -> Option<T> {
     if root.has_css_class(class_name) {
-        return root.clone().downcast::<gtk::Label>().ok();
+        return root.clone().downcast::<T>().ok();
     }
 
     let mut child = root.first_child();
     while let Some(widget) = child {
-        if let Some(label) = find_label_with_class(&widget, class_name) {
+        if let Some(label) = find_with_class(&widget, class_name) {
             return Some(label);
         }
         child = widget.next_sibling();
@@ -63,7 +63,7 @@ fn structural_media_reload_replaces_the_existing_shell() {
         .first_child()
         .expect("replacement media shell should exist");
     assert_ne!(original, replacement);
-    let title = find_label_with_class(&replacement, hooks::media_shell::TITLE)
+    let title = find_with_class::<gtk::Label>(&replacement, hooks::media_shell::TITLE)
         .expect("restored media title");
     assert_eq!(title.text(), "Playing");
     assert!(state
@@ -102,7 +102,7 @@ fn light_media_reload_updates_limits_and_reduced_motion_without_rebuilding() {
         .first_child()
         .expect("media shell should remain attached");
     assert_eq!(original, retained);
-    let title = find_label_with_class(retained.as_ref(), hooks::media_shell::TITLE)
+    let title = find_with_class::<gtk::Label>(retained.as_ref(), hooks::media_shell::TITLE)
         .expect("media title label should exist");
     assert_eq!(title.width_chars(), 4);
     assert_eq!(title.max_width_chars(), 4);
@@ -149,4 +149,72 @@ fn clearing_visible_media_resets_navigation_and_selection() {
     state.apply_media_config(&config);
     assert!(!shell.get_visible());
     assert!(state.pending_media.is_none());
+}
+
+#[gtk::test]
+fn width_reload_updates_the_whole_media_shell() {
+    let (_dir, mut state) = media_state();
+    let config = state.config.clone();
+    let shell = state
+        .panel
+        .sections
+        .media_container
+        .first_child()
+        .expect("media shell");
+    let boundary = shell
+        .first_child()
+        .and_downcast::<gtk::ScrolledWindow>()
+        .expect("media width boundary");
+    let row = find_with_class::<gtk::Box>(&shell, hooks::media_shell::ROW).expect("media row");
+    for width in [640, 380] {
+        state.panel.root.set_width_request(width);
+        state.apply_media_config(&config);
+        assert_eq!(shell.width_request(), width);
+        assert_eq!(boundary.min_content_width(), width);
+        assert_eq!(boundary.max_content_width(), width);
+        assert_eq!(row.width_request(), width);
+    }
+}
+
+#[gtk::test]
+fn in_card_navigation_releases_the_card_on_reload() {
+    let (_dir, mut state) = media_state();
+    let mut config = state.config.clone();
+    config.media.navigation_position = unixnotis_core::MediaNavigationPosition::WithControls;
+    state.apply_media_config(&config);
+    let card = find_with_class::<gtk::Box>(
+        state.panel.sections.media_container.upcast_ref(),
+        hooks::media_shell::CARD,
+    )
+    .expect("media card");
+    let next = find_with_class::<gtk::Button>(card.upcast_ref(), hooks::media_shell::NAV_NEXT)
+        .expect("next player button");
+    state.panel_visible = true;
+    let mut second = sample_media("Second");
+    second.bus_name.push_str(".second");
+    state.handle_event(UiEvent::MediaUpdated(vec![sample_media("First"), second]));
+    state.panel.root.set_width_request(620);
+    state.apply_media_config(&config);
+    let text = find_with_class::<gtk::Box>(card.upcast_ref(), hooks::media_shell::TEXT)
+        .expect("media text");
+    let width = text.width_request();
+    let title = find_with_class::<gtk::Label>(card.upcast_ref(), hooks::media_shell::TITLE)
+        .expect("media title");
+    next.emit_clicked();
+    assert_eq!(title.text(), "Second");
+    assert_eq!(text.width_request(), width);
+    let prev = find_with_class::<gtk::Button>(card.upcast_ref(), hooks::media_shell::NAV_PREV)
+        .expect("previous player button");
+    prev.emit_clicked();
+    assert_eq!(title.text(), "First");
+
+    let weak = card.downgrade();
+    drop(prev);
+    drop(title);
+    drop(text);
+    drop(next);
+    drop(card);
+    config.media.enabled = false;
+    state.apply_media_config(&config);
+    assert!(weak.upgrade().is_none());
 }

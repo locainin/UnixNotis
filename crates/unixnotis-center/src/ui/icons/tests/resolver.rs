@@ -1,36 +1,13 @@
-use super::ICON_UPDATE_QUEUE_CAPACITY;
+use crate::ui::notifications::test_support::notification;
 use gtk::prelude::*;
-use unixnotis_core::NotificationView;
 use unixnotis_ui::presentation::{BadgePresentation, TrustLevel};
 
 use super::super::cache::{image_key_matches, set_image_key, IconKey};
 
-#[test]
-fn icon_update_queue_capacity_remains_bounded() {
-    assert_eq!(ICON_UPDATE_QUEUE_CAPACITY, 256);
-}
-
 #[gtk::test]
 fn identity_badge_restores_semantic_fallback_visibility_on_a_recycled_image() {
     let resolver = super::IconResolver::new();
-    let mut notification = NotificationView {
-        id: 1,
-        generation: 1,
-        app_name: "Example".to_string(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
-        summary: String::new(),
-        body: String::new(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Deny,
-        urgency: 1,
-        category: String::new(),
-        is_transient: false,
-        received_at_unix_seconds: 0,
-        image: unixnotis_core::NotificationImage::default(),
-        popup_decision: unixnotis_core::PopupDecisionRecord::default(),
-        popup_hide_after_ms: 0,
-    };
+    let mut notification = notification(1, "Example");
     // Remove every branding candidate so the semantic fallback path is exercised
     notification.attribution.badge_icon.clear();
     let image = gtk::Image::from_icon_name("folder");

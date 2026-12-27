@@ -217,3 +217,20 @@ fn primary_and_overflow_actions_keep_advertised_order() {
         assert_eq!(keys(actions.overflow), ["archive", "mute"]);
     }
 }
+
+#[test]
+fn repeated_default_keys_offer_one_confirmation_button() {
+    let mut view = notification();
+    view.attribution.interactions = InteractionPolicies::CONFIRM_ACTIONS;
+    view.actions = vec![
+        action("default", ""),
+        action("default", "Open conversation"),
+        action("default", "Open again"),
+        action("mute", "Mute"),
+    ];
+    let actions = NotificationPresentation::from_view_at(&view, 1_000).actions;
+    assert!(actions.default_key.is_none());
+    assert_eq!(actions.primary[0].label, "Open conversation");
+    assert_eq!(actions.primary[1].key, "mute");
+    assert!(actions.overflow.is_empty());
+}

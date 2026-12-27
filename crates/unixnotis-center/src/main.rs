@@ -12,7 +12,6 @@
     clippy::literal_string_with_formatting_args,
     clippy::manual_let_else,
     clippy::match_same_arms,
-    clippy::needless_pass_by_ref_mut,
     clippy::needless_pass_by_value,
     clippy::option_if_let_else,
     clippy::or_fun_call,

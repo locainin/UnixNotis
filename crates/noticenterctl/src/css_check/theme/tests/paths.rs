@@ -207,3 +207,68 @@ fn warns_when_configured_theme_target_is_missing() {
         .message
         .contains("configured panel css target is missing")));
 }
+
+#[test]
+fn parent_segments_use_the_resolved_theme_location() {
+    let root = TempDirGuard::new("theme-parent");
+    let config_dir = root.create_dir("theme/nested");
+    let config_dir = config_dir.parent().expect("theme root");
+    root.write("theme/base.css", "");
+    root.write("panel.css", "");
+    let config =
+        Config::parse("[theme]\nbase_css = 'nested/../base.css'\npanel_css = '../panel.css'")
+            .expect("theme config");
+
+    let inputs = collect_css_check_inputs_from(
+        config_dir,
+        "theme",
+        &config_dir.join("config.toml"),
+        &config,
+    )
+    .expect("inputs");
+
+    assert!(
+        inputs
+            .notes
+            .iter()
+            .any(|note| note.starts_with("1 configured theme file(s) live outside")),
+        "{:?}",
+        inputs.notes
+    );
+    assert!(
+        !inputs.notes.iter().any(|note| note.contains("extra css")),
+        "{:?}",
+        inputs.notes
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn theme_aliases_are_compared_to_the_resolved_config_root() {
+    use std::os::unix::fs::symlink;
+
+    let root = TempDirGuard::new("theme-root-alias");
+    let theme = root.create_dir("theme");
+    root.write("theme/base.css", "");
+    root.write("shared.css", "");
+    symlink("../shared.css", theme.join("panel.css")).expect("external stylesheet link");
+    let config_dir = root.path().join("config");
+    symlink("theme", &config_dir).expect("config directory link");
+
+    let inputs = collect_css_check_inputs_from(
+        &config_dir,
+        "theme",
+        &config_dir.join("config.toml"),
+        &Config::default(),
+    )
+    .expect("inputs");
+
+    assert!(
+        inputs
+            .notes
+            .iter()
+            .any(|note| note.starts_with("1 configured theme file(s) live outside")),
+        "{:?}",
+        inputs.notes
+    );
+}

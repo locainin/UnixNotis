@@ -7,12 +7,11 @@ use unixnotis_core::Config;
 use crate::preset::command_rules::{
     collect_host_specific_command_paths, collect_outside_command_paths,
 };
-use crate::preset::css_asset_refs::collect_external_css_asset_refs;
+use crate::preset::css_asset_refs::{collect_external_css_asset_refs, has_css_extension};
 
-use super::super::files::{collect_css_files, format_display_path, is_css_file, Stylesheet};
+use super::super::files::{collect_css_files, format_display_path, Stylesheet};
 use super::super::report::{CssCheckActiveFile, CssCheckCategory, CssCheckDiagnostic};
-use super::model::CssCheckInputs;
-use super::paths::{join_config_keys, normalize_target_key, theme_targets};
+use super::{theme_targets, CssCheckInputs};
 
 pub(in super::super) fn collect_css_check_inputs_from(
     config_dir: &Path,
@@ -23,12 +22,11 @@ pub(in super::super) fn collect_css_check_inputs_from(
     let config_display = format_display_path(config_dir, display_root, config_path);
 
     // css-check should follow the same theme path resolution as the UI
-    let theme_paths = config.resolve_theme_paths_from(config_dir);
+    let targets = theme_targets(config.resolve_theme_paths_from(config_dir));
 
     // Extra root css files are tracked so the report can explain what was skipped
-    let root_css_files = collect_css_files(config_dir)?;
+    let (canonical_root, root_css_files) = collect_css_files(config_dir)?;
 
-    let targets = theme_targets(theme_paths);
     let mut diagnostics = Vec::new();
     let mut notes = Vec::new();
     let mut files = Vec::new();
@@ -37,23 +35,30 @@ pub(in super::super) fn collect_css_check_inputs_from(
     let mut outside_root = 0usize;
     let mut non_css_targets = 0usize;
 
-    for target in &targets {
+    for target in targets {
+        let display_path = format_display_path(config_dir, display_root, &target.path);
         // Slot activity is reported even when the file later gets skipped or deduped
         active_files.push(CssCheckActiveFile {
             slot_name: target.config_key,
-            display_path: target.display_path(config_dir, display_root),
+            display_path: display_path.clone(),
         });
-        if !target.path.starts_with(config_dir) {
+        // Keep the configured path for diagnostics, but compare actual file locations
+        let resolved = target.path.canonicalize();
+        let inside_root = match &resolved {
+            Ok(path) => path.starts_with(&canonical_root),
+            Err(_) => target.path.starts_with(config_dir),
+        };
+        if !inside_root {
             // Outside theme files work, but they make the setup less portable
             outside_root += 1;
         }
-        if !is_css_file(&target.path) {
+        if !has_css_extension(&target.path) {
             // The UI still loads these files, so css-check should not skip them
             non_css_targets += 1;
         }
 
         let slots = duplicate_slots
-            .entry(normalize_target_key(&target.path))
+            .entry(resolved.unwrap_or_else(|_| target.path.clone()))
             .or_default();
         slots.push(target.config_key);
         // Aliased slots share one read and one diagnostic for a bad file
@@ -73,7 +78,7 @@ pub(in super::super) fn collect_css_check_inputs_from(
                 };
                 diagnostics.push(CssCheckDiagnostic::error(
                     CssCheckCategory::Parse,
-                    target.display_path(config_dir, display_root),
+                    display_path,
                     None,
                     None,
                     message,
@@ -111,25 +116,26 @@ pub(in super::super) fn collect_css_check_inputs_from(
         ));
     }
 
-    for slots in duplicate_slots.values() {
+    for slots in duplicate_slots.values_mut() {
         if slots.len() < 2 {
             continue;
         }
 
+        slots.sort_unstable();
         // One file loaded into multiple theme slots can look much stronger than expected
         diagnostics.push(CssCheckDiagnostic::warning(
             CssCheckCategory::Theme,
             config_display.clone(),
             format!(
                 "{} all resolve to the same file; that stylesheet will be loaded into multiple UnixNotis theme slots",
-                join_config_keys(slots)
+                slots.join(", ")
             ),
         ));
     }
 
     let skipped_extra_css = root_css_files
         .iter()
-        .filter(|path| !targets.iter().any(|slot| slot.path == **path))
+        .filter(|path| !duplicate_slots.contains_key(*path))
         .count();
 
     if outside_root > 0 {

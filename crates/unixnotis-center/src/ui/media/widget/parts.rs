@@ -97,9 +97,7 @@ pub(super) fn build_media_card_parts(
 
     // The art key lets async art loads ignore stale completions
     let art_state = Rc::new(RefCell::new(MediaArtState::default()));
-    // Display config stays shared so reloads can re-render the visible player in place
-    let display = Rc::new(RefCell::new(MediaDisplayConfig::from_config(config)));
-    let player_total = Rc::new(Cell::new(0usize));
+    let display = RefCell::new(MediaDisplayConfig::from_config(config));
 
     MediaCardLayoutParts {
         art_frame: art_frame.clone(),
@@ -124,7 +122,6 @@ pub(super) fn build_media_card_parts(
             prev_button,
             art_state,
             display,
-            player_total,
         },
     }
 }

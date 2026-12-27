@@ -1,9 +1,5 @@
 use super::{clear_image_key, icon_key_for_path, image_key_matches, set_image_key, IconKey};
 
-fn hash_image_data(data: &[u8]) -> [u8; 32] {
-    *blake3::hash(data).as_bytes()
-}
-
 fn key(name: &str) -> IconKey {
     IconKey::Name {
         name: name.to_string(),
@@ -50,28 +46,26 @@ fn image_keys_do_not_survive_the_image_object() {
 }
 
 #[gtk::test]
-fn image_key_tracking_has_a_hard_bound_when_images_stop_being_accessed() {
-    for index in 0..=super::MAX_TRACKED_IMAGE_KEYS {
-        let image = gtk::Image::new();
-        set_image_key(&image, key(&format!("icon-{index}")));
-    }
+fn image_key_tracking_evicts_the_oldest_live_request_at_capacity() {
+    use gtk::prelude::*;
 
+    // Keep every image alive so dead-reference cleanup cannot mask a missing cap
+    let images: Vec<_> = (0..super::MAX_TRACKED_IMAGE_KEYS)
+        .map(|_| gtk::Image::new())
+        .collect();
+    let stored = key("folder");
     super::IMAGE_KEYS.with(|entries| {
-        assert!(entries.borrow().len() <= super::MAX_TRACKED_IMAGE_KEYS);
+        // Seed the full table in one pass to avoid thousands of linear searches
+        *entries.borrow_mut() = images
+            .iter()
+            .map(|image| (image.downgrade(), stored.clone()))
+            .collect();
     });
-}
-
-#[test]
-fn image_data_hash_changes_when_only_the_middle_bytes_change() {
-    let mut first = vec![0x11; 16_384];
-    let mut second = first.clone();
-    first[8_192] = 0x22;
-    second[8_192] = 0x33;
-
-    // Matching boundaries must not hide a changed pixel payload from the cache key
-    assert_eq!(&first[..64], &second[..64]);
-    assert_eq!(&first[first.len() - 64..], &second[second.len() - 64..]);
-    assert_ne!(hash_image_data(&first), hash_image_data(&second));
+    let newest = gtk::Image::new();
+    set_image_key(&newest, stored.clone());
+    assert!(!image_key_matches(&images[0], &stored));
+    assert!(image_key_matches(&images[1], &stored));
+    assert!(image_key_matches(&newest, &stored));
 }
 
 #[cfg(unix)]

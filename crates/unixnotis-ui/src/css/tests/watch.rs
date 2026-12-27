@@ -8,7 +8,7 @@ use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind};
 use notify::{Event, EventKind};
 use unixnotis_core::ThemePaths;
 
-use super::{event_targets_config, start_config_watcher, CssTargets};
+use super::{start_config_watcher, WatchTargets};
 use crate::css::subscription::CssWatch;
 use crate::css::CssKind;
 
@@ -35,21 +35,20 @@ fn theme_paths(root: &std::path::Path) -> ThemePaths {
 }
 
 #[test]
-fn config_event_filter_accepts_only_the_config_file_name() {
-    let matching =
-        Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/tmp/config.toml"));
-    let unrelated =
-        Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/tmp/panel.css"));
-
-    assert!(event_targets_config(
-        &matching,
-        Some(std::ffi::OsStr::new("config.toml"))
-    ));
-    assert!(!event_targets_config(
-        &unrelated,
-        Some(std::ffi::OsStr::new("config.toml"))
-    ));
-    assert!(event_targets_config(&unrelated, None));
+fn config_event_filter_matches_the_path_and_its_ancestors() {
+    let mut targets = WatchTargets {
+        files: std::collections::HashSet::from([PathBuf::from("/tmp/theme/config.toml")]),
+        ..WatchTargets::default()
+    };
+    for (path, expected) in [
+        ("/tmp/config.toml", false),
+        ("/tmp/theme/panel.css", false),
+        ("/tmp/theme", true),
+        ("/tmp/theme/config.toml", true),
+    ] {
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from(path));
+        assert_eq!(targets.record_event(&event), expected, "{path}");
+    }
 }
 
 #[test]
@@ -82,7 +81,7 @@ fn config_watcher_ignores_neighbor_then_reports_target_write() {
 #[test]
 fn css_events_follow_theme_files_and_ignore_neighboring_config_edits() {
     let root = unique_root("filter");
-    let mut targets = CssTargets {
+    let mut targets = WatchTargets {
         files: [
             "panel.css",
             "imported.css",
@@ -92,7 +91,7 @@ fn css_events_follow_theme_files_and_ignore_neighboring_config_edits() {
         .map(|file| root.join(file))
         .into_iter()
         .collect(),
-        ..CssTargets::default()
+        ..WatchTargets::default()
     };
 
     let cases = [
@@ -142,9 +141,9 @@ fn css_events_follow_theme_files_and_ignore_neighboring_config_edits() {
 fn css_event_filter_accepts_both_ends_of_an_atomic_rename() {
     let root = unique_root("rename-filter");
     let paths = theme_paths(&root);
-    let mut targets = CssTargets {
+    let mut targets = WatchTargets {
         files: std::iter::once(paths.panel_css.clone()).collect(),
-        ..CssTargets::default()
+        ..WatchTargets::default()
     };
     let replacement = root.join("panel.css.tmp");
     let event = Event::new(EventKind::Modify(ModifyKind::Name(
@@ -163,10 +162,11 @@ fn config_event_filter_ignores_non_mutating_access_events() {
     let event = Event::new(notify::EventKind::Access(notify::event::AccessKind::Any))
         .add_path(PathBuf::from("/tmp/config.toml"));
 
-    assert!(!event_targets_config(
-        &event,
-        Some(std::ffi::OsStr::new("config.toml"))
-    ));
+    let mut targets = WatchTargets {
+        files: std::collections::HashSet::from([PathBuf::from("/tmp/config.toml")]),
+        ..WatchTargets::default()
+    };
+    assert!(!targets.record_event(&event));
 }
 
 #[test]
@@ -334,4 +334,34 @@ fn stop_cancels_a_pending_reload() {
         Duration::from_secs(1),
         Duration::from_secs(2),
     ));
+}
+
+#[test]
+fn first_config_save_is_detected_when_the_directory_was_missing() {
+    let root = unique_root("first-save");
+    let parent = root.join("unixnotis");
+    let path = parent.join("config.toml");
+    let (tx, rx) = mpsc::channel();
+    let _handle = start_config_watcher(&path, move || {
+        let _ = tx.send(());
+    })
+    .expect("start with built-in defaults");
+    fs::create_dir(&parent).expect("create config directory");
+    assert_eq!(
+        rx.recv_timeout(Duration::from_millis(350)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    fs::write(&path, "[panel]").expect("first save");
+    rx.recv_timeout(Duration::from_secs(2))
+        .expect("pick up first save");
+
+    fs::remove_dir_all(&parent).expect("remove config directory");
+    fs::create_dir(&parent).expect("replace config directory");
+    fs::write(&path, "[widgets]").expect("save replacement config");
+    rx.recv_timeout(Duration::from_secs(2))
+        .expect("reload replacement config");
+    fs::write(&path, "[media]").expect("edit replacement config");
+    rx.recv_timeout(Duration::from_secs(2))
+        .expect("follow replacement directory");
+    fs::remove_dir_all(root).expect("remove fixture");
 }

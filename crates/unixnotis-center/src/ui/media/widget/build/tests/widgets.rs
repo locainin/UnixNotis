@@ -9,24 +9,7 @@ use crate::media::MediaHandle;
 
 use super::super::selection::MediaSelection;
 use super::super::shell::MediaShellConfig;
-use super::widgets::{
-    build_media_widget, build_media_width_boundary, build_navigation_button,
-    media_width_boundary_config,
-};
-
-#[test]
-fn media_width_boundary_config_clips_natural_width_without_scrollbars() {
-    // Pure configuration coverage keeps policy regressions cheap to diagnose
-    let boundary = media_width_boundary_config(420);
-
-    assert!(
-        !boundary.propagate_natural_width,
-        "child width must not resize the panel"
-    );
-    assert_eq!(boundary.content_width, 420);
-    assert_eq!(boundary.horizontal_policy, gtk::PolicyType::External);
-    assert_eq!(boundary.vertical_policy, gtk::PolicyType::Never);
-}
+use super::widgets::{build_media_widget, build_media_width_boundary, build_navigation_button};
 
 #[gtk::test]
 fn media_width_boundary_applies_the_exact_content_budget_and_child() {

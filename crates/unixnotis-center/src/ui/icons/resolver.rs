@@ -49,17 +49,6 @@ impl IconResolver {
         Self { inner }
     }
 
-    pub fn apply_badge(
-        &self,
-        image: &gtk::Image,
-        notification: &NotificationView,
-        size: i32,
-        scale: i32,
-    ) {
-        // Header badges deliberately exclude caller-controlled content image data and paths
-        self.inner.apply_badge(image, notification, size, scale);
-    }
-
     pub fn clear_identity_badge(&self, image: &gtk::Image) {
         // Invalidate old async work before clearing the recycled GTK image
         clear_image_key(image);
@@ -90,7 +79,7 @@ impl IconResolver {
         }
 
         // Recognized and unresolved branding is presentation-only and may be resolved first
-        self.apply_badge(image, notification, size, scale);
+        self.inner.apply_badge(image, notification, size, scale);
         if !image.get_visible() && apply_semantic_badge(image, badge, size) {
             // Resolver misses and pending work leave the image hidden
             image.set_visible(true);

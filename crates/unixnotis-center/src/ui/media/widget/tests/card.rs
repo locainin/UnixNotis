@@ -58,10 +58,7 @@ fn card() -> MediaCardWidgets {
         next_button: gtk::Button::new(),
         prev_button: gtk::Button::new(),
         art_state: Rc::new(RefCell::new(MediaArtState::default())),
-        display: Rc::new(RefCell::new(MediaDisplayConfig::from_config(
-            &MediaConfig::default(),
-        ))),
-        player_total: Rc::new(Cell::new(0)),
+        display: RefCell::new(MediaDisplayConfig::from_config(&MediaConfig::default())),
     }
 }
 

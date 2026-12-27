@@ -154,3 +154,17 @@ fn time_slice_intersects_search_and_restores_groups() {
     list.set_filter_query("");
     assert!(!list.notification_counts().filter_active);
 }
+
+#[gtk::test]
+fn invisible_padding_does_not_split_or_disable_group_toggles() {
+    let mut list = support::make_list();
+    let mut first = support::notification(1, "Mail");
+    first.attribution.group_key = "\u{200B}  test:Mail  \u{FEFF}".into();
+    list.seed(vec![first, support::notification(2, "Mail")], Vec::new());
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 2);
+    let key = list.entries[&1].app_key.clone();
+    list.toggle_group(&key);
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 3);
+}
