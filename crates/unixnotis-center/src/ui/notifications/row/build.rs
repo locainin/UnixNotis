@@ -262,6 +262,7 @@ pub(in crate::ui::notifications) fn build_notification_row(
             meta_label,
             time_badge,
             thumbnail,
+            thumbnail_source: RefCell::default(),
             body_row,
             text_stack,
             summary_label,

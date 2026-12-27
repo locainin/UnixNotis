@@ -3,10 +3,9 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    collect_icon_candidates, expand_rgb_to_rgba, resolve_icon_source, theme_path_uses_worker,
-    worker_decodes_theme_path,
+    collect_icon_candidates, resolve_icon_source, theme_path_uses_worker, worker_decodes_theme_path,
 };
-use unixnotis_core::{ImageData, NotificationImage, NotificationView};
+use unixnotis_core::{NotificationImage, NotificationView};
 
 fn notification_view(
     app_name: &str,
@@ -196,22 +195,6 @@ fn icon_candidates_remove_duplicate_presentation_hints() {
 }
 
 #[test]
-fn expand_rgb_to_rgba_appends_alpha() {
-    let data = ImageData {
-        width: 2,
-        height: 1,
-        rowstride: 0,
-        has_alpha: false,
-        bits_per_sample: 8,
-        channels: 3,
-        data: vec![10, 20, 30, 40, 50, 60],
-    };
-    let (expanded, stride) = expand_rgb_to_rgba(&data).expect("rgb expansion");
-    assert_eq!(stride, 8);
-    assert_eq!(expanded, vec![10, 20, 30, 255, 40, 50, 60, 255]);
-}
-
-#[test]
 fn theme_worker_accepts_only_its_bounded_raster_formats() {
     for path in ["icon.png", "icon.JPEG", "icon.webp", "icon.tiff"] {
         assert!(worker_decodes_theme_path(Path::new(path)), "{path}");
@@ -255,20 +238,4 @@ fn standard_theme_icon_resolves_to_a_renderable_source() {
         .or_else(|| resolve_icon_source("folder-symbolic", 24, 1));
 
     assert!(source.is_some());
-}
-
-#[test]
-fn expand_rgb_to_rgba_honors_row_padding() {
-    let data = ImageData {
-        width: 2,
-        height: 1,
-        rowstride: 8,
-        has_alpha: false,
-        bits_per_sample: 8,
-        channels: 3,
-        data: vec![1, 2, 3, 4, 5, 6, 99, 100],
-    };
-    let (expanded, stride) = expand_rgb_to_rgba(&data).expect("rgb expansion");
-    assert_eq!(stride, 8);
-    assert_eq!(expanded, vec![1, 2, 3, 255, 4, 5, 6, 255]);
 }

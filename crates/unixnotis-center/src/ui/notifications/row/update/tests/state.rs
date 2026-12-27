@@ -433,6 +433,10 @@ fn compact_rows_hide_optional_time_until_metadata_is_enabled() {
 
     assert!(!row.meta_top.get_visible());
     assert!(!row.time_badge.get_visible());
+    assert!(
+        row.time_badge.text().is_empty(),
+        "hidden time needs no formatting"
+    );
     assert!(!row.meta_label.get_visible());
     assert!(!row.footer.get_visible());
     assert!(!row.footer_left.get_visible());

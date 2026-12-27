@@ -76,7 +76,10 @@ pub(super) fn build_popup_content(
     };
     let message = rendered.build_message(&state.config.popups, notification, view, default_lines);
     rendered.update_accessibility(view);
-    let message_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let message_row = gtk::Box::new(
+        gtk::Orientation::Horizontal,
+        i32::from(state.config.popups.image_spacing),
+    );
     message_row.add_css_class("unixnotis-popup-message-row");
     message_row.set_hexpand(true);
     // Conversation pixels belong beside the message, not below its body as a thumbnail
@@ -101,7 +104,7 @@ impl RenderedPopup {
         default_lines: i32,
     ) -> gtk::Box {
         use PopupPart::{Body, Image, Progress, Summary};
-        let message = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let message = gtk::Box::new(gtk::Orientation::Vertical, i32::from(config.text_spacing));
         message.add_css_class("unixnotis-popup-message");
         message.set_hexpand(true);
         let card = &item.card;
@@ -130,7 +133,9 @@ impl RenderedPopup {
                 {
                     return;
                 }
-                if let Some(image) = UiState::build_content_image_widget(item) {
+                if let Some(image) =
+                    UiState::build_content_image_widget(item, config.thumbnail_size)
+                {
                     image.set_halign(gtk::Align::Start);
                     image.add_css_class("unixnotis-popup-content-image");
                     parent.append(&image);

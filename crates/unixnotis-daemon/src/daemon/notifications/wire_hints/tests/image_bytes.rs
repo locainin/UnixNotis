@@ -115,3 +115,54 @@ fn byte_array_decoder_reports_the_expected_input_shape() {
         .to_string()
         .contains("a bounded notification image byte array"));
 }
+
+#[test]
+fn wire_bytes_accept_bounded_slices() {
+    use serde::de::value::{BorrowedBytesDeserializer, Error};
+    let decode = |bytes| {
+        BoundedImageBytes::deserialize(BorrowedBytesDeserializer::<Error>::new(bytes))
+            .expect("decode contiguous pixels")
+            .data
+    };
+    let bytes = vec![7; MAX_NOTIFY_WIRE_IMAGE_BYTES + 1];
+    assert!(decode(&bytes).is_none());
+    assert_eq!(
+        decode(&bytes[..MAX_NOTIFY_WIRE_IMAGE_BYTES])
+            .expect("at limit")
+            .len(),
+        MAX_NOTIFY_WIRE_IMAGE_BYTES
+    );
+}
+
+#[test]
+fn packed_rgba_reuses_the_wire_buffer() {
+    let pixels = vec![1, 2, 3, 255, 8, 7, 6, 255];
+    let start = pixels.as_ptr();
+    let wire = WireImageData::from_parts(2, 1, 8, true, 8, 4, pixels).expect("image");
+    let stored = wire.into_storage_image(64).expect("unchanged size");
+    assert_eq!(stored.data.as_ptr(), start);
+}
+
+#[test]
+fn downsampling_uses_source_coordinates_and_skips_padding() {
+    // Four by two RGB, with one padding byte between rows and none after the last
+    let mut bytes = vec![0; 25];
+    bytes[..3].copy_from_slice(&[4, 5, 6]);
+    bytes[6..9].copy_from_slice(&[7, 8, 9]);
+    bytes[12] = 99;
+    let image = WireImageData::from_parts(4, 2, 13, false, 8, 3, bytes)
+        .expect("source")
+        .into_storage_image(2)
+        .expect("downsampled");
+    assert_eq!((image.width, image.height, image.rowstride), (2, 1, 8));
+    assert_eq!(image.data, [4, 5, 6, 255, 7, 8, 9, 255]);
+}
+
+#[test]
+fn trailing_wire_data_is_not_retained_in_packed_rgba() {
+    let image = WireImageData::from_parts(1, 1, 4, true, 8, 4, vec![1, 2, 3, 4, 99])
+        .expect("source")
+        .into_storage_image(64)
+        .expect("packed");
+    assert_eq!(image.data, [1, 2, 3, 4]);
+}

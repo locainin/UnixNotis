@@ -43,6 +43,9 @@ fn editing_guides_include_the_available_layout_choices() {
         assert!(text.contains("density = \"compact\""));
         assert!(text.contains("section_spacing"));
         assert!(text.contains("slider_spacing"));
+        assert!(text.contains("text_spacing"));
+        assert!(text.contains("image_spacing"));
+        assert!(text.contains("thumbnail_size"));
         assert!(text.contains("flat"));
         assert!(text.contains("slide_up"));
         assert!(text.contains("grouping = \"collapsed\""));

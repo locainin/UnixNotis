@@ -78,18 +78,7 @@ impl DesktopIdentityIndex {
     }
 
     pub(super) fn finalize_install_provenance(&mut self) {
-        let paths = self
-            .records
-            .iter()
-            .filter(|record| record.system_origin)
-            .flat_map(|record| {
-                record
-                    .desktop_path
-                    .iter()
-                    .chain(record.declared_executable_path.iter())
-                    .chain(record.runtime_executable_path.iter())
-                    .cloned()
-            });
+        let paths = self.records.iter().flat_map(ownership_paths);
         let ownership = self.package_ownership.resolve_many(paths);
 
         for record in &mut self.records {
@@ -177,6 +166,22 @@ fn discard_untrusted_launcher_binding(record: &mut DesktopRecord) {
     record.runtime_executable_path = record.declared_executable_path.clone();
     record.runtime_executable_identity = record.declared_executable_identity;
     record.runtime_executable_provenance = record.declared_executable_provenance.clone();
+}
+
+fn ownership_paths(record: &DesktopRecord) -> impl Iterator<Item = std::path::PathBuf> + '_ {
+    // Alias-only entries still protect branding but have no launch contract to verify
+    let eligible = record.system_origin && record.launch_spec.is_some();
+    let runtime = record
+        .runtime_executable_path
+        .as_ref()
+        .filter(|path| Some(*path) != record.declared_executable_path.as_ref());
+    record
+        .desktop_path
+        .iter()
+        .chain(record.declared_executable_path.iter())
+        .chain(runtime)
+        .filter(move |_| eligible)
+        .cloned()
 }
 
 fn runtime_binding_is_valid(record: &DesktopRecord) -> bool {

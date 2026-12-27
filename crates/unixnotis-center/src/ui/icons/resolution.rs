@@ -5,41 +5,10 @@ use unixnotis_core::NotificationView;
 
 use super::cache::{icon_key_for_name, icon_key_for_path, set_image_key, CachedPaintable};
 use super::resolver::IconResolverInner;
-use super::theme::{
-    collect_icon_candidates, image_data_texture, image_data_texture_for_data, resolve_icon_source,
-    IconSource,
-};
+use super::theme::{collect_icon_candidates, resolve_icon_source, IconSource};
 use super::types::{IconDecodeRequest, IconResolution};
 
 impl IconResolverInner {
-    pub(super) fn apply_sender_visual(&self, image: &gtk::Image, notification: &NotificationView) {
-        // The daemon has already decoded and bounded this sender-provided raster
-        if !matches!(
-            notification.image.sender_visual_role,
-            unixnotis_core::NotificationVisualRole::ConversationAvatar
-                | unixnotis_core::NotificationVisualRole::ApplicationProvidedIcon
-        ) {
-            image.set_visible(false);
-            return;
-        }
-        if let Some(texture) = image_data_texture_for_data(&notification.image.sender_visual) {
-            image.set_paintable(Some(&texture));
-            image.set_visible(true);
-            return;
-        }
-        image.set_visible(false);
-    }
-
-    pub(super) fn apply_content_visual(&self, image: &gtk::Image, notification: &NotificationView) {
-        // Content pixels were bounded by the daemon before reaching GTK
-        if let Some(texture) = image_data_texture(&notification.image) {
-            image.set_paintable(Some(&texture));
-            image.set_visible(true);
-        } else {
-            image.set_visible(false);
-        }
-    }
-
     pub(super) fn apply_badge(
         &self,
         image: &gtk::Image,

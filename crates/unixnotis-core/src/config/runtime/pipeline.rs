@@ -143,6 +143,9 @@ fn sanitize_popup_geometry(config: &mut Config) {
     if config.popups.avatar_size != 0 {
         config.popups.avatar_size = config.popups.avatar_size.clamp(16, 96);
     }
+    config.popups.text_spacing = config.popups.text_spacing.min(32);
+    config.popups.image_spacing = config.popups.image_spacing.min(32);
+    config.popups.thumbnail_size = config.popups.thumbnail_size.clamp(16, 192);
     config.popups.title_lines = config.popups.title_lines.clamp(1, MAX_POPUP_TEXT_LINES);
     config.popups.body_lines = config
         .popups

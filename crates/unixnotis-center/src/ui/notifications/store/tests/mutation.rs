@@ -197,7 +197,7 @@ fn add_or_update_app_name_change_reindexes_old_and_new_groups() {
 }
 
 #[gtk::test]
-fn group_span_matches_visible_shape_detects_missing_or_stale_ranges() {
+fn front_count_requires_a_current_group_range() {
     let mut list = support::make_list();
     list.seed(
         vec![view(1, "Terminal", false), view(2, "Terminal", false)],
@@ -206,13 +206,13 @@ fn group_span_matches_visible_shape_detects_missing_or_stale_ranges() {
     list.flush_rebuild();
     let key = list.entries.get(&1).expect("entry").app_key.clone();
 
-    assert!(list.group_span_matches_visible_shape(&key));
+    assert_eq!(list.visible_front_count(&key), Some(2));
 
     list.group_ranges.get_mut(&key).expect("range").len = 99;
-    assert!(!list.group_span_matches_visible_shape(&key));
+    assert_eq!(list.visible_front_count(&key), None);
 
     list.group_ranges.remove(&key);
-    assert!(!list.group_span_matches_visible_shape(&key));
+    assert_eq!(list.visible_front_count(&key), None);
 }
 
 #[gtk::test]
@@ -362,4 +362,55 @@ fn replayed_signal_cannot_reopen_an_archived_generation() {
     assert_eq!(list.history_order, [1]);
     assert!(!list.entries[&1].is_active);
     assert!(!list.needs_rebuild());
+}
+
+#[gtk::test]
+fn filtered_front_replacement_only_rebuilds_for_membership_changes() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            view(3, "Editor", false),
+            view(2, "Editor", false),
+            view(1, "Editor", false),
+        ],
+        vec![],
+    );
+    list.set_filter_query("summary 3");
+    list.flush_rebuild();
+    let mut next = view(3, "Editor", false);
+    next.generation += 1;
+    next.body = "changed".into();
+    assert!(list.add_or_update_active(next.clone()));
+    assert!(!list.needs_rebuild());
+    let data = list.entries[&3].item.data();
+    assert!(!data.collapsed_group_preview);
+    assert_eq!(data.notification.expect("visible").body, "changed");
+    next.generation += 1;
+    next.summary.clear();
+    assert!(list.add_or_update_active(next.clone()));
+    assert!(list.needs_rebuild());
+    list.flush_rebuild();
+    assert_eq!(list.notification_counts().matching, 0);
+    next.generation += 1;
+    next.summary = "summary 3".into();
+    list.add_or_update_active(next);
+    assert!(list.needs_rebuild());
+}
+
+#[gtk::test]
+fn time_slice_keeps_hidden_updates_out_of_the_list() {
+    let mut list = support::make_list();
+    let mut item = view(1, "Builder", false);
+    item.received_at_unix_seconds = 5;
+    list.seed(vec![item.clone()], vec![]);
+    list.set_time_slice(Some(10..20));
+    list.flush_rebuild();
+    for (time, rebuild, matches) in [(9, false, 0), (10, true, 1), (19, false, 1), (20, true, 0)] {
+        item.generation += 1;
+        item.received_at_unix_seconds = time;
+        assert!(list.add_or_update_active(item.clone()));
+        assert_eq!(list.needs_rebuild(), rebuild);
+        list.flush_rebuild();
+        assert_eq!(list.notification_counts().matching, matches);
+    }
 }

@@ -14,9 +14,11 @@ const DENSITY: &str =
 ";
 const TRANSITIONS: &str = "# Choose fade, slide_up, slide_down, slide_left, slide_right or none\n";
 
+const TEXT_GAP: &str = "# Vertical gap between message rows, 0 to 32 logical pixels\n";
+const IMAGE_GAP: &str = "# Gap between the lead image and the message, 0 to 32 logical pixels\n";
 const POPUP_EXAMPLE: &str = r#"# Optional message layout and rule. Omitted parts take no space
 # [popups.layout]
-# rows = [["summary", "progress"], ["body"], ["image"]]
+# rows = [["summary", "progress"], "body", "image"]
 # [[rules]]
 # category = "transfer"
 # style = "download"
@@ -49,6 +51,9 @@ widgets_collapsed = {}
 [panel.notification_layout]
 {GROUPING}grouping = {}
 row_spacing = {}
+# Optional gaps inside a card, from 0 to 32 logical pixels
+# text_spacing = 2
+# image_spacing = 8
 
 [widgets]
 {DENSITY}density = {}
@@ -61,6 +66,10 @@ max_visible = {}
 # Default lifetime in milliseconds for notifications without a requested timeout
 default_timeout_ms = {}
 pause_on_hover = {}
+# The same gaps work here. Set image_placement = "hidden" to hide thumbnails
+# text_spacing = 2
+# image_spacing = 8
+# thumbnail_size = 64
 {TRANSITIONS}transition = {}
 
 [sound]
@@ -142,6 +151,11 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
             "row_spacing",
             "# Space below headers and cards, from 0 to 32 logical pixels\n",
         ),
+        ("panel.notification_layout", "text_spacing", TEXT_GAP),
+        ("panel.notification_layout", "image_spacing", IMAGE_GAP),
+        ("popups", "text_spacing", TEXT_GAP),
+        ("popups", "image_spacing", IMAGE_GAP),
+        ("popups", "thumbnail_size", "# Content images, 16 to 192 logical pixels\n"),
         ("popups", "transition", TRANSITIONS),
         (
             "popups",

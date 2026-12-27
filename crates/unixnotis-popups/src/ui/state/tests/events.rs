@@ -146,3 +146,25 @@ fn policy_edits_preserve_popup_window_geometry() {
     state.handle_event(UiEvent::ConfigReload(Default::default()));
     assert_ne!(state.popup_window.default_width(), 313);
 }
+
+#[gtk::test]
+fn layout_reload_updates_visible_cards_without_changing_generation() {
+    use gtk::prelude::*;
+    let folder = tempfile::tempdir().expect("temporary config");
+    let (mut state, _rx) = popup_state("org.unixnotis.PopupSpacingReload", Config::default());
+    state.config_path = folder.path().join("config.toml");
+    let item = hover_notification();
+    let key = item.key();
+    state.add_popup(item);
+    let previous = popup_root(&state, key.id);
+    std::fs::write(
+        &state.config_path,
+        "[popups]\ntext_spacing=9\nthumbnail_size=48",
+    )
+    .expect("save");
+    state.handle_event(UiEvent::ConfigReload(Default::default()));
+    assert_eq!(state.popups[&key.id].notification.key(), key);
+    let root = popup_root(&state, key.id);
+    assert_ne!(root, previous);
+    assert!(root.is_visible());
+}

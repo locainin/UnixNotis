@@ -64,6 +64,12 @@ pub struct PopupConfig {
     pub timestamp_visible: bool,
     /// Conversation avatar width and height in logical pixels, or zero to hide
     pub avatar_size: u8,
+    /// Gap between message rows in logical pixels
+    pub text_spacing: u8,
+    /// Gap between the lead visual and message in logical pixels
+    pub image_spacing: u8,
+    /// Side of the content image slot in logical pixels
+    pub thumbnail_size: u8,
     /// Optional global body limit; omitted keeps the kind-specific defaults
     pub body_lines: Option<u8>,
     /// Placement of caller-supplied content images in popup cards
@@ -95,9 +101,12 @@ impl Default for PopupConfig {
             pause_on_hover: true,
             allow_click_through: false,
             output: None,
+            text_spacing: 2,
+            image_spacing: 8,
             title_lines: 2,
             timestamp_visible: true,
             avatar_size: 46,
+            thumbnail_size: 64,
             body_lines: None,
             image_placement: PopupImagePlacement::BelowBody,
             max_primary_actions: 2,
@@ -120,7 +129,28 @@ pub enum PopupPart {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PopupLayout {
+    #[serde(deserialize_with = "deserialize_rows")]
     pub rows: Vec<Vec<PopupPart>>,
+}
+
+fn deserialize_rows<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<Vec<PopupPart>>, D::Error> {
+    // A string is a row on its own. Horizontal groups keep their explicit array
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Row {
+        Single(PopupPart),
+        Group(Vec<PopupPart>),
+    }
+    Vec::<Row>::deserialize(input).map(|rows| {
+        rows.into_iter()
+            .map(|row| match row {
+                Row::Single(part) => vec![part],
+                Row::Group(parts) => parts,
+            })
+            .collect()
+    })
 }
 
 impl PopupLayout {

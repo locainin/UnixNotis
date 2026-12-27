@@ -105,14 +105,9 @@ impl UiState {
         }
         let close = build_close_button();
         let rendered = build_popup_content(self, notification, &view);
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        content.set_hexpand(true);
-
-        // The header always includes a semantic badge or fallback icon
-        root.add_css_class(hooks::popup_card::HAS_ICON);
-        set_class_state(&root, hooks::popup_card::HAS_IMAGE, rendered.has_image);
-        content.append(&rendered.widget);
-
+        if rendered.has_image {
+            root.add_css_class(hooks::popup_card::HAS_IMAGE);
+        }
         let duration = popup_duration(
             self.config.panel.reduced_motion,
             notification
@@ -133,21 +128,28 @@ impl UiState {
         } else {
             *reply = build_inline_reply(notification, &view, &self.command_tx, duration);
         }
-        if let Some(editor) = reply {
-            content.append(&editor.root);
-        }
-        if let Some(actions) = build_action_row(
+        let actions = build_action_row(
             &self.command_tx,
             notification.key(),
             &view,
             self.config.popups.max_primary_actions,
-        ) {
-            content.append(&actions);
-        }
-
-        // The close control floats above content and never consumes metadata width
+        );
+        // Plain cards use the grid directly so GTK measures only one content container
         let overlay = gtk::Overlay::new();
-        overlay.set_child(Some(&content));
+        if reply.is_none() && actions.is_none() {
+            overlay.set_child(Some(&rendered.widget));
+        } else {
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            content.set_hexpand(true);
+            content.append(&rendered.widget);
+            if let Some(editor) = reply {
+                content.append(&editor.root);
+            }
+            if let Some(actions) = actions {
+                content.append(&actions);
+            }
+            overlay.set_child(Some(&content));
+        }
         close.set_valign(gtk::Align::Start);
         close.set_margin_top(2);
         close.set_margin_end(2);
@@ -209,8 +211,9 @@ impl UiState {
         // Visibility is driven centrally so only rows inside max_visible animate in
         revealer.set_reveal_child(false);
 
-        let popup_window = self.popup_window.clone();
-        let popup_stack = self.popup_stack.clone();
+        // The stack owns the revealer. Its signal handlers must not keep the window alive
+        let popup_window = self.popup_window.downgrade();
+        let popup_stack = self.popup_stack.downgrade();
         let popup_input_region = self.popup_input_region.clone();
         let command_tx = self.command_tx.clone();
         let visibility = PopupVisibilityBinding::new(notification.key());
@@ -219,6 +222,11 @@ impl UiState {
             let reveal_command_tx = command_tx.clone();
             let reveal_visibility = visibility.clone();
             move |revealer, _| {
+                let (Some(popup_stack), Some(reveal_window)) =
+                    (popup_stack.upgrade(), reveal_window.upgrade())
+                else {
+                    return;
+                };
                 // Both animated and immediate hides finish here, including reduced motion
                 if !revealer.reveals_child()
                     && !revealer.is_child_revealed()
@@ -235,7 +243,9 @@ impl UiState {
             let visibility = visibility.clone();
             move |revealer| {
                 // Reduced-motion rows may finish revealing before their surface maps
-                visibility.report_if_visible(revealer, &popup_window, &command_tx);
+                if let Some(window) = popup_window.upgrade() {
+                    visibility.report_if_visible(revealer, &window, &command_tx);
+                }
             }
         });
 
@@ -360,19 +370,20 @@ fn build_card_root(view: &NotificationPresentation) -> gtk::Box {
     if view.critical {
         root.add_css_class(hooks::shared_state::CRITICAL);
     }
-    set_class_state(
-        &root,
-        hooks::popup_card::HAS_SUMMARY,
-        !view.title.trim().is_empty(),
-    );
-    set_class_state(&root, hooks::popup_card::HAS_BODY, view.body.is_some());
-    set_class_state(
-        &root,
-        hooks::popup_card::HAS_ACTIONS,
-        view.trust.reply == unixnotis_ui::presentation::ReplyPresentation::Available
-            || !view.actions.primary.is_empty()
-            || !view.actions.overflow.is_empty(),
-    );
+    // A newly allocated root starts without any of the optional state classes
+    root.add_css_class(hooks::popup_card::HAS_ICON);
+    if !view.title.trim().is_empty() {
+        root.add_css_class(hooks::popup_card::HAS_SUMMARY);
+    }
+    if view.body.is_some() {
+        root.add_css_class(hooks::popup_card::HAS_BODY);
+    }
+    if view.trust.reply == unixnotis_ui::presentation::ReplyPresentation::Available
+        || !view.actions.primary.is_empty()
+        || !view.actions.overflow.is_empty()
+    {
+        root.add_css_class(hooks::popup_card::HAS_ACTIONS);
+    }
     root
 }
 
@@ -386,18 +397,6 @@ fn connect_close_action(
         // Dismissal remains independent from application-owned action policy
         try_send_command(&command_tx, UiCommand::Dismiss(notification.get()));
     });
-}
-
-fn set_class_state(root: &gtk::Box, class_name: &str, enabled: bool) {
-    if enabled {
-        // Skip duplicate adds so repeated rebuilds do not churn the class list
-        if !root.has_css_class(class_name) {
-            root.add_css_class(class_name);
-        }
-    } else if root.has_css_class(class_name) {
-        // Only remove classes that are really present
-        root.remove_css_class(class_name);
-    }
 }
 
 #[cfg(test)]

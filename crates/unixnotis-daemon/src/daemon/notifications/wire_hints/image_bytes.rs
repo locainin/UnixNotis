@@ -1,6 +1,6 @@
 //! Allocation-bounded byte-array decoding for optional notification images
 
-use serde::de::{SeqAccess, Visitor};
+use serde::de::Visitor;
 use serde::{Deserialize, Deserializer};
 
 use unixnotis_core::{ImageData, NotificationImage};
@@ -108,34 +108,43 @@ impl WireImageData {
             .ok()?
             .checked_mul(usize::try_from(target_height).ok()?)?;
         let output_len = target_pixels.checked_mul(4)?;
-        let mut rgba = vec![0_u8; output_len];
         let channels = usize::from(channels);
         let source_width = usize::try_from(width).ok()?;
         let source_height = usize::try_from(height).ok()?;
         let target_width_usize = usize::try_from(target_width).ok()?;
         let target_height_usize = usize::try_from(target_height).ok()?;
+        let packed = width == target_width
+            && height == target_height
+            && rowstride == source_width * channels
+            && data.len() == rowstride * source_height;
+        if packed {
+            // Reuse an exact RGBA buffer or run the shared packed RGB conversion
+            // Extra bytes and row padding must never travel with the notification
+            return NotificationImage::normalize_image_data(ImageData {
+                width: i32::try_from(width).ok()?,
+                height: i32::try_from(height).ok()?,
+                rowstride: i32::try_from(rowstride).ok()?,
+                has_alpha: channels == 4,
+                bits_per_sample: 8,
+                channels: i32::try_from(channels).ok()?,
+                data,
+            });
+        }
 
-        // Sample source pixels directly so a large wire raster never becomes a second full copy
-        for target_y in 0..target_height_usize {
-            let source_y = target_y
-                .checked_mul(source_height)?
-                .checked_div(target_height_usize)?;
-            for target_x in 0..target_width_usize {
-                let source_x = target_x
-                    .checked_mul(source_width)?
-                    .checked_div(target_width_usize)?;
-                let source_index = source_y
-                    .checked_mul(rowstride)?
-                    .checked_add(source_x.checked_mul(channels)?)?;
-                let source_end = source_index.checked_add(channels)?;
-                let source_pixel = data.get(source_index..source_end)?;
-                let target_index = target_y
-                    .checked_mul(target_width_usize)?
-                    .checked_add(target_x)?
-                    .checked_mul(4)?;
-                let target_pixel = rgba.get_mut(target_index..target_index + 4)?;
-                target_pixel[..3].copy_from_slice(&source_pixel[..3]);
-                target_pixel[3] = if channels == 4 { source_pixel[3] } else { 255 };
+        // Source dimensions are bounded by from_parts. Compute horizontal samples once
+        // for every row, reading only complete pixels from the unpadded source area
+        let offsets: Vec<_> = (0..target_width_usize)
+            .map(|x| (x * source_width / target_width_usize) * channels)
+            .collect();
+        let mut rgba = Vec::with_capacity(output_len);
+        for y in 0..target_height_usize {
+            let start = (y * source_height / target_height_usize).checked_mul(rowstride)?;
+            let row = data.get(start..start + source_width * channels)?;
+            for &offset in &offsets {
+                rgba.extend_from_slice(&row[offset..offset + channels]);
+                if channels == 3 {
+                    rgba.push(255);
+                }
             }
         }
 
@@ -183,40 +192,25 @@ impl<'de> Deserialize<'de> for BoundedImageBytes {
     where
         D: Deserializer<'de>,
     {
-        deserializer.deserialize_seq(BoundedImageBytesVisitor)
+        deserializer.deserialize_bytes(BoundedImageBytesVisitor)
     }
 }
 
 struct BoundedImageBytesVisitor;
 
-impl<'de> Visitor<'de> for BoundedImageBytesVisitor {
+impl Visitor<'_> for BoundedImageBytesVisitor {
     type Value = BoundedImageBytes;
 
     fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("a bounded notification image byte array")
     }
 
-    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
-    where
-        A: SeqAccess<'de>,
-    {
-        // The wire limit is separate from the smaller persistent image budget
-        let wire_image_limit = MAX_NOTIFY_WIRE_IMAGE_BYTES;
-        let mut data = Some(Vec::new());
-
-        while let Some(byte) = sequence.next_element::<u8>()? {
-            let Some(retained) = data.as_mut() else {
-                continue;
-            };
-            if retained.len() == wire_image_limit {
-                // Release a partial buffer as soon as the wire allowance is crossed
-                data = None;
-                continue;
-            }
-            retained.push(byte);
-        }
-
-        Ok(BoundedImageBytes { data })
+    fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+        // zvariant lends the complete byte array, including its checked length
+        // Reject excessive input before reserving any owned pixel storage
+        Ok(BoundedImageBytes {
+            data: (bytes.len() <= MAX_NOTIFY_WIRE_IMAGE_BYTES).then(|| bytes.to_vec()),
+        })
     }
 }
 

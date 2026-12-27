@@ -16,6 +16,9 @@ pub(super) fn sanitize_panel_text(panel: &mut PanelConfig) {
     // The stack has two rear widgets and GTK measures gaps as part of each row
     panel.notification_layout.stack_layers = panel.notification_layout.stack_layers.min(2);
     panel.notification_layout.row_spacing = panel.notification_layout.row_spacing.min(32);
+    let layout = &mut panel.notification_layout;
+    layout.text_spacing = layout.text_spacing.min(32);
+    layout.image_spacing = layout.image_spacing.min(32);
     // Visibility is configured separately from the size of each visual role
     panel.notification_layout.avatar_size = panel.notification_layout.avatar_size.clamp(16, 96);
     panel.notification_layout.thumbnail_size =

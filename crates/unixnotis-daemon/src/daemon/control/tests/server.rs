@@ -259,6 +259,42 @@ async fn generation_action_rejects_unauthorized_sender_before_validation() {
 }
 
 #[tokio::test]
+async fn late_popup_acknowledgement_leaves_replacement_untouched() {
+    let state = daemon_state_for_test_with_owner(false, Some(":1.4242")).await;
+    let key = {
+        let mut store = state.store.lock().await;
+        let key = store
+            .insert(notification("original"), 0)
+            .active_notification()
+            .key();
+        store.insert(notification("replacement"), key.id);
+        key
+    };
+    let server = ControlServer::new(state.clone());
+    let message = control_header_message("MarkPopupVisible");
+    server
+        .mark_popup_generation_stage(
+            key,
+            unixnotis_core::PopupDeliveryStage::Visible,
+            "MarkPopupVisible",
+            &message.header(),
+        )
+        .await
+        .expect("a late renderer acknowledgement needs no retry");
+
+    assert_ne!(
+        state
+            .store
+            .lock()
+            .await
+            .notification_diagnostics(key.id, &unixnotis_core::UiHealth::default())
+            .expect("replacement should remain available")
+            .delivery_stage,
+        unixnotis_core::PopupDeliveryStage::Visible
+    );
+}
+
+#[tokio::test]
 async fn popup_render_acknowledgement_rejects_unauthorized_sender() {
     let state = daemon_state_for_test(false).await;
     let key = state

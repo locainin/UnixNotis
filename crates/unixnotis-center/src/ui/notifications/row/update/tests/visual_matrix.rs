@@ -448,3 +448,29 @@ fn recycled_cards_drop_previous_rule_style() {
         );
     }
 }
+
+#[gtk::test]
+fn repeated_content_reuses_texture_until_pixels_change() {
+    let (_root, row) = notification_row();
+    let (tx, _rx) = tokio::sync::mpsc::channel(2);
+    let icons = IconResolver::new();
+    let bind = |generation, red| {
+        let mut item = sample_notification();
+        item.generation = generation;
+        item.image.content_image = avatar_pixel([red, 12, 32, 255]);
+        let data = row_data(
+            Rc::new(item),
+            RowFlags {
+                show_thumbnail: true,
+                ..Default::default()
+            },
+        );
+        update_notification_row(&row, &data, &icons, &tx);
+        (data, row.thumbnail.paintable().expect("content image"))
+    };
+    let (_first, texture) = bind(1, 100);
+    let (_second, same) = bind(2, 100);
+    assert_eq!(texture, same);
+    let (_third, changed) = bind(3, 101);
+    assert_ne!(texture, changed);
+}

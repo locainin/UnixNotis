@@ -77,3 +77,32 @@ fn popup_layout_requires_unique_parts_and_a_summary() {
         assert!(layout(rows).is_err(), "{rows}");
     }
 }
+
+#[test]
+fn single_parts_and_horizontal_rows_can_mix() {
+    use crate::PopupPart::{Body, Image, Progress, Summary};
+    let config = crate::Config::parse(
+        r#"
+[popups.layout]
+rows = ["summary", ["body", "progress"], "image"]
+"#,
+    )
+    .expect("single parts");
+    assert_eq!(
+        config.popups.layout.expect("rows").rows,
+        [vec![Summary], vec![Body, Progress], vec![Image]]
+    );
+    assert!(crate::Config::parse("[popups.layout]\nrows = ['summary', ['summary']]").is_err());
+}
+
+#[test]
+fn card_gaps_and_thumbnail_sizes_are_bounded() {
+    let config = crate::Config::parse(
+        "[popups]\nthumbnail_size=255\nimage_spacing=255\ntext_spacing=0\n[panel.notification_layout]\ntext_spacing=255\nimage_spacing=0",
+    ).expect("valid card settings");
+    assert_eq!(config.popups.thumbnail_size, 192);
+    assert_eq!(config.popups.image_spacing, 32);
+    assert_eq!(config.popups.text_spacing, 0);
+    assert_eq!(config.panel.notification_layout.text_spacing, 32);
+    assert_eq!(config.panel.notification_layout.image_spacing, 0);
+}

@@ -129,3 +129,14 @@ fn package(package_id: &str) -> InstallProvenance {
         package_id: package_id.to_string(),
     }
 }
+
+#[test]
+fn ownership_batch_excludes_alias_only_records_and_duplicate_targets() {
+    let mut record = launcher_record("example-app", "example-app", "other-runtime");
+    assert_eq!(super::ownership_paths(&record).count(), 3);
+    discard_untrusted_launcher_binding(&mut record);
+    assert_eq!(super::ownership_paths(&record).count(), 2);
+    record.launch_spec = None;
+    record.association_eligible = false;
+    assert_eq!(super::ownership_paths(&record).count(), 0);
+}

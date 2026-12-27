@@ -17,25 +17,22 @@ pub(super) fn update_metadata_labels(
     notification: &NotificationView,
     presentation: &NotificationPresentation,
 ) {
-    let metadata = data.presentation.metadata.as_ref();
-    let time_badge = relative_time_badge(data.presentation.received_at_ms, metadata);
-    // Keep the stock row compact unless the optional metadata lane is enabled
-    set_label_visible_if_changed(
-        &row.time_badge,
-        data.presentation.show_metadata && !time_badge.is_empty(),
-    );
-    set_label_text_if_changed(&row.time_badge, &time_badge);
     set_widget_visible_if_changed(&row.footer, data.presentation.show_metadata);
     if !data.presentation.show_metadata {
-        // Optional labels collapse together so ordinary rows match master spacing
+        // Invisible metadata needs no clock read or formatted timestamps
         set_widget_visible_if_changed(&row.meta_top, false);
         set_label_visible_if_changed(&row.time_badge, false);
+        set_label_text_if_changed(&row.time_badge, "");
         set_label_visible_if_changed(&row.meta_label, false);
         set_label_visible_if_changed(&row.footer_left, false);
         set_label_visible_if_changed(&row.footer_right, false);
         return;
     }
 
+    let metadata = data.presentation.metadata.as_ref();
+    let time_badge = relative_time_badge(data.presentation.received_at_ms, metadata);
+    set_label_visible_if_changed(&row.time_badge, !time_badge.is_empty());
+    set_label_text_if_changed(&row.time_badge, &time_badge);
     // Urgency copy comes from one config block so themes can rename every lane together
     let meta = notification_meta_label(notification, metadata);
     set_widget_visible_if_changed(&row.meta_top, !meta.is_empty());

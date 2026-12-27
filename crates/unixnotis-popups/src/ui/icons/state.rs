@@ -11,19 +11,18 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use tracing::debug;
 use unixnotis_core::NotificationView;
+use unixnotis_ui::icons::image_texture;
 
 use super::super::state::{IconCacheEntry, IconResolutionKey};
 use super::super::UiState;
 use super::{
-    collect_icon_candidates, file_path_from_hint, image_data_texture, image_data_texture_for_data,
-    IconDecodePool, IconDecodeResult, TextureCache, ThemeIconCache,
+    collect_icon_candidates, file_path_from_hint, IconDecodePool, IconDecodeResult, TextureCache,
+    ThemeIconCache,
 };
 
 const ICON_CACHE_MAX_ENTRIES: usize = 256;
 // Skip caching decoded textures above this size to avoid holding large buffers
 const ICON_TEXTURE_CACHE_MAX_BYTES: usize = 1_048_576;
-// Content stays visibly separate from the daemon-associated application badge
-const POPUP_CONTENT_THUMBNAIL_SIZE: i32 = 64;
 // Missing icons are retried soon so package and theme installs heal without a process restart
 const NEGATIVE_ICON_CACHE_TTL: Duration = Duration::from_secs(15);
 
@@ -40,7 +39,7 @@ impl UiState {
             return None;
         }
 
-        let texture = image_data_texture_for_data(&notification.image.sender_visual)?;
+        let texture = image_texture(&notification.image.sender_visual)?;
         let widget = gtk::Image::from_paintable(Some(&texture));
         set_popup_icon_size(&widget, size);
         widget.add_css_class("unixnotis-popup-conversation-avatar");
@@ -49,10 +48,11 @@ impl UiState {
 
     pub(in crate::ui) fn build_content_image_widget(
         notification: &NotificationView,
+        size: u8,
     ) -> Option<gtk::Image> {
-        if let Some(texture) = image_data_texture(&notification.image) {
+        if let Some(texture) = image_texture(&notification.image.content_image) {
             let widget = gtk::Image::from_paintable(Some(&texture));
-            set_popup_icon_size(&widget, POPUP_CONTENT_THUMBNAIL_SIZE);
+            set_popup_icon_size(&widget, i32::from(size));
             return Some(widget);
         }
 

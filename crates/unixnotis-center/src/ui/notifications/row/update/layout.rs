@@ -9,6 +9,8 @@ pub(super) fn apply_notification_layout(
     row: &NotificationRowWidgets,
     layout: PanelNotificationLayout,
 ) {
+    row.text_stack.set_spacing(i32::from(layout.text_spacing));
+    row.body_row.set_spacing(i32::from(layout.image_spacing));
     row.summary_label.set_lines(i32::from(layout.title_lines));
     row.body_label.set_lines(i32::from(layout.body_lines));
     let vertical = matches!(

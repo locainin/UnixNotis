@@ -12,6 +12,7 @@ notify.workspace = true
 resvg.workspace = true
 rustix.workspace = true
 serde.workspace = true
+serde_bytes.workspace = true
 serde_repr.workspace = true
 serde_ignored.workspace = true
 strsim.workspace = true
