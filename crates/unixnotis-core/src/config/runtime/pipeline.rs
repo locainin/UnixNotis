@@ -99,7 +99,7 @@ fn sanitize_panel_geometry(config: &mut Config) {
     panel::sanitize_panel_order(&mut config.panel);
     panel::sanitize_dnd_menu(&mut config.panel);
     panel::sanitize_notification_metadata(&mut config.panel.notification_metadata);
-    panel::sanitize_widget_columns(&mut config.widgets);
+    panel::sanitize_widget_grid(&mut config.widgets);
 
     sanitize_margins(&mut config.panel.margin);
     config.panel.reveal_duration_ms = config

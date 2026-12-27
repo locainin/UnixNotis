@@ -1,43 +1,10 @@
 use super::*;
+use crate::test_support::{test_env_lock, unique_temp_path, EnvGuard};
 use crate::CommandSpec;
-use std::env;
 use std::fs;
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use crate::test_support::test_env_lock;
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-
-fn env_lock() -> std::sync::MutexGuard<'static, ()> {
-    // PATH is process-global, so backend detection tests must not run over each other
-    test_env_lock()
-}
-
-fn test_root(name: &str) -> PathBuf {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system clock")
-        .as_nanos();
-    env::temp_dir().join(format!(
-        "unixnotis-core-runtime-{name}-{}-{stamp}",
-        std::process::id()
-    ))
-}
-
-fn set_path(dir: &std::path::Path) -> Option<String> {
-    let previous = env::var("PATH").ok();
-    env::set_var("PATH", dir);
-    previous
-}
-
-fn restore_path(previous: Option<String>) {
-    match previous {
-        Some(value) => env::set_var("PATH", value),
-        None => env::remove_var("PATH"),
-    }
-}
 
 fn write_fake_program(dir: &std::path::Path, name: &str) {
     let path = dir.join(name);
@@ -51,23 +18,10 @@ fn write_fake_program(dir: &std::path::Path, name: &str) {
 #[test]
 fn custom_volume_without_watch_stays_config_owned() {
     let mut volume = SliderWidgetConfig {
-        enabled: true,
-        label: "Volume".to_string(),
-        icon: "audio-volume-high-symbolic".to_string(),
-        icon_muted: None,
         get_cmd: CommandSpec::direct("custom-volume-get", [] as [&str; 0]),
         set_cmd: CommandSpec::direct("custom-volume-set", ["{value}"]),
         toggle_cmd: None,
-        watch_cmd: None,
-        min: 0.0,
-        max: 100.0,
-        step: 1.0,
-        show_value: true,
-        segments: 0,
-        show_sublabels: false,
-        sublabel_min: String::new(),
-        sublabel_max: String::new(),
-        parse_mode: NumericParseMode::Auto,
+        ..SliderWidgetConfig::default()
     };
 
     apply_volume_backend(&mut volume);
@@ -77,11 +31,11 @@ fn custom_volume_without_watch_stays_config_owned() {
 
 #[test]
 fn partial_stock_volume_commands_keep_their_backend() {
-    let _guard = env_lock();
-    let root = test_root("partial-stock-volume");
+    let _guard = test_env_lock();
+    let root = unique_temp_path("partial-stock-volume");
     fs::create_dir_all(&root).expect("fake bin dir");
     write_fake_program(&root, "pactl");
-    let previous = set_path(&root);
+    let _path = EnvGuard::set("PATH", &root);
 
     let cases = [
         SliderWidgetConfig {
@@ -111,75 +65,55 @@ fn partial_stock_volume_commands_keep_their_backend() {
         assert_eq!(volume.watch_cmd, original_watch);
     }
 
-    restore_path(previous);
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn stock_volume_uses_pactl_when_wpctl_is_missing() {
-    let _guard = env_lock();
-    let root = test_root("pactl-only");
-    fs::create_dir_all(&root).expect("fake bin dir");
+fn reloading_volume_detects_tools_installed_or_removed_in_place() {
+    let _guard = test_env_lock();
+    let root = unique_temp_path("audio-backends");
+    fs::create_dir(&root).expect("fake bin dir");
+    let _path = EnvGuard::set("PATH", &root);
+    let load = || {
+        let mut volume = SliderWidgetConfig::default();
+        apply_volume_backend(&mut volume);
+        volume
+    };
+
+    assert!(!load().enabled);
     write_fake_program(&root, "pactl");
-    let previous = set_path(&root);
+    let fallback = load();
+    assert!(fallback.enabled);
+    assert_eq!(fallback.get_cmd, SliderWidgetConfig::pactl_get());
+    assert_eq!(fallback.set_cmd, SliderWidgetConfig::pactl_set());
+    assert_eq!(
+        fallback.toggle_cmd,
+        Some(SliderWidgetConfig::pactl_toggle())
+    );
+    assert_eq!(fallback.watch_cmd, Some(SliderWidgetConfig::pactl_watch()));
 
-    let mut volume = SliderWidgetConfig::default();
-    apply_volume_backend(&mut volume);
-
-    assert!(volume.enabled);
-    assert_eq!(volume.get_cmd, SliderWidgetConfig::pactl_get());
-    assert_eq!(volume.set_cmd, SliderWidgetConfig::pactl_set());
-    assert_eq!(volume.toggle_cmd, Some(SliderWidgetConfig::pactl_toggle()));
-    assert_eq!(volume.watch_cmd, Some(SliderWidgetConfig::pactl_watch()));
-
-    restore_path(previous);
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn stock_volume_keeps_wpctl_when_available() {
-    let _guard = env_lock();
-    let root = test_root("wpctl-and-pactl");
-    fs::create_dir_all(&root).expect("fake bin dir");
     write_fake_program(&root, "wpctl");
-    write_fake_program(&root, "pactl");
-    let previous = set_path(&root);
-
-    let mut volume = SliderWidgetConfig::default();
-    apply_volume_backend(&mut volume);
-
+    let volume = load();
     assert!(volume.enabled);
     assert_eq!(volume.get_cmd, SliderWidgetConfig::wpctl_get());
     assert_eq!(volume.set_cmd, SliderWidgetConfig::wpctl_set());
     assert_eq!(volume.watch_cmd, Some(SliderWidgetConfig::pactl_watch()));
 
-    restore_path(previous);
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn stock_volume_disables_when_no_supported_backend_exists() {
-    let _guard = env_lock();
-    let root = test_root("no-audio-backend");
-    fs::create_dir_all(&root).expect("fake bin dir");
-    let previous = set_path(&root);
-
-    let mut volume = SliderWidgetConfig::default();
-    apply_volume_backend(&mut volume);
-
-    assert!(!volume.enabled);
-
-    restore_path(previous);
-    let _ = fs::remove_dir_all(root);
+    // A watcher from a removed backend must not survive the next reload
+    fs::remove_file(root.join("pactl")).expect("remove pactl");
+    assert!(load().watch_cmd.is_none());
+    fs::remove_file(root.join("wpctl")).expect("remove wpctl");
+    assert!(!load().enabled);
+    fs::remove_dir(root).expect("remove fixture");
 }
 
 #[test]
 fn explicit_watch_is_preserved_when_pactl_is_missing() {
-    let _guard = env_lock();
-    let root = test_root("explicit-watch-no-pactl");
+    let _guard = test_env_lock();
+    let root = unique_temp_path("explicit-watch-no-pactl");
     fs::create_dir_all(&root).expect("fake bin dir");
     write_fake_program(&root, "wpctl");
-    let previous = set_path(&root);
+    let _path = EnvGuard::set("PATH", &root);
 
     let mut volume = SliderWidgetConfig {
         watch_cmd: Some(CommandSpec::direct("wpctl", ["subscribe"])),
@@ -192,6 +126,5 @@ fn explicit_watch_is_preserved_when_pactl_is_missing() {
         Some(CommandSpec::direct("wpctl", ["subscribe"]))
     );
 
-    restore_path(previous);
     let _ = fs::remove_dir_all(root);
 }

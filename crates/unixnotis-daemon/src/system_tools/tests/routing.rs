@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 
-pub(super) fn trusted_program_path(program: &str) -> Option<PathBuf> {
+pub(super) fn trusted_system_program_path(program: &str) -> Option<PathBuf> {
     if program.is_empty() || program.contains(std::path::MAIN_SEPARATOR) {
         return None;
     }
@@ -10,26 +10,13 @@ pub(super) fn trusted_program_path(program: &str) -> Option<PathBuf> {
 }
 
 fn executable_file(path: &Path) -> bool {
-    let Ok(metadata) = path.metadata() else {
-        return false;
-    };
-    metadata.is_file() && executable_mode(&metadata)
-}
-
-#[cfg(unix)]
-fn executable_mode(metadata: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
-
-    metadata.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn executable_mode(_metadata: &std::fs::Metadata) -> bool {
-    true
+    path.metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
 fn fake_program_path(program: &str) -> Option<PathBuf> {
-    let fake_bin = fake_tool_bin().lock().expect("fake tool bin lock");
+    let fake_bin = lock_fake_tool_bin();
     let candidate = fake_bin.as_ref()?.join(program);
     executable_file(&candidate).then_some(candidate)
 }
@@ -41,15 +28,15 @@ pub struct FakeToolBinGuard {
 
 impl Drop for FakeToolBinGuard {
     fn drop(&mut self) {
-        *fake_tool_bin().lock().expect("fake tool bin lock") = self.previous.take();
+        *lock_fake_tool_bin() = self.previous.take();
     }
 }
 
 pub fn use_fake_tool_bin(path: &Path) -> FakeToolBinGuard {
-    let lock = fake_tool_bin_test_lock()
+    let lock = TEST_LOCK
         .lock()
-        .expect("fake tool bin test lock");
-    let mut fake_bin = fake_tool_bin().lock().expect("fake tool bin lock");
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut fake_bin = lock_fake_tool_bin();
     let previous = fake_bin.replace(path.to_path_buf());
     drop(fake_bin);
     FakeToolBinGuard {
@@ -58,13 +45,12 @@ pub fn use_fake_tool_bin(path: &Path) -> FakeToolBinGuard {
     }
 }
 
-fn fake_tool_bin() -> &'static Mutex<Option<PathBuf>> {
-    static FAKE_TOOL_BIN: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
-    FAKE_TOOL_BIN.get_or_init(|| Mutex::new(None))
-}
+// Async tests may resume on another worker, so fake paths are process-wide
+static TEST_LOCK: Mutex<()> = Mutex::new(());
+static FAKE_BIN: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-fn fake_tool_bin_test_lock() -> &'static Mutex<()> {
-    // Async command tests may resume on another worker, so fixtures are process-global and serial
-    static FAKE_TOOL_BIN_TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    FAKE_TOOL_BIN_TEST_LOCK.get_or_init(|| Mutex::new(()))
+fn lock_fake_tool_bin() -> MutexGuard<'static, Option<PathBuf>> {
+    FAKE_BIN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

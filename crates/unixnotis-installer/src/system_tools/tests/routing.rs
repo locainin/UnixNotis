@@ -6,44 +6,23 @@ thread_local! {
     static FAKE_TOOL_BIN: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
-pub(super) fn trusted_program_path(program: &str) -> Option<PathBuf> {
+pub(super) fn trusted_system_program_path(program: &str) -> Option<PathBuf> {
     if program.is_empty() || program.contains(std::path::MAIN_SEPARATOR) {
         return None;
     }
-    if fake_tool_bin_is_set() {
-        return fake_program_path(program);
-    }
-    super::lookup::trusted_program_path(program)
-}
-
-fn executable_file(path: &Path) -> bool {
-    let Ok(metadata) = path.metadata() else {
-        return false;
-    };
-    metadata.is_file() && executable_mode(&metadata)
-}
-
-#[cfg(unix)]
-fn executable_mode(metadata: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-
-    metadata.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn executable_mode(_metadata: &std::fs::Metadata) -> bool {
-    true
-}
-
-fn fake_program_path(program: &str) -> Option<PathBuf> {
-    FAKE_TOOL_BIN.with(|fake_bin| {
-        let candidate = fake_bin.borrow().as_ref()?.join(program);
+    FAKE_TOOL_BIN.with_borrow(|dir| {
+        let Some(dir) = dir else {
+            return unixnotis_core::util::trusted_system_program_path(program);
+        };
+        let candidate = dir.join(program);
         executable_file(&candidate).then_some(candidate)
     })
 }
 
-fn fake_tool_bin_is_set() -> bool {
-    FAKE_TOOL_BIN.with(|fake_bin| fake_bin.borrow().is_some())
+fn executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
 pub struct FakeToolBinGuard {

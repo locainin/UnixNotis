@@ -94,6 +94,7 @@ pub fn render_default_config_toml(config: &Config) -> Result<String> {
             "height",
             "# Vertical size as a percent of usable monitor height after margins\n# Exact pixel height override for advanced users\n# height_override = 1487\n",
         ),
+        ("widgets", "grid_spacing", "# Space between toggle, stat and card rows and columns, from 0 to 64 logical pixels\n"),
         ("panel", "widgets_collapsed", "# Set to true to start with quick settings collapsed\n"),
         ("panel", "count_visible", "# Show the notification count beside the title\n"),
         ("panel", "reduced_motion", "# Disable panel animation and moving text, including popup transitions\n"),

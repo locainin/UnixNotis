@@ -140,7 +140,8 @@ fn sanitize_action_config(config: &mut PanelActionConfig, defaults: fn() -> Pane
     }
 }
 
-pub(super) fn sanitize_widget_columns(widgets: &mut WidgetsConfig) {
+pub(super) fn sanitize_widget_grid(widgets: &mut WidgetsConfig) {
+    widgets.grid_spacing = widgets.grid_spacing.min(64);
     widgets.toggle_columns = sanitize_column_count(
         widgets.toggle_columns,
         WidgetsConfig::DEFAULT_TOGGLE_COLUMNS,
