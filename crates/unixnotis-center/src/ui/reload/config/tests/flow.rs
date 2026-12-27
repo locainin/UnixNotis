@@ -358,3 +358,56 @@ fn title_edits_preserve_dnd_choices_until_the_menu_changes() {
     assert_ne!(menu.child().as_ref(), Some(&choices));
     assert_eq!(close.tooltip_text().as_deref(), Some("Dismiss this panel"));
 }
+
+#[gtk::test]
+fn fitted_feed_tracks_widget_and_search_reveals() {
+    use crate::control::UiEvent;
+    let (_dir, mut state) = state();
+    state.panel_visible = true;
+    let mut config = state.config.clone();
+    config.panel.fit_content = true;
+    config.panel.height_override = Some(640);
+    config.panel.respect_work_area = false;
+    config.panel.reduced_motion = true;
+    config.panel.widgets_collapsed = true;
+    config.panel.search_visible = false;
+    config.widgets.cards.push(CardWidgetConfig {
+        enabled: true,
+        subtitle: Some("Notes".into()),
+        ..CardWidgetConfig::default()
+    });
+    write_config(&state.config_path, &config);
+    assert!(matches!(
+        state.reload_config(),
+        ConfigReloadOutcome::Applied { .. }
+    ));
+    let scroller = state.panel.sections.scroller.clone();
+    let (tx, rx) = async_channel::bounded(2);
+    crate::ui::panel::header::search::connect_panel_reveals(
+        &state.panel.sections.widget_revealer,
+        &state.panel.header.search.revealer,
+        tx,
+    );
+    let next = || {
+        let context = gtk::glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+        rx.try_recv().expect("completed reveal")
+    };
+    let collapsed = scroller.max_content_height();
+    state.panel.header.actions.focus_toggle.set_active(false);
+    state.handle_event(UiEvent::WidgetsToggled);
+    state.handle_event(next());
+    let expanded = scroller.max_content_height();
+    assert!(
+        expanded < collapsed,
+        "widget row must reduce the feed limit"
+    );
+    state.panel.header.actions.search_toggle.set_active(true);
+    state.handle_event(next());
+    assert!(scroller.max_content_height() < expanded);
+    state.panel.header.actions.search_toggle.set_active(false);
+    state.handle_event(next());
+    assert_eq!(scroller.max_content_height(), expanded);
+}

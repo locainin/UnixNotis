@@ -246,6 +246,11 @@ impl UiState {
                 }
             }
             UiEvent::WidgetsToggled => self.sync_widget_visibility(),
+            UiEvent::PanelRevealed => {
+                if self.panel_visible && self.config.panel.fit_content {
+                    panel::geometry::refit_content(&self.panel, &self.config, self.work_area);
+                }
+            }
             UiEvent::CssReload(request) => {
                 request.begin();
                 debug!("css reload requested");
