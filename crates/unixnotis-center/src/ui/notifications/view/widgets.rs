@@ -3,6 +3,7 @@
 //! Keeps GTK widget creation and updates isolated from list state
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use async_channel::Sender;
@@ -33,13 +34,10 @@ enum RowContent {
     Notification(Box<NotificationRowWidgets>, mpsc::Sender<UiCommand>),
 }
 
-// Weak item references prevent destroyed list items from keeping entries alive
-// Strong widget bundles preserve the factory's reusable row tree between binds
-const MAX_TRACKED_ROW_WIDGETS: usize = 4096;
-
 thread_local! {
-    static ROW_WIDGETS: RefCell<Vec<(gtk::glib::WeakRef<gtk::ListItem>, Rc<RowWidgets>)>> =
-        const { RefCell::new(Vec::new()) };
+    // GTK owns the ListItem. Its identity is only used for lookup, never dereferenced
+    static ROW_WIDGETS: RefCell<HashMap<*mut gtk::ffi::GtkListItem, Rc<RowWidgets>>> =
+        RefCell::new(HashMap::new());
 }
 
 impl RowWidgets {
@@ -144,36 +142,20 @@ pub(super) fn bind_row(
 
 pub(super) fn set_row_widgets(item: &gtk::ListItem, widgets: Rc<RowWidgets>) {
     // Attach the actual row root whenever the cached widget bundle changes
-    // Setup also uses this so GTK never keeps an empty placeholder child
     item.set_child(Some(&widgets.root));
-    ROW_WIDGETS.with(|entries| {
-        let mut entries = entries.borrow_mut();
-        entries.retain(|(weak, _)| weak.upgrade().is_some());
-        if let Some((_, existing)) = entries
-            .iter_mut()
-            .find(|(weak, _)| weak.upgrade().is_some_and(|current| current == *item))
-        {
-            *existing = widgets;
-        } else {
-            entries.push((item.downgrade(), widgets));
-        }
-        // Keep a bounded fallback for unusual list-model churn before another cache access
-        if entries.len() > MAX_TRACKED_ROW_WIDGETS {
-            let excess = entries.len() - MAX_TRACKED_ROW_WIDGETS;
-            entries.drain(..excess);
-        }
-    });
+    let key = item.as_ptr();
+    let previous = ROW_WIDGETS.with_borrow_mut(|entries| entries.insert(key, widgets));
+    if previous.is_none() {
+        // Register once per item, even if a recycled row switches kinds repeatedly
+        item.add_weak_ref_notify_local(move || {
+            // Drop the bundle outside the map borrow, including during nested GTK teardown
+            let _ = ROW_WIDGETS.try_with(|entries| entries.borrow_mut().remove(&key));
+        });
+    }
 }
 
 pub(super) fn get_row_widgets(item: &gtk::ListItem) -> Option<Rc<RowWidgets>> {
-    ROW_WIDGETS.with(|entries| {
-        let mut entries = entries.borrow_mut();
-        entries.retain(|(weak, _)| weak.upgrade().is_some());
-        entries
-            .iter()
-            .find(|(weak, _)| weak.upgrade().is_some_and(|current| current == *item))
-            .map(|(_, widgets)| widgets.clone())
-    })
+    ROW_WIDGETS.with_borrow(|entries| entries.get(&item.as_ptr()).cloned())
 }
 
 #[cfg(test)]

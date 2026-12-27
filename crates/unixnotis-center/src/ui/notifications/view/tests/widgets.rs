@@ -72,6 +72,11 @@ fn row_widget_cache_keeps_bundle_alive_after_setup_owner_is_dropped() {
     // The factory callback may drop its local Rc immediately after setup
     assert!(weak.upgrade().is_some());
     assert!(get_row_widgets(&gtk_item).is_some());
+    drop(gtk_item);
+    assert!(
+        weak.upgrade().is_none(),
+        "destroying the list item must release its row immediately"
+    );
 }
 
 #[gtk::test]
