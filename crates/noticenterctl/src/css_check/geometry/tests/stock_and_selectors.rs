@@ -204,7 +204,7 @@ fn suppresses_small_panel_count_badge_width_override() {
 fn warns_for_quick_slider_width_override_on_known_class() {
     let config = Config::parse(
         r#"[widgets]
-        rows = [["volume", "stat.cpu"]]"#,
+        rows = [["brightness", "stat.cpu"]]"#,
     )
     .expect("slider layout");
     let mut model = GeometryModel::default();

@@ -75,7 +75,7 @@ impl Config {
                 ConfigOrigin::Default,
             ),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
-                Self::default().into_report(Vec::new()),
+                Self::default().into_report(Vec::new())?,
                 ConfigOrigin::Builtin,
             ),
             Err(error) => return Err(ConfigError::ReadFailed(error.to_string())),
@@ -129,17 +129,10 @@ impl Config {
         check_config_size(contents.len() as u64)?;
         let (config, ignored_keys) =
             deserialize_config(contents).map_err(ConfigError::ParseFailed)?;
-        let report = config.into_report(ignored_keys);
-        // Resolve positions after the runtime widget budget has been applied
-        report
-            .config
-            .widgets
-            .validate_rows()
-            .map_err(ConfigError::ParseFailed)?;
-        Ok(report)
+        config.into_report(ignored_keys)
     }
 
-    fn into_report(mut self, ignored_keys: Vec<String>) -> ConfigLoadReport {
+    fn into_report(mut self, ignored_keys: Vec<String>) -> Result<ConfigLoadReport, ConfigError> {
         // The typed tree supplies both valid field names and values before runtime adjustments
         let before = toml::Value::try_from(&self);
         let mut diagnostics = Vec::new();
@@ -149,15 +142,22 @@ impl Config {
                 .into_iter()
                 .map(|path| unknown_key_diagnostic(path, before.as_ref().ok())),
         );
-        apply_volume_backend(&mut self.widgets.volume);
         sanitize_config(&mut self);
+        // Validate the user's layout after widget limits but before host-specific audio detection
+        self.widgets
+            .validate_rows()
+            .map_err(ConfigError::ParseFailed)?;
+        apply_volume_backend(&mut self.widgets.volume);
+        if !self.widgets.volume.enabled {
+            self.widgets.remove_unavailable_volume();
+        }
         if let Ok(before) = before {
             diagnostics.extend(adjustment_diagnostics(&before, &self));
         }
-        ConfigLoadReport {
+        Ok(ConfigLoadReport {
             config: self,
             diagnostics,
-        }
+        })
     }
 }
 
