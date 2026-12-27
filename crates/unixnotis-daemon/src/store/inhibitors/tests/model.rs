@@ -11,7 +11,7 @@ fn inhibit_no_popups_suppresses_show_popup() {
     store.add_inhibitor("owner".to_string(), "focus".to_string(), 0);
 
     let outcome = store.insert(make_notification("inhibited"), 0);
-    assert!(outcome.suppressed().is_none());
+    assert!(matches!(outcome.disposition, CommitDisposition::Active(_)));
     assert!(!outcome.popup_admission.should_show());
     assert!(!outcome.allow_sound);
     assert_eq!(store.list_active().len(), 1);
@@ -25,16 +25,12 @@ fn inhibit_drop_all_skips_storage() {
     store.add_inhibitor("owner".to_string(), "focus".to_string(), 0);
 
     let outcome = store.insert(make_notification("inhibited"), 0);
-    let suppressed = outcome
-        .suppressed()
-        .expect("DropAll must retain only lifecycle identity");
+    let CommitDisposition::SuppressedDropAll(suppressed) = outcome.disposition else {
+        panic!("DropAll must retain only lifecycle identity");
+    };
     assert_eq!(suppressed.id, 1);
     assert_eq!(suppressed.generation, 1);
     assert_eq!(suppressed.owner.expect("stable test owner").pid, 1234);
-    assert!(matches!(
-        outcome.disposition,
-        CommitDisposition::SuppressedDropAll(_)
-    ));
     assert!(store.list_active().is_empty());
     assert_eq!(store.history_len(), 0);
 }

@@ -89,15 +89,6 @@ pub enum CloseAuthorization {
     NotClosable,
 }
 
-impl InsertOutcome {
-    pub const fn suppressed(&self) -> Option<SuppressedNotification> {
-        match &self.disposition {
-            CommitDisposition::Active(_) => None,
-            CommitDisposition::SuppressedDropAll(suppressed) => Some(*suppressed),
-        }
-    }
-}
-
 /// Decision and daemon-local lifetime share the same generation and retention policy
 pub(super) struct PopupState {
     pub(super) decision: PopupDecisionRecord,

@@ -97,13 +97,26 @@ fn deleted_running_executable_has_no_trusted_identity_evidence() {
     std::fs::copy(source, &executable).expect("copy sleep executable");
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))
         .expect("make copied executable runnable");
-    let mut child = Command::new(&executable)
+    let mut command = Command::new(&executable);
+    command
         .arg("30")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn copied executable");
+        .stderr(Stdio::null());
+    // A concurrent fork can briefly retain the writable descriptor from the copy
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let mut child = loop {
+        match command.spawn() {
+            Ok(child) => break child,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(error) => panic!("spawn copied executable: {error}"),
+        }
+    };
     // Wait until the child has completed exec before unlinking its file
     // Otherwise a fast scheduler can remove the path while the child is still
     // in the fork/exec transition and make the regression test timing-sensitive
