@@ -11,9 +11,9 @@ mkdir -p "$src/tests" "$src/feature/tests" "$src/bin/tests"
 printf 'mod feature;\n#[cfg(test)]\nmod tests;\n' > "$src/lib.rs"
 printf 'mod nested;\n' > "$src/tests/mod.rs"
 printf '#[test]\nfn runs() {}\n' > "$src/tests/nested.rs"
-printf '#[cfg(test)]\n#[path = "tests/check.rs"]\nmod tests;\n' > "$src/feature/mod.rs"
+printf '#[cfg(test)]\n#[path = "./tests/check.rs"]\nmod tests;\n' > "$src/feature/mod.rs"
 cp "$src/tests/nested.rs" "$src/feature/tests/check.rs"
-cp "$src/feature/mod.rs" "$src/bin/tool.rs"
+printf '#[cfg(test)]\n#[path = "tests/..//tests/./check.rs"]\nmod tests;\n' > "$src/bin/tool.rs"
 cp "$src/tests/nested.rs" "$src/bin/tests/check.rs"
 "$checker" >/dev/null
 
@@ -24,6 +24,10 @@ expect_rejection() {
         exit 1
     fi
 }
+
+printf '#[path = "./../tests/nested.rs"]\nmod misplaced;\n' > "$src/feature/misplaced.rs"
+expect_rejection "source directory tests tree"
+rm "$src/feature/misplaced.rs"
 
 # An isolated source module can reference a test that Cargo will never run
 printf '#[cfg(test)]\n#[path = "tests/lost.rs"]\nmod tests;\n' > "$src/orphan.rs"
