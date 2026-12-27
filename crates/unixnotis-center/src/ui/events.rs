@@ -106,7 +106,10 @@ impl UiState {
                         notification.app_name, notification.id
                     )
                 });
-                if self.list.add_or_update_active(*notification) {
+                if self
+                    .list
+                    .add_or_update_active(self.panel_visible, *notification)
+                {
                     self.mark_notifications_changed();
                     self.refresh_counts();
                 }

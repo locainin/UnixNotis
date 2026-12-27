@@ -11,7 +11,11 @@ use super::types::NotificationList;
 
 impl NotificationList {
     // Report actual mutations so replays cannot reset the panel scroll position
-    pub fn add_or_update_active(&mut self, notification: NotificationView) -> bool {
+    pub fn add_or_update_active(
+        &mut self,
+        panel_visible: bool,
+        notification: NotificationView,
+    ) -> bool {
         let id = notification.id;
         let key = if let Some(entry) = self.entries.get(&id) {
             // A seed can already contain a buffered signal, including its archived row
@@ -28,7 +32,6 @@ impl NotificationList {
             let was_active = entry.is_active;
             let same_group = entry.view.attribution.group_key == notification.attribution.group_key;
             let was_front = was_active && self.active_order.front() == Some(&id);
-            let was_visible = was_front && self.entry_matches_filter(&entry.view);
             let key = if same_group {
                 old_key.clone()
             } else {
@@ -36,7 +39,10 @@ impl NotificationList {
             };
             // The first active item cannot move. Its block stays valid if filter
             // membership is unchanged, even when a search or time slice is active
-            let stable_front = was_front && key == old_key && !self.needs_rebuild;
+            let stable_front = was_front && key == old_key;
+            let defer = !panel_visible || self.needs_rebuild;
+            let was_visible =
+                stable_front && !defer && self.entry_matches_filter(&self.entries[&id].view);
             let entry = self.entries.get_mut(&id).expect("existing notification");
             // A valid new receipt time must agree with the activity filter on replacements
             if let Some(received) = super::lifecycle::receipt_time(&notification) {
@@ -49,6 +55,13 @@ impl NotificationList {
             entry.is_active = true;
             entry.app_key = key.clone();
 
+            if stable_front && defer {
+                // Keep the latest generation in the model without touching hidden widgets
+                // The next list flush reads it once, even after a burst of replacements
+                self.dirty_groups.insert(key);
+                self.request_rebuild();
+                return true;
+            }
             if stable_front {
                 let visible = self.entry_matches_filter(&self.entries[&id].view);
                 if !visible && !was_visible {

@@ -367,3 +367,29 @@ fn replayed_signal_keeps_the_hidden_panels_reading_position() {
     ));
     assert!(state.notifications_changed_while_hidden);
 }
+
+#[gtk::test]
+fn hidden_replacements_wait_for_one_refresh() {
+    use crate::control::UiEvent;
+    use crate::ui::notifications::test_support::notification;
+
+    let (_config_dir, mut state) = crate::ui::test_state::state();
+    let mut message = notification(1, "Chat");
+    state.list.seed(vec![message.clone()], vec![]);
+    state.list.flush_rebuild();
+    state.panel_visible = false;
+    for generation in 2..=4 {
+        message.generation = generation;
+        message.summary = format!("Update {generation}");
+        state.handle_event(UiEvent::ActiveNotification(Box::new(message.clone())));
+        assert!(
+            state.list_needs_rebuild(),
+            "hidden cards must wait for the next open"
+        );
+    }
+    state.list.flush_rebuild();
+    assert!(!state.list_needs_rebuild());
+    assert!(state
+        .list
+        .mark_closed(message.key(), unixnotis_core::CloseReason::Expired));
+}
