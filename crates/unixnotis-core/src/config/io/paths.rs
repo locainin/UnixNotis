@@ -13,7 +13,7 @@ use super::ConfigError;
 
 static INVALID_XDG_WARNED: AtomicBool = AtomicBool::new(false);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemePaths {
     // Base directory used to resolve relative theme paths
     pub base_dir: PathBuf,

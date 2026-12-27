@@ -24,12 +24,24 @@ impl CssManager {
         self.inner.reload(fallback)
     }
 
-    pub fn update_theme(&mut self, theme_paths: ThemePaths, theme_config: ThemeConfig) {
-        // Paths and generated tokens change together for the next reload
-        self.inner.update_theme(theme_paths, theme_config);
-        if let Some(watch) = self.subscription.borrow_mut().as_mut() {
-            if let Err(error) = watch.update(&self.inner.theme_paths) {
+    /// Return whether the providers need reloading after a config save
+    pub fn update_theme(&mut self, theme_paths: ThemePaths, theme_config: ThemeConfig) -> bool {
+        let changed =
+            self.inner.theme_paths != theme_paths || self.inner.theme_config != theme_config;
+        if changed {
+            self.inner.update_theme(theme_paths, theme_config);
+        }
+        // Retry incomplete watches even when the user only edited a policy field
+        let mut subscription = self.subscription.borrow_mut();
+        let Some(watch) = subscription.as_mut() else {
+            return changed;
+        };
+        match watch.update(&self.inner.theme_paths) {
+            Ok(restarted) => changed || restarted,
+            Err(error) => {
                 tracing::warn!(?error, "failed to switch CSS watches");
+                // Without a working watcher, config saves are a chance to recover CSS
+                true
             }
         }
     }

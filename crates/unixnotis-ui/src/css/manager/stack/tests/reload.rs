@@ -222,7 +222,11 @@ fn public_manager_reload_and_theme_update_report_the_applied_stack() {
     let theme = ThemeConfig::default();
     let mut manager = CssManager::new_panel(old_paths, theme.clone());
 
-    manager.update_theme(new_paths.clone(), theme);
+    assert!(manager.update_theme(new_paths.clone(), theme.clone()));
+    assert!(!manager.update_theme(new_paths.clone(), theme.clone()));
+    let mut changed = theme;
+    changed.card_radius += 1;
+    assert!(manager.update_theme(new_paths.clone(), changed));
     let report = manager.reload(".fallback { color: red; }");
 
     assert_eq!(report.layers.len(), 4);
