@@ -17,6 +17,60 @@ fn rebase_relative_css_asset_urls_rewrites_quoted_relative_path() {
 }
 
 #[test]
+fn rebase_relative_css_asset_urls_rewrites_quoted_imports_and_skips_inactive_text() {
+    let css = concat!(
+        "/* @import \"comment.css\"; */\n",
+        "@import \"partials/base.css\";\n",
+        ".card { content: \"@import 'string.css';\"; background: url(icons/card.png); }",
+    );
+    let css_path = Path::new("/tmp/unixnotis/themes/showcase.css");
+
+    let rebased = rebase_relative_css_asset_urls(css, css_path);
+
+    assert!(rebased.contains("@import \"file:///tmp/unixnotis/themes/partials/base.css\";"));
+    assert!(rebased.contains("/* @import \"comment.css\"; */"));
+    assert!(rebased.contains("@import 'string.css';"));
+    assert!(rebased.contains("url(file:///tmp/unixnotis/themes/icons/card.png)"));
+}
+
+#[test]
+fn rebase_relative_css_asset_urls_orders_quoted_imports_with_url_references() {
+    let css = concat!(
+        "@import \"first.css\";\n",
+        ".a { background: url(first.png); }\n",
+        "@import \"second.css\";\n",
+        ".b { background: url(second.png); }",
+    );
+    let css_path = Path::new("/tmp/unixnotis/themes/showcase.css");
+
+    let rebased = rebase_relative_css_asset_urls(css, css_path);
+
+    assert_eq!(
+        rebased,
+        concat!(
+            "@import \"file:///tmp/unixnotis/themes/first.css\";\n",
+            ".a { background: url(file:///tmp/unixnotis/themes/first.png); }\n",
+            "@import \"file:///tmp/unixnotis/themes/second.css\";\n",
+            ".b { background: url(file:///tmp/unixnotis/themes/second.png); }",
+        )
+    );
+}
+
+#[test]
+fn rebase_relative_css_asset_urls_preserves_quoted_import_percent_encoding_once() {
+    let css = "@import \"partials/theme%20dark.css\";";
+    let css_path = Path::new("/tmp/unixnotis/themes/showcase.css");
+
+    let rebased = rebase_relative_css_asset_urls(css, css_path);
+
+    assert_eq!(
+        rebased,
+        "@import \"file:///tmp/unixnotis/themes/partials/theme%20dark.css\";"
+    );
+    assert!(!rebased.contains("%2520"));
+}
+
+#[test]
 fn rebase_relative_css_asset_urls_decodes_escaped_function_names() {
     let css = r#".card { background-image: u\72l("../assets/example-image.png"); }"#;
     let css_path = Path::new("/tmp/unixnotis/themes/widgets.css");

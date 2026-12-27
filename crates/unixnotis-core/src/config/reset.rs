@@ -98,13 +98,6 @@ fn reset_config_to_defaults_with_writer(
     options: &ResetConfigOptions,
     write: &ResetWriter,
 ) -> Result<ResetConfigReport> {
-    reset_config_to_defaults_inner(options, write)
-}
-
-fn reset_config_to_defaults_inner(
-    options: &ResetConfigOptions,
-    write: &ResetWriter,
-) -> Result<ResetConfigReport> {
     // Build the default once so every generated file uses one consistent schema
     let config = Config::default();
     // Create the parent before validating child destinations

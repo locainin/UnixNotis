@@ -2,9 +2,25 @@
 
 use std::borrow::Cow;
 use std::env;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 pub const CONFIG_PATH_ENV: &str = "UNIXNOTIS_CONFIG_PATH";
+
+/// Select an explicit configuration path from CLI and child-process inputs
+#[must_use]
+pub fn resolve_config_override_path(
+    cli_path: Option<&Path>,
+    env_path: Option<&OsStr>,
+) -> Option<PathBuf> {
+    // A direct CLI path is the strongest input and keeps manual launches predictable
+    if let Some(path) = cli_path {
+        return Some(path.to_path_buf());
+    }
+
+    // Empty environment values must behave like an unset override
+    env_path.filter(|path| !path.is_empty()).map(PathBuf::from)
+}
 
 /// Resolve `XDG_STATE_HOME` with the specification defaults
 #[must_use]

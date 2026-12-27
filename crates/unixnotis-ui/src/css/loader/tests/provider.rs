@@ -1,8 +1,9 @@
 //! CSS provider loading tests
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use unixnotis_core::MAX_CSS_FILE_BYTES;
 
@@ -52,6 +53,43 @@ fn load_provider_with_overrides_loads_merged_and_rebased_css_into_sink() {
     assert!(loaded[0].starts_with(".card { color: blue; }\n.card"));
     assert!(loaded[0].contains("file://"));
     assert!(loaded[0].contains("/themes/icons/card.png"));
+
+    fs::remove_dir_all(root).expect("remove css test directory");
+}
+
+#[gtk::test]
+fn load_provider_with_overrides_rebases_quoted_imports_before_gtk_parses_data() {
+    let root = unique_css_test_dir("quoted-import");
+    let css_dir = root.join("themes");
+    let css_path = css_dir.join("showcase.css");
+    let imported_path = css_dir.join("panel.css");
+
+    fs::create_dir_all(&css_dir).expect("create css fixture directory");
+    fs::write(&imported_path, ".imported-panel { color: green; }")
+        .expect("write imported css fixture");
+    fs::write(
+        &css_path,
+        "@import \"panel.css\";\n.showcase-panel { color: white; }",
+    )
+    .expect("write css fixture");
+
+    let provider = gtk::CssProvider::new();
+    let parse_errors = Rc::new(Cell::new(0));
+    let observed_errors = parse_errors.clone();
+    provider.connect_parsing_error(move |_, _, _| {
+        observed_errors.set(observed_errors.get() + 1);
+    });
+
+    let result = load_provider_with_overrides(
+        |data| provider.load_from_string(data),
+        &css_path,
+        ".fallback {}",
+        "",
+        false,
+    );
+
+    assert_eq!(result.source, CssFileLoadSource::Custom);
+    assert_eq!(parse_errors.get(), 0, "GTK rejected a rebased import");
 
     fs::remove_dir_all(root).expect("remove css test directory");
 }

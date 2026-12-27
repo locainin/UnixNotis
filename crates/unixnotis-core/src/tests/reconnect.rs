@@ -65,10 +65,14 @@ fn jitter_is_zero_or_strictly_below_its_bound() {
 
 #[test]
 fn seeded_jitter_uses_the_evolved_state() {
-    JITTER_STATE.store(7, Ordering::Relaxed);
     let expected = evolve_jitter_seed(7) % 11;
+    let state = AtomicU64::new(7);
 
-    assert_eq!(jitter_duration(11), Duration::from_millis(expected));
+    assert_eq!(
+        advance_jitter_state(&state, 7) % 11,
+        expected,
+        "a deterministic local state should evolve before the modulo bound is applied"
+    );
 }
 
 #[test]

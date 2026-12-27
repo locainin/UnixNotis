@@ -1,6 +1,6 @@
 use super::super::{
-    collect_css_import_dependency_values, collect_css_import_url_spans, collect_css_import_values,
-    CssImportReference,
+    collect_css_import_dependency_values, collect_css_import_url_spans,
+    collect_css_import_value_spans, collect_css_import_values, CssImportReference,
 };
 
 #[test]
@@ -29,6 +29,27 @@ fn import_url_spans_match_only_url_form_payload_ranges() {
         &css[spans[0].value_start..spans[0].value_end],
         "escaped.css"
     );
+}
+
+#[test]
+fn import_value_spans_match_quoted_payload_ranges_without_url_forms() {
+    let css = concat!(
+        "/* @import \"comment.css\"; */\n",
+        "@import \"plain.css\";\n",
+        "@import url(\"url-form.css\");\n",
+        "@import \"\\2f tmp/dynamic.css\";",
+    );
+
+    let spans = collect_css_import_value_spans(css).expect("scan quoted import ranges");
+
+    assert_eq!(spans.len(), 2);
+    assert_eq!(&css[spans[0].value_start..spans[0].value_end], "plain.css");
+    assert!(!spans[0].ambiguous);
+    assert_eq!(
+        &css[spans[1].value_start..spans[1].value_end],
+        r"\2f tmp/dynamic.css"
+    );
+    assert!(spans[1].ambiguous);
 }
 
 #[test]

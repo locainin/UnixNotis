@@ -65,7 +65,7 @@ pub(super) fn inspect_preset_at(input_path: &Path) -> Result<String> {
         match std::str::from_utf8(&config_file.contents) {
             Ok(contents) => match Config::parse(contents) {
                 Ok(config) => {
-                    append_widget_counts(&mut out, requested_widget_counts(contents));
+                    append_widget_counts(&mut out, requested_widget_counts(contents, &config));
                     let commands = collect_command_references_from_config(&config);
                     out.push_str(&format!("command refs: {}\n", commands.len()));
                     if commands.is_empty() {
@@ -180,23 +180,34 @@ pub(super) fn inspect_preset_at(input_path: &Path) -> Result<String> {
     Ok(out)
 }
 
-fn requested_widget_counts(contents: &str) -> (usize, usize, usize) {
+fn requested_widget_counts(contents: &str, config: &Config) -> (usize, usize, usize) {
+    // Omitted lists inherit runtime defaults, while explicit lists retain their pre-limit counts
+    let defaults = (
+        config.widgets.toggles.len(),
+        config.widgets.stats.len(),
+        config.widgets.cards.len(),
+    );
     let Ok(document) = contents.parse::<toml::Value>() else {
-        return (0, 0, 0);
+        return defaults;
     };
     let widgets = document.get("widgets");
-    let count = |key: &str| {
+    let count = |key: &str, default: usize| {
         widgets
             .and_then(|value| value.get(key))
             .and_then(toml::Value::as_array)
-            .map_or(0, Vec::len)
+            .map_or(default, Vec::len)
     };
-    (count("toggles"), count("stats"), count("cards"))
+    (
+        count("toggles", defaults.0),
+        count("stats", defaults.1),
+        count("cards", defaults.2),
+    )
 }
 
 fn append_widget_counts(out: &mut String, counts: (usize, usize, usize)) {
     let (toggles, stats, cards) = counts;
-    let total = toggles.saturating_add(stats).saturating_add(cards);
+    // All three lists come from one size-bounded configuration document
+    let total = toggles + stats + cards;
     out.push_str(&format!(
         "widgets requested: {total} (toggles={toggles}, stats={stats}, cards={cards})\n"
     ));

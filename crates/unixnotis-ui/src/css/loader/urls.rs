@@ -4,7 +4,9 @@ use std::path::{Component, Path, PathBuf};
 
 use gtk::gio;
 use gtk::prelude::FileExt;
-use unixnotis_core::{collect_css_url_spans, has_valid_percent_encoding};
+use unixnotis_core::{
+    collect_css_import_value_spans, collect_css_url_spans, has_valid_percent_encoding,
+};
 use url::Url;
 
 pub(super) fn rebase_relative_css_asset_urls(contents: &str, css_path: &Path) -> String {
@@ -12,10 +14,17 @@ pub(super) fn rebase_relative_css_asset_urls(contents: &str, css_path: &Path) ->
     let mut last_index = 0usize;
 
     // Each url(...) payload is inspected in-place so the rest of the stylesheet stays untouched
-    let Ok(spans) = collect_css_url_spans(contents) else {
+    let Ok(mut spans) = collect_css_url_spans(contents) else {
         // Invalid CSS remains byte-for-byte intact for the provider's normal diagnostics
         return contents.to_string();
     };
+    let Ok(import_spans) = collect_css_import_value_spans(contents) else {
+        // Import syntax errors stay byte-for-byte intact for the provider's normal diagnostics
+        return contents.to_string();
+    };
+    // Both scanners share byte ranges, so one ordered pass keeps mixed import and URL forms intact
+    spans.extend(import_spans);
+    spans.sort_unstable_by_key(|span| span.value_start);
     for span in spans {
         rewritten.push_str(&contents[last_index..span.value_start]);
         if span.ambiguous {
