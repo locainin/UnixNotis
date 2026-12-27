@@ -2,18 +2,8 @@
 
 use std::path::PathBuf;
 
+use super::super::CssLayerSource;
 use super::layers::CssProviderLayer;
-
-/// Source used for one active CSS layer
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CssLayerSource {
-    /// Non-empty configured file
-    Custom,
-    /// Embedded defaults selected by an intentionally empty file
-    EmptyFallback,
-    /// Embedded defaults selected after a file read failed
-    ReadFailureFallback,
-}
 
 /// Result for one configured CSS provider layer
 #[derive(Clone, Debug, Eq, PartialEq)]

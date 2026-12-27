@@ -6,7 +6,7 @@ mod provider;
 mod tokens;
 mod urls;
 
-pub(super) use model::{CssFileLoadResult, CssFileLoadSource};
+pub use model::CssLayerSource;
 pub(super) use provider::load_provider_with_overrides;
 
 #[cfg(test)]

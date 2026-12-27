@@ -19,26 +19,10 @@ pub fn load_provider_with_overrides(
     overrides: &str,
     inject_base_tokens: bool,
 ) -> CssFileLoadResult {
-    match read_runtime_css(path) {
-        Ok(contents) => {
-            let contents = if inject_base_tokens {
-                ensure_base_tokens(&contents, path)
-            } else {
-                contents
-            };
-            if contents.trim().is_empty() {
-                // Empty files fall back to embedded defaults so windows stay styled
-                let merged = merge_css_with_overrides(fallback, fallback, overrides);
-                // Relative url(...) assets break when CSS is loaded from raw bytes,
-                // so rebase them against the stylesheet path before GTK sees the data
-                load_css_data(&rebase_relative_css_asset_urls(&merged, path));
-                return CssFileLoadResult::empty_fallback();
-            }
-            let merged = merge_css_with_overrides(&contents, fallback, overrides);
-            // The provider still loads merged data, but the asset URLs now point at real files
-            load_css_data(&rebase_relative_css_asset_urls(&merged, path));
-            CssFileLoadResult::custom()
-        }
+    // Compatibility tokens would make an empty base file appear nonempty
+    let (contents, result) = match read_runtime_css(path) {
+        Ok(contents) if !contents.trim().is_empty() => (contents, CssFileLoadResult::custom()),
+        Ok(_) => (fallback.to_owned(), CssFileLoadResult::empty_fallback()),
         Err(err) => {
             let file = path
                 .file_name()
@@ -48,22 +32,23 @@ pub fn load_provider_with_overrides(
                 ?err,
                 file, "failed to read css file; falling back to defaults"
             );
-            let fallback = if inject_base_tokens {
-                ensure_base_tokens(fallback, path)
-            } else {
-                fallback.to_string()
-            };
-            if overrides.trim().is_empty() {
-                // Fallback CSS can carry relative assets too, so it needs the same rebasing path
-                load_css_data(&rebase_relative_css_asset_urls(&fallback, path));
-                return CssFileLoadResult::read_failure(err.to_string());
-            }
-            let merged = format!("{fallback}\n{overrides}");
-            // Overrides are merged before rebasing so later asset refs all see one final stylesheet
-            load_css_data(&rebase_relative_css_asset_urls(&merged, path));
-            CssFileLoadResult::read_failure(err.to_string())
+            (
+                fallback.to_owned(),
+                CssFileLoadResult::read_failure(err.to_string()),
+            )
         }
-    }
+    };
+    // Generated token definitions must not change the precedence of user edits
+    let is_default = contents.trim() == fallback.trim();
+    let contents = if inject_base_tokens {
+        ensure_base_tokens(&contents, path)
+    } else {
+        contents
+    };
+    let merged = merge_css_with_overrides(contents, is_default, overrides);
+    // GTK receives raw bytes, so relative asset paths need an explicit base
+    load_css_data(&rebase_relative_css_asset_urls(&merged, path));
+    result
 }
 
 /// Read one configured stylesheet through the shared no-follow regular-file boundary

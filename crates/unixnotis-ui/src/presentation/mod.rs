@@ -2,6 +2,7 @@
 
 mod badges;
 mod build;
+mod confirmation;
 pub mod default_activation;
 mod interaction;
 mod text;
@@ -9,6 +10,7 @@ mod types;
 
 pub use badges::{apply_semantic_badge, build_semantic_badge, register_semantic_badges};
 pub use build::NotificationPresentation;
+pub use confirmation::connect_action_button;
 pub use interaction::{action_activation, ActionActivation};
 pub use text::{
     clamp_label_text, has_visible_text, ACTION_LABEL_MAX_CHARS, APP_LABEL_MAX_CHARS,
