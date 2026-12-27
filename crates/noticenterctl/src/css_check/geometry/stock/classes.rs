@@ -31,6 +31,11 @@ pub(in crate::css_check) fn known_unixnotis_classes() -> &'static HashSet<String
 
 pub(in crate::css_check) fn is_known_unixnotis_class(class_name: &str) -> bool {
     known_unixnotis_classes().contains(class_name)
+        // Rule and widget IDs keep their exact spelling in the GTK widget tree
+        || class_name
+            .strip_prefix(".unixnotis-rule-")
+            .or_else(|| class_name.strip_prefix(".unixnotis-widget-id-"))
+            .is_some_and(unixnotis_core::valid_style_id)
         || dynamic_unixnotis_class_prefixes()
             .iter()
             .any(|prefix| dynamic_class_has_suffix(class_name, prefix))
@@ -125,6 +130,8 @@ const fn hook_unixnotis_classes() -> &'static [&'static str] {
         hooks::panel_shell::RECENT_HEADER,
         hooks::panel_shell::RECENT_HEADER_ROW,
         hooks::panel_shell::FOOTER,
+        hooks::popup_card::PROGRESS,
+        hooks::popup_card::CUSTOM_ROW,
         hooks::panel_card::HEADER,
         hooks::panel_card::TEXT,
         hooks::panel_card::META_TOP,
