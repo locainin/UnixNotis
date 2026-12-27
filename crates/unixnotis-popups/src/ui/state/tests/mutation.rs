@@ -1090,38 +1090,3 @@ fn action_changes_replace_generation_bound_callbacks() {
     state.update_popup(item, true);
     assert_ne!(root, popup_root(&state, 42));
 }
-
-#[gtk::test]
-fn overflow_reuses_only_compatible_plain_cards() {
-    let (mut state, mut commands) = popup_state_with_commands("org.unixnotis.OverflowReuse", 1);
-    state.config.panel.reduced_motion = true;
-    let first = notification(61, 1, "First");
-    state.add_popup(first.clone());
-    let root = popup_root(&state, first.id);
-    assert_materialized_and_visible_commands(&mut commands, first.key());
-    GtkWindowExt::set_focus(&state.popup_window, gtk::Widget::NONE);
-    let next = notification(62, 2, "Next");
-    state.add_popup(next.clone());
-    assert_eq!(root, popup_root(&state, next.id));
-    assert!(descendant_has_text(root.upcast_ref(), "Next"));
-    assert!(!state.popups[&first.id].is_materialized());
-    assert_materialized_and_visible_commands(&mut commands, next.key());
-    let close = root
-        .first_child()
-        .expect("popup overlay")
-        .last_child()
-        .and_downcast::<gtk::Button>()
-        .expect("dismiss button");
-    close.emit_clicked();
-    assert!(
-        matches!(commands.try_recv(), Ok(crate::dbus::UiCommand::Dismiss(key)) if key == next.key())
-    );
-
-    let mut different = notification(63, 3, "Action");
-    different.actions.push(unixnotis_core::Action {
-        key: "default".into(),
-        label: "Open".into(),
-    });
-    state.add_popup(different);
-    assert_ne!(root, popup_root(&state, 63));
-}

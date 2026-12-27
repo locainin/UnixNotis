@@ -104,26 +104,3 @@ fn relative_time_label(received_at: i64, now: i64) -> String {
         _ => format!("{}d", age / 86_400),
     }
 }
-
-/// Plain cards can refresh their text without rebinding actions, identity or media
-#[must_use]
-pub fn reusable_content(old: &NotificationView, next: &NotificationView) -> bool {
-    old.actions.is_empty()
-        && next.actions.is_empty()
-        && !old.inline_reply.available
-        && !next.inline_reply.available
-        && old.inline_reply_policy == next.inline_reply_policy
-        && old.attribution == next.attribution
-        && old.app_name == next.app_name
-        && old.category == next.category
-        && old.urgency == next.urgency
-        && has_visible_text(&old.summary) == has_visible_text(&next.summary)
-        && has_visible_text(&old.body) == has_visible_text(&next.body)
-        && old.card.progress.is_some() == next.card.progress.is_some()
-        && next.card
-            == unixnotis_core::NotificationCard {
-                progress: next.card.progress,
-                ..old.card.clone()
-            }
-        && old.image == next.image
-}
