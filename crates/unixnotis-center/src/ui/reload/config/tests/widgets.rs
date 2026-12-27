@@ -126,11 +126,19 @@ fn unrelated_card_change_keeps_toggle_deadline() {
     state.stop_refresh_timer();
 }
 
+fn mixer_config(layout: &str) -> unixnotis_core::Config {
+    // Both layouts must keep the same live slider even on hosts without audio tools
+    unixnotis_core::Config::parse(&format!(
+        "{layout}\n[widgets.volume]\nget_cmd = {{ mode = 'direct', program = 'printf', args = ['50'] }}"
+    ))
+    .expect("mixer config")
+}
+
 #[gtk::test]
 fn mixed_rows_return_live_controls_to_their_original_slots() {
     let (_dir, mut state) = state();
-    let stock = unixnotis_core::Config::parse("").expect("stock");
-    let mixed = unixnotis_core::Config::parse(
+    let stock = mixer_config("");
+    let mixed = mixer_config(
         r#"
         [widgets]
         rows = [
@@ -138,8 +146,7 @@ fn mixed_rows_return_live_controls_to_their_original_slots() {
             ["media"]
         ]
     "#,
-    )
-    .expect("mixed");
+    );
     let apply = |state: &mut crate::ui::UiState, next| {
         state.apply_reloaded_panel(&next);
         let previous = std::mem::replace(&mut state.config, next);
@@ -207,10 +214,9 @@ fn mixed_rows_return_live_controls_to_their_original_slots() {
 #[gtk::test]
 fn narrow_cells_fit_a_side_by_side_mixer() {
     let (_dir, mut state) = state();
-    let config = unixnotis_core::Config::parse(
+    let config = mixer_config(
         "[widgets]\nrows=[['volume','brightness'],['stat.ram','stat.cpu','stat.battery']]",
-    )
-    .expect("paired mixer config");
+    );
     let previous = std::mem::replace(&mut state.config, config);
     state.sync_widget_sections(Some(&previous.widgets));
     let minimum = |widget: &gtk::Widget| widget.measure(gtk::Orientation::Horizontal, -1).0;
