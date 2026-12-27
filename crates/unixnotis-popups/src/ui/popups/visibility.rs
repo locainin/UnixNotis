@@ -117,7 +117,7 @@ impl UiState {
             }
 
             previous_revealer = Some(revealer.clone());
-            if !was_materialized {
+            if needs_attach {
                 // Materialization is complete only after the row joins the live stack
                 try_send_command(
                     &self.command_tx,

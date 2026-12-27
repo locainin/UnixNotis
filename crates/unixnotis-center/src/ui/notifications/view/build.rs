@@ -12,10 +12,9 @@ use tokio::sync::mpsc;
 
 use crate::control::{UiCommand, UiEvent};
 
-use super::item::RowKind;
 use super::row::empty::build_empty_row;
 use super::types::{NotificationList, NotificationListConfig};
-use super::widgets::{bind_row, ensure_row_widgets, get_row_widgets, set_row_widgets, RowWidgets};
+use super::widgets::{bind_row, ensure_row_widgets, get_row_widgets};
 use crate::ui::icons::IconResolver;
 
 impl NotificationList {
@@ -51,22 +50,7 @@ impl NotificationList {
 
         scroller.set_child(Some(&overlay));
 
-        let command_tx_clone = command_tx.clone();
-        let event_tx_clone = event_tx.clone();
-        factory.connect_setup(move |_, item| {
-            let Some(gtk_item) = item.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-            let widgets = RowWidgets::new(
-                RowKind::Notification,
-                command_tx_clone.clone(),
-                event_tx_clone.clone(),
-            );
-            set_row_widgets(gtk_item, Rc::new(widgets));
-        });
-
-        let command_tx_clone = command_tx;
-        let event_tx_clone = event_tx;
+        // Wait for bind so a group header never constructs a throwaway notification card
         let icon_resolver_for_bind = icon_resolver.clone();
         factory.connect_bind(move |_, item| {
             let Some(gtk_item) = item.downcast_ref::<gtk::ListItem>() else {
@@ -76,12 +60,8 @@ impl NotificationList {
                 return;
             };
             let data = row_item.data();
-            let widgets = ensure_row_widgets(
-                gtk_item,
-                data.kind,
-                command_tx_clone.clone(),
-                event_tx_clone.clone(),
-            );
+            let widgets =
+                ensure_row_widgets(gtk_item, data.kind, command_tx.clone(), event_tx.clone());
 
             bind_row(widgets, &row_item, &data, icon_resolver_for_bind.clone());
         });

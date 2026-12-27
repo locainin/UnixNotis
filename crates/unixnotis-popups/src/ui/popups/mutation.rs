@@ -57,7 +57,11 @@ impl UiState {
 
         let Some(entry) = self.popups.get_mut(&id) else {
             // Adds and late updates both queue plain data until the visible slice is known
-            self.popups.insert(id, PopupEntry::queued(notification));
+            let mut entry = PopupEntry::queued(notification);
+            if refresh_visibility {
+                self.reuse_displaced_card(&mut entry);
+            }
+            self.popups.insert(id, entry);
             // A seed installs its complete order after all rows are reconciled
             if refresh_visibility {
                 self.popup_order.push_front(id);
@@ -228,6 +232,43 @@ impl UiState {
         );
         self.popups.insert(id, entry);
         rebuilt_visible_row
+    }
+
+    fn reuse_displaced_card(&mut self, incoming: &mut PopupEntry) {
+        // A fresh insertion at capacity pushes exactly one card into the backlog
+        if self.visible_popups.len() != self.config.popups.max_visible
+            || self.icon_sources_dirty.get()
+        {
+            return;
+        }
+        let Some(old) = self
+            .visible_popups
+            .last()
+            .and_then(|id| self.popups.get_mut(id))
+        else {
+            return;
+        };
+        if old.hide_timer_is_paused()
+            || old.icons_changed(self.icon_source_generation)
+            || !reusable_content(&old.notification, &incoming.notification)
+        {
+            return;
+        }
+        let Some(widgets) = &old.widgets else { return };
+        // Never retarget a press, hover or keyboard interaction to another notification
+        if widgets.root.state_flags().intersects(
+            gtk::StateFlags::PRELIGHT | gtk::StateFlags::ACTIVE | gtk::StateFlags::FOCUS_WITHIN,
+        ) {
+            return;
+        }
+        // Reset the transition off the stack so the incoming card still animates in full
+        self.popup_stack.remove(&widgets.revealer);
+        widgets.revealer.set_reveal_child(false);
+        widgets.rendered.refresh(&incoming.notification);
+        widgets
+            .visibility
+            .bind_generation(incoming.notification.key());
+        incoming.widgets = old.widgets.take();
     }
 
     pub(super) fn materialize_popup(&mut self, id: u32) {

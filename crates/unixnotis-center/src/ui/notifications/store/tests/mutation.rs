@@ -97,7 +97,7 @@ fn user_dismiss_never_archives_locally() {
 fn add_or_update_new_active_notification_updates_storage_and_requests_rebuild() {
     let mut list = support::make_list();
 
-    list.add_or_update_active(view(1, "Terminal", false));
+    list.add_or_update_active(true, view(1, "Terminal", false));
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -120,7 +120,7 @@ fn add_or_update_existing_front_active_row_uses_in_place_fast_path() {
     updated.generation += 1;
     updated.summary = "changed".to_string();
 
-    list.add_or_update_active(updated);
+    list.add_or_update_active(true, updated);
 
     assert!(!list.needs_rebuild());
     assert!(list.dirty_groups.is_empty());
@@ -141,10 +141,13 @@ fn add_or_update_existing_active_row_moves_non_front_id_to_front() {
     );
     list.flush_rebuild();
 
-    list.add_or_update_active(NotificationView {
-        generation: 3,
-        ..view(1, "Terminal", false)
-    });
+    list.add_or_update_active(
+        true,
+        NotificationView {
+            generation: 3,
+            ..view(1, "Terminal", false)
+        },
+    );
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -162,10 +165,13 @@ fn add_or_update_history_row_promoted_to_active_moves_between_indices() {
     list.seed(Vec::new(), vec![view(1, "Terminal", false)]);
     list.flush_rebuild();
 
-    list.add_or_update_active(NotificationView {
-        generation: 2,
-        ..view(1, "Terminal", false)
-    });
+    list.add_or_update_active(
+        true,
+        NotificationView {
+            generation: 2,
+            ..view(1, "Terminal", false)
+        },
+    );
 
     let key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_eq!(
@@ -183,10 +189,13 @@ fn add_or_update_app_name_change_reindexes_old_and_new_groups() {
     list.flush_rebuild();
     let old_key = list.entries.get(&1).expect("entry").app_key.clone();
 
-    list.add_or_update_active(NotificationView {
-        generation: 2,
-        ..view(1, "Browser", false)
-    });
+    list.add_or_update_active(
+        true,
+        NotificationView {
+            generation: 2,
+            ..view(1, "Browser", false)
+        },
+    );
 
     let new_key = list.entries.get(&1).expect("entry").app_key.clone();
     assert_ne!(old_key.as_ref(), new_key.as_ref());
@@ -259,7 +268,7 @@ fn reordered_update_cannot_replace_a_newer_row_generation() {
     stale.generation = 2;
     stale.summary = "stale payload".to_string();
 
-    list.add_or_update_active(stale);
+    list.add_or_update_active(true, stale);
 
     let current = &list.entries.get(&1).expect("current row").view;
     assert_eq!(current.generation, 3);
@@ -301,15 +310,21 @@ fn group_order_survives_close_reopen_and_reassignment() {
     let browser = list.entries[&2].app_key.clone();
     list.mark_closed(notification_key(4), CloseReason::Expired);
     assert_eq!(list.grouped_cache[&terminal], [3, 4, 1]);
-    list.add_or_update_active(NotificationView {
-        generation: 5,
-        ..view(1, "Terminal", false)
-    });
+    list.add_or_update_active(
+        true,
+        NotificationView {
+            generation: 5,
+            ..view(1, "Terminal", false)
+        },
+    );
     assert_eq!(list.grouped_cache[&terminal], [1, 3, 4]);
-    list.add_or_update_active(NotificationView {
-        generation: 6,
-        ..view(3, "Browser", false)
-    });
+    list.add_or_update_active(
+        true,
+        NotificationView {
+            generation: 6,
+            ..view(3, "Browser", false)
+        },
+    );
     assert_eq!(list.grouped_cache[&terminal], [1, 4]);
     assert_eq!(list.grouped_cache[&browser], [3, 2]);
 }
@@ -323,7 +338,7 @@ fn replacement_refreshes_the_timestamp_used_for_relative_age() {
     list.flush_rebuild();
     first.generation += 1;
     first.received_at_unix_seconds = 89;
-    list.add_or_update_active(first);
+    list.add_or_update_active(true, first);
     assert_eq!(
         list.entries[&3].item.data().presentation.received_at_ms,
         89_000
@@ -346,7 +361,7 @@ fn replayed_signal_keeps_the_seeded_order() {
     let earlier = view(1, "Mail", false);
     list.seed(vec![view(2, "Chat", false), earlier.clone()], vec![]);
     list.flush_rebuild();
-    list.add_or_update_active(earlier);
+    list.add_or_update_active(true, earlier);
     assert_eq!(list.active_order, [2, 1]);
     assert!(!list.needs_rebuild());
 }
@@ -358,7 +373,7 @@ fn replayed_signal_cannot_reopen_an_archived_generation() {
     list.seed(vec![message.clone()], vec![]);
     list.mark_closed(message.key(), CloseReason::Expired);
     list.flush_rebuild();
-    list.add_or_update_active(message);
+    list.add_or_update_active(true, message);
     assert_eq!(list.history_order, [1]);
     assert!(!list.entries[&1].is_active);
     assert!(!list.needs_rebuild());
@@ -380,20 +395,20 @@ fn filtered_front_replacement_only_rebuilds_for_membership_changes() {
     let mut next = view(3, "Editor", false);
     next.generation += 1;
     next.body = "changed".into();
-    assert!(list.add_or_update_active(next.clone()));
+    assert!(list.add_or_update_active(true, next.clone()));
     assert!(!list.needs_rebuild());
     let data = list.entries[&3].item.data();
     assert!(!data.collapsed_group_preview);
     assert_eq!(data.notification.expect("visible").body, "changed");
     next.generation += 1;
     next.summary.clear();
-    assert!(list.add_or_update_active(next.clone()));
+    assert!(list.add_or_update_active(true, next.clone()));
     assert!(list.needs_rebuild());
     list.flush_rebuild();
     assert_eq!(list.notification_counts().matching, 0);
     next.generation += 1;
     next.summary = "summary 3".into();
-    list.add_or_update_active(next);
+    list.add_or_update_active(true, next);
     assert!(list.needs_rebuild());
 }
 
@@ -408,7 +423,7 @@ fn time_slice_keeps_hidden_updates_out_of_the_list() {
     for (time, rebuild, matches) in [(9, false, 0), (10, true, 1), (19, false, 1), (20, true, 0)] {
         item.generation += 1;
         item.received_at_unix_seconds = time;
-        assert!(list.add_or_update_active(item.clone()));
+        assert!(list.add_or_update_active(true, item.clone()));
         assert_eq!(list.needs_rebuild(), rebuild);
         list.flush_rebuild();
         assert_eq!(list.notification_counts().matching, matches);

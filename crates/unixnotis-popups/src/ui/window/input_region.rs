@@ -1,74 +1,70 @@
-//! Popup input-region shaping for the popup surface
-//!
-//! This module keeps pointer hit-region behavior independent from window layout wiring
+//! Follow the popup surface's input bounds without repainting unchanged regions
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gdk4_wayland::prelude::WaylandSurfaceExt;
 use gtk::cairo;
-use gtk::glib::object::Cast;
 use gtk::prelude::*;
 
 #[derive(Clone)]
-pub(in super::super) struct PopupInputRegionState {
-    // Runtime toggle for display-only passthrough mode
-    allow_click_through: Rc<Cell<bool>>,
-    // Dirty bit avoids rebuilding the region when nothing changed
-    dirty: Rc<Cell<bool>>,
-    // First-map retries stay bounded to one tick callback at a time
-    retry_armed: Rc<Cell<bool>>,
-    // Last applied signature skips no-op compositor region updates
-    last_signature: Rc<RefCell<Option<InputRegionSignature>>>,
+pub(in super::super) struct PopupInputRegionState(Rc<RegionState>);
+
+struct RegionState {
+    allow_click_through: Cell<bool>,
+    last: Cell<Option<Bounds>>,
+    retry: RefCell<Option<gtk::TickCallbackId>>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-struct InputRegionSignature {
-    // Surface dimensions are part of identity so scale/output shifts are detected
-    surface_width: i32,
-    surface_height: i32,
-    // Ordered rectangles keep signature comparisons simple and deterministic
-    reactive_rects: Vec<cairo::RectangleInt>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bounds {
+    Empty,
+    Surface(i32, i32),
 }
 
 impl PopupInputRegionState {
     pub(super) fn new(allow_click_through: bool) -> Self {
-        // New state starts dirty so first map applies a region immediately
-        Self {
-            allow_click_through: Rc::new(Cell::new(allow_click_through)),
-            dirty: Rc::new(Cell::new(true)),
-            retry_armed: Rc::new(Cell::new(false)),
-            last_signature: Rc::new(RefCell::new(None)),
-        }
+        Self(Rc::new(RegionState {
+            allow_click_through: Cell::new(allow_click_through),
+            last: Cell::new(None),
+            retry: RefCell::new(None),
+        }))
     }
 
-    pub(super) fn set_allow_click_through(&self, allow_click_through: bool) {
-        // Only invalidate when mode actually changes
-        if self.allow_click_through.replace(allow_click_through) != allow_click_through {
-            self.mark_dirty();
-        }
+    pub(super) fn set_allow_click_through(&self, allow: bool) {
+        self.0.allow_click_through.set(allow);
     }
 
     pub(super) fn reset_runtime_state(&self) {
-        // Hidden windows should rebuild the region cleanly on the next map
-        self.retry_armed.set(false);
-        // Unmap can invalidate compositor-side surface state even when our last
-        // in-process signature still looks current
-        *self.last_signature.borrow_mut() = None;
-        self.mark_dirty();
+        // A remap can replace the underlying surface even at the same size
+        self.0.last.set(None);
+        if let Some(callback) = self.0.retry.take() {
+            callback.remove();
+        }
     }
 
-    fn allow_click_through(&self) -> bool {
-        self.allow_click_through.get()
+    fn bounds(&self, width: i32, height: i32, visible: bool) -> Option<Bounds> {
+        if !visible || self.0.allow_click_through.get() {
+            Some(Bounds::Empty)
+        } else if width > 0 && height > 0 {
+            Some(Bounds::Surface(width, height))
+        } else {
+            // An interactive stack needs a real allocation before it can accept clicks
+            None
+        }
     }
 
-    fn mark_dirty(&self) {
-        // Dirty marks request a full rebuild on next apply pass
-        self.dirty.set(true);
-    }
-
-    fn take_dirty(&self) -> bool {
-        self.dirty.replace(false)
+    fn changed_region(&self, bounds: Bounds) -> Option<cairo::Region> {
+        // Map, layout and reveal signals can all report the same allocation
+        if self.0.last.replace(Some(bounds)) == Some(bounds) {
+            return None;
+        }
+        Some(match bounds {
+            Bounds::Empty => cairo::Region::create(),
+            Bounds::Surface(w, h) => {
+                cairo::Region::create_rectangle(&cairo::RectangleInt::new(0, 0, w, h))
+            }
+        })
     }
 }
 
@@ -77,99 +73,46 @@ pub(in super::super) fn refresh_popup_input_region(
     stack: &gtk::Box,
     input_region: &PopupInputRegionState,
 ) {
-    // Any caller here observed a geometry or visibility change
-    input_region.mark_dirty();
-    let needs_retry = apply_popup_input_region_if_dirty(window, stack, input_region);
-    if needs_retry {
-        // The first refresh can land before GTK considers the window visible
-        // Arm the retry anyway so the next mapped frame can finish the region update
-        ensure_popup_input_region_retry(window, stack, input_region);
-    }
-}
-
-fn ensure_popup_input_region_retry(
-    window: &gtk::ApplicationWindow,
-    stack: &gtk::Box,
-    input_region: &PopupInputRegionState,
-) {
-    // One retry loop is enough to bridge the first map and first real allocation
-    if input_region.retry_armed.replace(true) {
+    if !apply_region(window, stack, input_region) || !window.is_mapped() {
         return;
     }
-
+    // Only a mapped, interactive stack awaiting its first allocation needs a tick
+    if input_region.0.retry.borrow().is_some() {
+        return;
+    }
     let stack = stack.clone();
-    let input_region = input_region.clone();
-
-    window.add_tick_callback(move |window, _| {
-        let needs_retry = apply_popup_input_region_if_dirty(window, &stack, &input_region);
-        if needs_retry {
-            // Keep retrying until the popup surface reports real interactive bounds
+    let state = input_region.clone();
+    let callback = window.add_tick_callback(move |window, _| {
+        if apply_region(window, &stack, &state) {
             gtk::glib::ControlFlow::Continue
         } else {
-            input_region.retry_armed.set(false);
+            state.0.retry.take();
             gtk::glib::ControlFlow::Break
         }
     });
+    input_region.0.retry.replace(Some(callback));
 }
 
-fn apply_popup_input_region_if_dirty(
+fn apply_region(
     window: &gtk::ApplicationWindow,
     stack: &gtk::Box,
     input_region: &PopupInputRegionState,
 ) -> bool {
-    // Skip work when no geometry or visibility changes have been observed
-    if !input_region.take_dirty() {
-        return false;
-    }
-
     let Some(surface) = window.surface() else {
-        // Surface can be unavailable very early in lifecycle
-        input_region.mark_dirty();
+        // Realize and map both apply the region once a surface is available
+        return false;
+    };
+    let width = surface.width();
+    let height = surface.height();
+    let Some(bounds) = input_region.bounds(width, height, popup_stack_has_visible_widgets(stack))
+    else {
         return true;
     };
-
-    let surface_width = surface.width().max(0);
-    let surface_height = surface.height().max(0);
-
-    let has_visible_widgets = popup_stack_has_visible_widgets(stack);
-    if popup_surface_needs_retry(
-        surface_width,
-        surface_height,
-        input_region.allow_click_through(),
-        has_visible_widgets,
-    ) {
-        // First map can run before the layer-shell surface has a usable size
-        // Keep the region dirty until the compositor reports real bounds
-        input_region.mark_dirty();
-        return true;
+    if let Some(region) = input_region.changed_region(bounds) {
+        surface.set_input_region(&region);
+        force_wayland_commit_if_available(&surface);
+        surface.queue_render();
     }
-
-    // Signature includes surface size so monitor/scale changes are detected
-    let (region, signature) = build_popup_input_region(
-        surface_width,
-        surface_height,
-        input_region.allow_click_through(),
-        has_visible_widgets,
-    );
-
-    let unchanged = input_region
-        .last_signature
-        .borrow()
-        .as_ref()
-        .is_some_and(|prev| *prev == signature);
-    if unchanged {
-        // No compositor call is needed when geometry signature did not move
-        return false;
-    }
-
-    // In interactive mode the whole popup surface is reactive
-    // In click-through mode the region stays empty so the compositor ignores it
-    surface.set_input_region(&region);
-    force_wayland_commit_if_available(&surface);
-    // Wayland surface state is pending until the next commit
-    // Queue a redraw so the compositor sees the updated input region promptly
-    surface.queue_render();
-    *input_region.last_signature.borrow_mut() = Some(signature);
     false
 }
 
@@ -181,55 +124,13 @@ fn force_wayland_commit_if_available(surface: &gtk::gdk::Surface) {
     }
 }
 
-const fn popup_surface_needs_retry(
-    surface_width: i32,
-    surface_height: i32,
-    allow_click_through: bool,
-    has_visible_widgets: bool,
-) -> bool {
-    // Interactive popups need a real mapped surface before they can own pointer input
-    !allow_click_through && has_visible_widgets && (surface_width <= 0 || surface_height <= 0)
-}
-
-fn build_popup_input_region(
-    surface_width: i32,
-    surface_height: i32,
-    allow_click_through: bool,
-    has_visible_widgets: bool,
-) -> (cairo::Region, InputRegionSignature) {
-    let region = cairo::Region::create();
-    let reactive_rects =
-        if allow_click_through || !has_visible_widgets || surface_width <= 0 || surface_height <= 0
-        {
-            // Click-through mode should never intercept pointer events
-            // Hidden stacks also keep an empty region so stale hit boxes cannot survive
-            Vec::new()
-        } else {
-            // Interactive popups use the whole mapped surface as their hit region
-            // This avoids stale partial masks that can make action buttons unclickable
-            let rect = cairo::RectangleInt::new(0, 0, surface_width, surface_height);
-            let _ = region.union_rectangle(&rect);
-            vec![rect]
-        };
-
-    (
-        region,
-        InputRegionSignature {
-            surface_width,
-            surface_height,
-            reactive_rects,
-        },
-    )
-}
-
 fn popup_stack_has_visible_widgets(stack: &gtk::Box) -> bool {
     let mut child = stack.first_child();
     while let Some(widget) = child {
-        let next = widget.next_sibling();
         if widget.get_visible() {
             return true;
         }
-        child = next;
+        child = widget.next_sibling();
     }
     false
 }

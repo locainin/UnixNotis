@@ -269,8 +269,8 @@ fn flush_rebuild_places_multiple_pending_dirty_groups_before_kept_group() {
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     list.flush_rebuild();
 
-    list.add_or_update_active(support::notification(2, "Browser"));
-    list.add_or_update_active(support::notification(3, "Editor"));
+    list.add_or_update_active(true, support::notification(2, "Browser"));
+    list.add_or_update_active(true, support::notification(3, "Editor"));
     list.flush_rebuild();
 
     let terminal = list.entries.get(&1).expect("terminal").app_key.clone();
@@ -364,7 +364,7 @@ fn flush_rebuild_batches_new_dirty_groups_before_kept_groups() {
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     list.flush_rebuild();
 
-    list.add_or_update_active(support::notification(2, "Browser"));
+    list.add_or_update_active(true, support::notification(2, "Browser"));
     list.flush_rebuild();
 
     let browser = list.entries.get(&2).expect("browser").app_key.clone();
@@ -418,7 +418,7 @@ fn filtered_group_order_uses_first_occurrence_even_when_hidden() {
     // Replace the matching row while the other group keeps its span
     let mut replacement = support::notification(2, "Browser");
     replacement.generation = 6;
-    list.add_or_update_active(replacement);
+    list.add_or_update_active(true, replacement);
     list.flush_rebuild();
     assert_eq!(list.store.n_items(), 2);
     assert_eq!(
@@ -524,7 +524,7 @@ fn flat_layout_preserves_arrival_order_identity_and_filtering() {
     assert!(!list.needs_rebuild());
     let mut replacement = support::notification(4, "Mail");
     replacement.generation += 1;
-    list.add_or_update_active(replacement);
+    list.add_or_update_active(true, replacement);
     list.flush_rebuild();
     assert!(!list.entries[&4].item.data().group_owns_identity());
     list.set_filter_query("Chat");
@@ -559,7 +559,7 @@ fn grouping_defaults_and_manual_choices_survive_live_edits() {
     assert_eq!(list.entries[&1].item.data().stack_depth, 1);
     let mut replacement = support::notification(1, "Mail");
     replacement.generation = 4;
-    list.add_or_update_active(replacement);
+    list.add_or_update_active(true, replacement);
     assert_eq!(list.entries[&1].item.data().stack_depth, 1);
     list.apply_config(&layout_config("stack_layers = 0"));
     list.flush_rebuild();
@@ -612,7 +612,7 @@ fn flat_list_rebinds_reused_ids_in_the_same_frame() {
     list.mark_closed(key, unixnotis_core::CloseReason::DismissedByUser);
     let mut new = support::notification(3, "Chat");
     new.generation += 1;
-    list.add_or_update_active(new);
+    list.add_or_update_active(true, new);
     list.flush_rebuild();
     let card = list
         .store
