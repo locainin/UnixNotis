@@ -116,21 +116,37 @@ impl UiState {
 
         // Config, generated CSS, and geometry move forward as one accepted snapshot
         let previous = std::mem::replace(&mut self.config, config);
-        // Config can disable pointer handling while a card is still paused
-        self.resume_ineligible_hover_pauses();
+        let old = &previous.popups;
+        let new = &self.config.popups;
+        let pointer_changed = old.allow_click_through != new.allow_click_through;
+        let window_changed = pointer_changed
+            || old.anchor != new.anchor
+            || old.output != new.output
+            || old.margin != new.margin
+            || old.spacing != new.spacing
+            || old.width != new.width;
+        // Disabling pointer handling must not strand an already paused banner
+        if pointer_changed || old.pause_on_hover != new.pause_on_hover {
+            self.resume_ineligible_hover_pauses();
+        }
         debug!("popup config reloaded");
-        self.css
-            .update_theme(theme_paths, self.config.theme.clone());
-        let report = self.css.reload(css::DEFAULT_CSS);
-        super::super::css_reload::log_reload_failures(&report, "config reload");
+        if self
+            .css
+            .update_theme(theme_paths, self.config.theme.clone())
+        {
+            let report = self.css.reload(css::DEFAULT_CSS);
+            super::super::css_reload::log_reload_failures(&report, "config reload");
+        }
         // Desktop entries and icon themes already have dedicated change monitors
         self.refresh_icon_sources_if_needed();
-        apply_popup_config(
-            &self.popup_window,
-            &self.popup_stack,
-            &self.config,
-            &self.popup_input_region,
-        );
+        if window_changed {
+            apply_popup_config(
+                &self.popup_window,
+                &self.popup_stack,
+                &self.config,
+                &self.popup_input_region,
+            );
+        }
         self.refresh_after_config_reload(&previous);
     }
 }
