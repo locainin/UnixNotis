@@ -1,7 +1,10 @@
 //! Shared notification presentation regression tests
 
+mod actions;
+mod build;
+mod identity;
 mod interaction;
-mod presentation;
+mod layout;
 mod support;
 mod text;
 mod visual_contract;

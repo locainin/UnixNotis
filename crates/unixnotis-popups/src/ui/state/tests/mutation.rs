@@ -3,10 +3,9 @@ use gtk::prelude::*;
 use unixnotis_core::{
     hooks, CloseReason, Config, ImageData, NotificationImage, NotificationKey, NotificationView,
 };
-use unixnotis_ui::css::CssManager;
 
 use super::super::{IconCacheEntry, IconResolutionKey, UiState};
-use super::support::theme_paths;
+
 use crate::dbus::UiEvent;
 
 #[gtk::test]
@@ -756,22 +755,9 @@ fn popup_state_with_commands(
     application_id: &str,
     max_visible: usize,
 ) -> (UiState, tokio::sync::mpsc::Receiver<crate::dbus::UiCommand>) {
-    let app = gtk::Application::builder()
-        .application_id(application_id)
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register popup mutation application");
     let mut config = Config::default();
     config.popups.max_visible = max_visible;
-    let root = std::env::temp_dir().join("unixnotis-popup-mutation");
-    let (command_tx, command_rx) = tokio::sync::mpsc::channel(4);
-    let css = CssManager::new_popup(theme_paths(&root), config.theme.clone());
-
-    (
-        UiState::new(&app, config, root.join("config.toml"), command_tx, css),
-        command_rx,
-    )
+    crate::ui::support::popup_state(application_id, config)
 }
 
 fn notification(id: u32, generation: u64, summary: &str) -> NotificationView {

@@ -9,3 +9,7 @@ mod state;
 mod window;
 
 pub use state::UiState;
+
+#[cfg(test)]
+#[path = "tests/support.rs"]
+mod support;

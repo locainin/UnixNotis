@@ -5,8 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use unixnotis_core::{Config, ThemePaths};
-use unixnotis_ui::css::CssManager;
+use unixnotis_core::Config;
 
 use crate::ui::state::UiState;
 
@@ -148,27 +147,7 @@ fn file_icon_rows_keep_the_requested_size_and_cache_small_decodes() {
 }
 
 fn popup_state(application_id: &str) -> UiState {
-    let app = gtk::Application::builder()
-        .application_id(application_id)
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gtk::gio::Cancellable>)
-        .expect("register icon state test application");
-
-    let config = Config::default();
-    let root = std::env::temp_dir().join("unixnotis-popup-icon-state");
-    let (command_tx, _command_rx) = tokio::sync::mpsc::channel(4);
-    let theme_paths = ThemePaths {
-        base_dir: root.clone(),
-        base_css: root.join("base.css"),
-        popup_css: root.join("popup.css"),
-        panel_css: root.join("panel.css"),
-        widgets_css: root.join("widgets.css"),
-        media_css: root.join("media.css"),
-    };
-    let css = CssManager::new_popup(theme_paths, config.theme.clone());
-
-    UiState::new(&app, config, root.join("config.toml"), command_tx, css)
+    crate::ui::support::popup_state(application_id, Config::default()).0
 }
 
 fn icon_notification(icon_name: &str) -> unixnotis_core::NotificationView {

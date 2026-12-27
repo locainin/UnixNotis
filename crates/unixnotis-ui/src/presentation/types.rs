@@ -10,11 +10,6 @@ pub enum NotificationKind {
 
 impl NotificationKind {
     #[must_use]
-    pub fn for_notification(notification: &unixnotis_core::NotificationView) -> Self {
-        super::build::notification_kind(notification)
-    }
-
-    #[must_use]
     pub const fn action_limit(self) -> usize {
         // Two visible actions preserve room for content; remaining actions use overflow
         match self {
@@ -89,13 +84,6 @@ pub struct TrustPresentation {
     pub short_label: Option<String>,
     pub details_label: Option<String>,
     pub reply: ReplyPresentation,
-}
-
-impl TrustPresentation {
-    #[must_use]
-    pub fn for_notification(notification: &unixnotis_core::NotificationView) -> Self {
-        super::build::trust_presentation(notification)
-    }
 }
 
 /// Identity content owned by a group or notification header

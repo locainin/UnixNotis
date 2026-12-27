@@ -1,10 +1,13 @@
 //! Shared notification presentation decisions for popup and panel clients
 
+mod actions;
 mod badges;
 mod build;
 mod confirmation;
 pub mod default_activation;
+mod identity;
 mod interaction;
+mod layout;
 mod text;
 mod types;
 
