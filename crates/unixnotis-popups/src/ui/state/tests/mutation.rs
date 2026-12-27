@@ -464,23 +464,40 @@ fn paused_glib_timer_stays_silent_until_the_saved_remainder_is_resumed() {
 }
 
 #[gtk::test]
-fn replacement_while_paused_gets_fresh_lifetime_and_rejects_stale_leave() {
+fn reused_card_keeps_hover_until_the_current_generation_leaves() {
     let (mut state, _command_rx) =
         popup_state_with_commands("org.unixnotis.PopupHoverReplacement", 1);
-    let (event_tx, _event_rx) = async_channel::bounded(4);
+    let (event_tx, event_rx) = async_channel::bounded(4);
     state.set_popup_event_sender(event_tx);
     let mut original = notification(33, 1, "original");
     original.popup_hide_after_ms = 5_000;
     state.add_popup(original.clone());
-    state.handle_event(UiEvent::PopupHoverChanged(original.key(), true));
+    let root = popup_root(&state, original.id);
+    let motion = root
+        .observe_controllers()
+        .iter::<gtk::glib::Object>()
+        .flatten()
+        .find_map(|controller| controller.downcast::<gtk::EventControllerMotion>().ok())
+        .expect("card motion controller");
+    let next = || {
+        wait_for_ui_event(&event_rx, std::time::Duration::from_millis(500)).expect("hover event")
+    };
+    motion.emit_by_name::<()>("enter", &[&0.0_f64, &0.0_f64]);
+    state.handle_event(next());
     assert!(state.popups[&original.id].hide_timer_is_paused());
 
+    // Draining GTK can also deliver unrelated icon theme changes that force a full rebuild
+    state.icon_sources_dirty.set(false);
     let mut replacement = notification(33, 2, "replacement");
     replacement.popup_hide_after_ms = 7_000;
     state.update_popup(replacement.clone(), true);
-    assert!(!state.popups[&replacement.id].hide_timer_is_paused());
+    assert_eq!(root, popup_root(&state, replacement.id));
+    assert!(state.popups[&replacement.id].hide_timer_is_paused());
 
     state.handle_event(UiEvent::PopupHoverChanged(original.key(), false));
+    assert!(state.popups[&replacement.id].hide_timer_is_paused());
+    motion.emit_by_name::<()>("leave", &[]);
+    state.handle_event(next());
     assert!(!state.popups[&replacement.id].hide_timer_is_paused());
     state.remove_popup_if_generation(replacement.key());
 }

@@ -24,6 +24,7 @@ pub(in crate::ui) struct RenderedPopup {
     progress: Option<gtk::ProgressBar>,
     // The close and hover handlers live as long as this specific GTK tree
     pub(super) key: Rc<Cell<NotificationKey>>,
+    pub(in crate::ui) hover: Option<Rc<Cell<(NotificationKey, bool)>>>,
 }
 
 pub(super) fn build_popup_content(
@@ -68,6 +69,7 @@ pub(super) fn build_popup_content(
     let mut rendered = RenderedPopup {
         widget: grid,
         key: Rc::new(Cell::new(notification.key())),
+        hover: None,
         time: header.time,
         title: None,
         body: None,
