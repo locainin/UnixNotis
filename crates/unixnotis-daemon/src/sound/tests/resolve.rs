@@ -1,9 +1,9 @@
 use super::*;
 use crate::test_support::TempRoot;
-use zbus::zvariant::Value;
+use zbus::wire::Variant;
 
-fn string_value(value: &str) -> OwnedValue {
-    Value::from(value)
+fn string_value(value: &str) -> OwnedVariant {
+    Variant::from(value)
         .try_into()
         .expect("string value should convert")
 }
@@ -152,7 +152,7 @@ fn choose_first_sound_file_filters_extensions_and_sorts_deterministically() {
 #[test]
 fn hint_bool_reads_only_boolean_hints() {
     let mut hints = HashMap::new();
-    hints.insert("suppress-sound".to_string(), OwnedValue::from(true));
+    hints.insert("suppress-sound".to_string(), OwnedVariant::from(true));
     hints.insert("not-bool".to_string(), string_value("true"));
 
     assert_eq!(hint_bool(&hints, "suppress-sound"), Some(true));

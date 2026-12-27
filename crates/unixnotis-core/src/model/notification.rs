@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::{OwnedValue, Type};
+use zbus::wire::{OwnedVariant, Type};
 
 use super::attribution::NotificationAttribution;
 use super::diagnostics::AttributionDiagnostics;
@@ -31,10 +31,10 @@ pub struct NotificationKey {
     PartialEq,
     Eq,
     Type,
-    zbus::zvariant::SerializeDict,
-    zbus::zvariant::DeserializeDict,
+    zbus::wire::SerializeDict,
+    zbus::wire::DeserializeDict,
 )]
-#[zvariant(signature = "dict")]
+#[zbus(signature = "dict")]
 pub struct NotificationCard {
     pub style: Option<String>,
     pub title_lines: Option<u8>,
@@ -80,7 +80,7 @@ pub struct Notification {
     pub inline_reply: InlineReply,
     pub inline_reply_policy: InlineReplyPolicy,
     // Raw hints preserved for storage and downstream consumers
-    pub hints: HashMap<String, OwnedValue>,
+    pub hints: HashMap<String, OwnedVariant>,
     // Derived urgency used for styling and escalation
     pub urgency: Urgency,
     pub category: Option<String>,
@@ -119,7 +119,7 @@ impl Notification {
         // Retained hints are projections of the model and never independent policy inputs
         if self.hints.contains_key("urgency") {
             self.hints
-                .insert("urgency".to_string(), OwnedValue::from(urgency.as_u32()));
+                .insert("urgency".to_string(), OwnedVariant::from(urgency.as_u32()));
         }
     }
 

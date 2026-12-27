@@ -1,4 +1,4 @@
-use zbus::zvariant::{serialized::Context, to_bytes, Type, LE};
+use zbus::wire::{serialized::Context, to_bytes, Type, LE};
 
 use super::{PopupAdmissionView, PopupDeliveryStage};
 
@@ -12,13 +12,13 @@ fn popup_admission_wire_values_remain_stable_and_complete() {
         (PopupAdmissionView::RendererUnavailable, 4),
         (PopupAdmissionView::RendererDisabled, 5),
     ] {
-        let encoded = to_bytes(Context::new_dbus(LE, 0), &admission)
-            .expect("popup admission should serialize");
+        let encoded =
+            to_bytes(Context::new(LE, 0), &admission).expect("popup admission should serialize");
 
         assert_eq!(encoded.bytes(), &[expected]);
     }
 
-    assert_eq!(PopupAdmissionView::signature(), u8::signature());
+    assert_eq!(PopupAdmissionView::SIGNATURE, u8::SIGNATURE);
 }
 
 #[test]
@@ -31,13 +31,13 @@ fn popup_delivery_stage_wire_values_remain_stable_and_complete() {
         (PopupDeliveryStage::Materialized, 4),
         (PopupDeliveryStage::Visible, 5),
     ] {
-        let encoded = to_bytes(Context::new_dbus(LE, 0), &stage)
-            .expect("popup delivery stage should serialize");
+        let encoded =
+            to_bytes(Context::new(LE, 0), &stage).expect("popup delivery stage should serialize");
 
         assert_eq!(encoded.bytes(), &[expected]);
     }
 
-    assert_eq!(PopupDeliveryStage::signature(), u8::signature());
+    assert_eq!(PopupDeliveryStage::SIGNATURE, u8::SIGNATURE);
 }
 
 #[test]

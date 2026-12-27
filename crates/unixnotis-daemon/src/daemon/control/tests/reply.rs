@@ -8,7 +8,7 @@ use futures_util::TryStreamExt;
 use unixnotis_core::{InlineReply, Notification, NotificationImage, Urgency};
 use zbus::fdo::DBusProxy;
 use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::super::ControlServer;
@@ -362,7 +362,7 @@ fn reply_notification(is_resident: bool, sender: &Connection) -> Notification {
             ..InlineReply::default()
         },
         inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
-        hints: HashMap::<String, OwnedValue>::new(),
+        hints: HashMap::<String, OwnedVariant>::new(),
         urgency: Urgency::Normal,
         category: None,
         is_transient: false,
@@ -400,15 +400,12 @@ async fn reply_signal_stream(
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(sender.as_str())
-        .expect("signal sender")
         .path(NOTIFICATIONS_OBJECT_PATH)
-        .expect("notification object path")
         .interface("org.freedesktop.Notifications")
-        .expect("notification interface")
         .member("NotificationReplied")
-        .expect("reply member")
-        .build();
-    MessageStream::for_match_rule(rule, receiver, Some(4))
+        .build()
+        .expect("valid signal match rule");
+    MessageStream::for_match_rule(rule, receiver, std::num::NonZeroUsize::new(4))
         .await
         .expect("reply signal stream")
 }

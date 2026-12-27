@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, ConnectionBuilder};
+use zbus::wire::OwnedVariant;
+use zbus::{connection::Builder as ConnectionBuilder, Connection};
 
 use super::super::constants::MPRIS_PATH;
 use super::super::player::{build_player_state_for_owner, resolve_player_owner, PlayerState};
@@ -155,7 +155,7 @@ impl TestMprisPlayer {
     }
 
     #[zbus(property)]
-    async fn metadata(&self) -> HashMap<String, OwnedValue> {
+    async fn metadata(&self) -> HashMap<String, OwnedVariant> {
         delay_non_status_property(self.slow_non_status).await;
         // The optional payload exercises the raw reply budget without a real player
         let mut metadata = HashMap::new();
@@ -163,7 +163,7 @@ impl TestMprisPlayer {
             let large_value = "x".repeat(self.metadata_bytes);
             metadata.insert(
                 "test:large".to_string(),
-                OwnedValue::try_from(zbus::zvariant::Value::from(large_value.as_str()))
+                OwnedVariant::try_from(zbus::wire::Variant::from(large_value.as_str()))
                     .expect("build large metadata value"),
             );
         }
@@ -171,12 +171,12 @@ impl TestMprisPlayer {
             let art_url = format!("https://example.com/{}", "x".repeat(self.art_url_bytes));
             metadata.insert(
                 "mpris:artUrl".to_string(),
-                OwnedValue::try_from(zbus::zvariant::Value::from(art_url.as_str()))
+                OwnedVariant::try_from(zbus::wire::Variant::from(art_url.as_str()))
                     .expect("build art URL value"),
             );
         }
         if let Some(pid) = self.metadata_pid {
-            metadata.insert("kde:pid".to_string(), OwnedValue::from(pid));
+            metadata.insert("kde:pid".to_string(), OwnedVariant::from(pid));
         }
         metadata
     }
@@ -286,7 +286,6 @@ impl MprisFixture {
         .await;
         // A separate client connection exercises normal bus routing and owner lookup
         let client = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .build()
             .await
             .expect("connect test MPRIS client");
@@ -314,7 +313,7 @@ impl MprisFixture {
         interface
             .get()
             .await
-            .playback_status_changed(interface.signal_context())
+            .playback_status_changed(interface.signal_emitter())
             .await
             .expect("emit playback status change");
     }
@@ -330,7 +329,6 @@ impl MprisFleetFixture {
     pub(in crate::media) async fn start(player_count: usize) -> Self {
         let broker = PrivateBroker::start();
         let client = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .build()
             .await
             .expect("connect fleet test client");
@@ -368,11 +366,8 @@ async fn build_test_player_service(
     let commands = Arc::new(CommandCounts::default());
     // The service exports both MPRIS interfaces at the standard object path
     let server = ConnectionBuilder::address(address)
-        .expect("parse private broker address")
         .name(name)
-        .expect("request test MPRIS name")
         .serve_at(MPRIS_PATH, TestMprisRoot { identity })
-        .expect("register test MPRIS root")
         .serve_at(
             MPRIS_PATH,
             TestMprisPlayer {
@@ -383,7 +378,6 @@ async fn build_test_player_service(
                 slow_non_status,
             },
         )
-        .expect("register test MPRIS player")
         .build()
         .await
         .expect("connect test MPRIS service");

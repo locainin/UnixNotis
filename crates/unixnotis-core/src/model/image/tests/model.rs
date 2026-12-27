@@ -21,8 +21,8 @@ fn image_models_default_to_empty_bounded_payloads() {
 
 #[test]
 fn pixel_bytes_keep_the_dbus_array_encoding() {
-    use zbus::zvariant::{serialized::Context, to_bytes, Type, LE};
-    let context = Context::new_dbus(LE, 0);
+    use zbus::wire::{serialized::Context, to_bytes, Type, LE};
+    let context = Context::new(LE, 0);
     let image = ImageData {
         width: 2,
         height: 1,
@@ -34,7 +34,7 @@ fn pixel_bytes_keep_the_dbus_array_encoding() {
     };
     let reference = (2, 1, 8, true, 8, 4, image.data.clone());
     let bytes = to_bytes(context, &image).expect("serialize pixels");
-    assert_eq!(ImageData::signature().as_str(), "(iiibiiay)");
+    assert_eq!(ImageData::SIGNATURE.to_string(), "(iiibiiay)");
     assert_eq!(
         bytes.bytes(),
         to_bytes(context, &reference).expect("plain array").bytes()

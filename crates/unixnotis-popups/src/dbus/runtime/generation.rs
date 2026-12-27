@@ -52,13 +52,13 @@ impl<'context, 'stream> PopupGenerationContext<'context, 'stream> {
     }
 }
 
-struct GenerationStreams<'proxy> {
+struct GenerationStreams {
     // Each stream belongs to the same verified control owner
-    added: NotificationAddedStream<'proxy>,
-    updated: NotificationUpdatedStream<'proxy>,
-    closed: NotificationClosedStream<'proxy>,
-    gate: PopupGateChangedStream<'proxy>,
-    invalidated: SnapshotInvalidatedStream<'proxy>,
+    added: NotificationAddedStream,
+    updated: NotificationUpdatedStream,
+    closed: NotificationClosedStream,
+    gate: PopupGateChangedStream,
+    invalidated: SnapshotInvalidatedStream,
 }
 
 struct SubscribeError {
@@ -67,10 +67,8 @@ struct SubscribeError {
     source: zbus::Error,
 }
 
-impl GenerationStreams<'_> {
-    async fn subscribe<'proxy>(
-        proxy: &'proxy ControlProxy<'_>,
-    ) -> Result<GenerationStreams<'proxy>, SubscribeError> {
+impl GenerationStreams {
+    async fn subscribe(proxy: &ControlProxy<'_>) -> Result<Self, SubscribeError> {
         // Subscribe in a fixed order so partial setup has a deterministic failure point
         let added = proxy
             .receive_notification_added()
@@ -111,7 +109,7 @@ impl GenerationStreams<'_> {
                 signal: "snapshot_invalidated",
                 source,
             })?;
-        Ok(GenerationStreams {
+        Ok(Self {
             added,
             updated,
             closed,

@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use tracing::{debug, info};
 use unixnotis_core::filesystem::{open_regular_file, ContainedPath};
 use unixnotis_core::{util, Config};
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 use super::{wav::is_safe_pcm_wav, SoundFile, SoundSource};
 
 const MAX_SOUND_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 pub(super) fn resolve_hint_sound(
-    hints: &HashMap<String, OwnedValue>,
+    hints: &HashMap<String, OwnedVariant>,
     allow_file_hints: bool,
     allowed_dirs: &[PathBuf],
 ) -> Option<SoundSource> {
@@ -73,7 +73,7 @@ pub(super) fn resolve_allowed_file_hint_dirs(
         .collect()
 }
 
-pub(super) fn hint_bool(hints: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
+pub(super) fn hint_bool(hints: &HashMap<String, OwnedVariant>, key: &str) -> Option<bool> {
     // Borrowed conversion avoids cloning large values
     hints.get(key).and_then(|value| bool::try_from(value).ok())
 }
@@ -209,7 +209,7 @@ fn has_safe_hint_format(path: &Path, file: &fs::File, file_len: u64) -> bool {
     extension.eq_ignore_ascii_case("wav") && is_safe_pcm_wav(file, file_len)
 }
 
-fn hint_string(hints: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn hint_string(hints: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     // Clone only the selected hint value so unrelated hint payload is untouched
     hints
         .get(key)

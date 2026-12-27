@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
-use zbus::zvariant::Type;
+use zbus::wire::Type;
 
 /// Panel visibility actions sent to the UI
 #[derive(Debug, Copy, Clone, Serialize_repr, Deserialize_repr, Type)]

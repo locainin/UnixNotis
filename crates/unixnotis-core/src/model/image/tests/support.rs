@@ -1,7 +1,7 @@
-use zbus::zvariant::{OwnedValue, Structure, Value};
+use zbus::wire::{OwnedVariant, Structure, Variant};
 
-pub(in crate::model::image) fn string_value(value: &str) -> OwnedValue {
-    Value::from(value)
+pub(in crate::model::image) fn string_value(value: &str) -> OwnedVariant {
+    Variant::from(value)
         .try_into()
         .expect("string value should convert")
 }
@@ -14,7 +14,7 @@ pub(in crate::model::image) fn image_data_value(
     bits_per_sample: i32,
     channels: i32,
     data: Vec<u8>,
-) -> OwnedValue {
+) -> OwnedVariant {
     // Notification image-data is the standard (iiibiiay) D-Bus structure
     let structure = Structure::from((
         width,
@@ -25,7 +25,7 @@ pub(in crate::model::image) fn image_data_value(
         channels,
         data,
     ));
-    Value::from(structure)
+    Variant::from(structure)
         .try_into()
         .expect("image structure should convert")
 }

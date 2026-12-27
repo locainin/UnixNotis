@@ -1,9 +1,9 @@
 use super::Urgency;
-use zbus::zvariant::{serialized::Context, to_bytes, OwnedValue, Type, LE};
+use zbus::wire::{serialized::Context, to_bytes, OwnedVariant, Type, LE};
 
 #[test]
 fn urgency_wire_values_use_their_declared_one_byte_signature() {
-    let context = Context::new_dbus(LE, 0);
+    let context = Context::new(LE, 0);
 
     for (urgency, discriminant) in [
         (Urgency::Low, 0_u8),
@@ -11,7 +11,7 @@ fn urgency_wire_values_use_their_declared_one_byte_signature() {
         (Urgency::Critical, 2),
     ] {
         let encoded = to_bytes(context, &urgency).expect("serialize urgency");
-        assert_eq!(Urgency::signature(), u8::signature());
+        assert_eq!(Urgency::SIGNATURE, u8::SIGNATURE);
         assert_eq!(encoded.bytes(), &[discriminant]);
         let decoded: Urgency = encoded.deserialize().expect("deserialize urgency").0;
         assert_eq!(decoded, urgency);
@@ -20,7 +20,7 @@ fn urgency_wire_values_use_their_declared_one_byte_signature() {
 
 #[test]
 fn urgency_wire_values_reject_unknown_discriminants() {
-    let context = Context::new_dbus(LE, 0);
+    let context = Context::new(LE, 0);
     let encoded = to_bytes(context, &u8::MAX).expect("serialize unknown urgency byte");
 
     assert!(encoded.deserialize::<Urgency>().is_err());
@@ -30,15 +30,15 @@ fn urgency_wire_values_reject_unknown_discriminants() {
 fn urgency_hint_maps_known_values_to_protocol_urgency() {
     // Clients commonly send either byte or wider integer urgency hints
     assert_eq!(
-        Urgency::from_hint(Some(&OwnedValue::from(0_u8))),
+        Urgency::from_hint(Some(&OwnedVariant::from(0_u8))),
         Urgency::Low
     );
     assert_eq!(
-        Urgency::from_hint(Some(&OwnedValue::from(1_u8))),
+        Urgency::from_hint(Some(&OwnedVariant::from(1_u8))),
         Urgency::Normal
     );
     assert_eq!(
-        Urgency::from_hint(Some(&OwnedValue::from(2_u32))),
+        Urgency::from_hint(Some(&OwnedVariant::from(2_u32))),
         Urgency::Critical
     );
 }
@@ -47,11 +47,11 @@ fn urgency_hint_maps_known_values_to_protocol_urgency() {
 fn urgency_hint_defaults_unknown_or_missing_values_to_normal() {
     assert_eq!(Urgency::from_hint(None), Urgency::Normal);
     assert_eq!(
-        Urgency::from_hint(Some(&OwnedValue::from(9_u32))),
+        Urgency::from_hint(Some(&OwnedVariant::from(9_u32))),
         Urgency::Normal
     );
     assert_eq!(
-        Urgency::from_hint(Some(&OwnedValue::from(true))),
+        Urgency::from_hint(Some(&OwnedVariant::from(true))),
         Urgency::Normal
     );
 }

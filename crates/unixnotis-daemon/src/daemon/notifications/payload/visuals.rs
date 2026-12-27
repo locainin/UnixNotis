@@ -14,7 +14,7 @@ use unixnotis_core::{
     DEFAULT_ICON_ASSET_MAX_WIDTH,
 };
 use url::Url;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 use crate::daemon::identity::DesktopIdentityIndex;
 
@@ -38,7 +38,7 @@ pub(in crate::daemon::notifications) enum SenderVisualRole {
 fn is_communication(
     attribution: &NotificationAttribution,
     index: &DesktopIdentityIndex,
-    hints: &HashMap<String, OwnedValue>,
+    hints: &HashMap<String, OwnedVariant>,
     actions: &[String],
 ) -> bool {
     // Communication metadata selects a presentation slot without authenticating the application
@@ -73,7 +73,7 @@ fn is_communication(
 pub(in crate::daemon::notifications) fn sender_visual_role(
     attribution: &NotificationAttribution,
     index: &DesktopIdentityIndex,
-    hints: &HashMap<String, OwnedValue>,
+    hints: &HashMap<String, OwnedVariant>,
     actions: &[String],
     app_icon: &str,
 ) -> SenderVisualRole {

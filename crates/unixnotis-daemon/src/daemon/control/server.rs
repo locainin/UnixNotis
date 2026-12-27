@@ -7,7 +7,7 @@ use unixnotis_core::{
     NotificationView, PanelDebugLevel, PanelRequest, PopupCandidate, PopupGateState, UiHealth,
 };
 use zbus::message::Header;
-use zbus::{interface, SignalContext};
+use zbus::{interface, object_server::SignalEmitter};
 
 use crate::daemon::{auth, to_fdo_error, DaemonState};
 
@@ -366,21 +366,21 @@ impl ControlServer {
 
     #[zbus(signal)]
     pub(crate) async fn notification_added(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         generation: u64,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub(crate) async fn notification_updated(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         generation: u64,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub(crate) async fn notification_closed(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         generation: u64,
         reason: CloseReason,
@@ -388,30 +388,30 @@ impl ControlServer {
 
     #[zbus(signal)]
     pub(crate) async fn state_changed(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         state: ControlState,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub(crate) async fn popup_gate_changed(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         gate: PopupGateState,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
-    pub(crate) async fn snapshot_invalidated(ctx: &SignalContext<'_>) -> zbus::Result<()>;
+    pub(crate) async fn snapshot_invalidated(ctx: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// Emitted when inhibitor state toggles or count changes
     #[zbus(signal)]
     pub(crate) async fn inhibitors_changed(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         active: bool,
         count: u32,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub(crate) async fn panel_requested(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         request: PanelRequest,
     ) -> zbus::Result<()>;
 }

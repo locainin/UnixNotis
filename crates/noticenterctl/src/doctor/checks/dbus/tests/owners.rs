@@ -1,6 +1,6 @@
 use crate::doctor::report::DoctorSeverity;
 use unixnotis_core::{CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME};
-use zbus::ConnectionBuilder;
+use zbus::connection::Builder as ConnectionBuilder;
 
 use super::super::inspect_bus_connection;
 use super::support::{check_ids, connect, control_server, run_async, PrivateBroker, TestControl};
@@ -33,9 +33,7 @@ fn notification_owner_without_control_owner_keeps_control_failure_last() {
     run_async(async {
         let broker = PrivateBroker::start();
         let _notifications = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .name(NOTIFICATIONS_BUS_NAME)
-            .expect("request notification bus name")
             .build()
             .await
             .expect("connect notification service");
@@ -86,18 +84,13 @@ fn different_owners_preserve_the_shared_owner_error_and_check_order() {
     run_async(async {
         let broker = PrivateBroker::start();
         let _control = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .name(CONTROL_BUS_NAME)
-            .expect("request control bus name")
             .serve_at(CONTROL_OBJECT_PATH, TestControl { deny_state: false })
-            .expect("register test control interface")
             .build()
             .await
             .expect("connect control service");
         let _notifications = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .name(NOTIFICATIONS_BUS_NAME)
-            .expect("request notification bus name")
             .build()
             .await
             .expect("connect separate notification service");

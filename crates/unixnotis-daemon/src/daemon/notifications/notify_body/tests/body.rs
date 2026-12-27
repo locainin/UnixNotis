@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::wire::{OwnedVariant, Variant};
 use zbus::Message;
 
 use super::super::{preflight_notify, PreflightError};
@@ -22,10 +22,8 @@ fn ordinary_notify_body_passes_structural_preflight() {
 
 #[test]
 fn notify_method_with_the_wrong_body_signature_is_rejected() {
-    let message = Message::method("/org/freedesktop/Notifications", "Notify")
-        .expect("method builder")
+    let message = Message::method_call("/org/freedesktop/Notifications", "Notify")
         .interface("org.freedesktop.Notifications")
-        .expect("notification interface")
         .build(&("only-one-field",))
         .expect("wrong-signature message");
 
@@ -54,10 +52,10 @@ fn cumulative_string_budget_accepts_its_exact_limit() {
         .map(|index| {
             // Hint keys consume 38 bytes, so one shorter value keeps the total at 64 KiB
             let first_length = if index == 0 { 2_010 } else { 2_048 };
-            let values = Value::from(vec!["h".repeat(first_length), "h".repeat(2_048)]);
+            let values = Variant::from(vec!["h".repeat(first_length), "h".repeat(2_048)]);
             (
                 format!("h{index}"),
-                OwnedValue::try_from(values).expect("owned exact-budget strings"),
+                OwnedVariant::try_from(values).expect("owned exact-budget strings"),
             )
         })
         .collect();

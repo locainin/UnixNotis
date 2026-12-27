@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use unixnotis_core::{
     ControlState, UiHealth, CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME,
 };
-use zbus::ConnectionBuilder;
+use zbus::connection::Builder as ConnectionBuilder;
 
 static NEXT_BROKER: AtomicUsize = AtomicUsize::new(0);
 
@@ -111,7 +111,6 @@ pub(super) fn run_async(future: impl std::future::Future<Output = ()>) {
 
 pub(super) async fn connect(address: &str) -> zbus::Connection {
     ConnectionBuilder::address(address)
-        .expect("parse private broker address")
         .build()
         .await
         .expect("connect to private broker")
@@ -123,11 +122,8 @@ pub(super) async fn control_server(
     own_notifications: bool,
 ) -> zbus::Connection {
     let connection = ConnectionBuilder::address(address)
-        .expect("parse private broker address")
         .name(CONTROL_BUS_NAME)
-        .expect("request control bus name")
         .serve_at(CONTROL_OBJECT_PATH, TestControl { deny_state })
-        .expect("register test control interface")
         .build()
         .await
         .expect("connect test control service");

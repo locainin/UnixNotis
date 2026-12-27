@@ -1,6 +1,6 @@
 //! Checked byte cursor with D-Bus alignment and primitive readers
 
-use zbus::zvariant::Endian;
+use zbus::wire::Endian;
 
 use super::limits::{PreflightError, StringBudget};
 

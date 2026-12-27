@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 use super::constants::{
     MAX_METADATA_ENTRIES, MAX_MPRIS_PROPERTY_REPLY_BYTES, MPRIS_PROPERTY_TIMEOUT_MS,
@@ -44,7 +44,7 @@ pub(in crate::media) async fn fetch_media_info(state: &PlayerState) -> Option<Me
     }
     let timeout = std::time::Duration::from_millis(MPRIS_PROPERTY_TIMEOUT_MS);
     let (metadata, playback_status, can_play, can_pause, can_next, can_prev) = tokio::join!(
-        bounded_property::<HashMap<String, OwnedValue>>(
+        bounded_property::<HashMap<String, OwnedVariant>>(
             &state.property_calls,
             super::constants::MPRIS_PLAYER,
             "Metadata",
@@ -139,7 +139,7 @@ pub(in crate::media) async fn fetch_media_info(state: &PlayerState) -> Option<Me
     })
 }
 
-/// Check the raw reply body before asking zvariant to allocate dynamic values
+/// Check the raw reply body before asking zbus to allocate dynamic values
 pub(super) async fn bounded_property<T>(
     proxy: &Proxy<'static>,
     interface: &str,
@@ -147,7 +147,7 @@ pub(super) async fn bounded_property<T>(
     timeout: std::time::Duration,
 ) -> PropertyRead<T>
 where
-    T: TryFrom<OwnedValue>,
+    T: TryFrom<OwnedVariant>,
 {
     let reply =
         match tokio::time::timeout(timeout, proxy.call_method("Get", &(interface, property))).await
@@ -159,7 +159,7 @@ where
     if !property_reply_body_allowed(reply.body().len()) {
         return PropertyRead::Oversize;
     }
-    let Ok(value) = reply.body().deserialize::<OwnedValue>() else {
+    let Ok(value) = reply.body().deserialize::<OwnedVariant>() else {
         return PropertyRead::Invalid;
     };
     match T::try_from(value) {
@@ -189,7 +189,7 @@ pub(super) fn bound_string(value: &str, max_bytes: usize) -> String {
     trimmed[..end].to_string()
 }
 
-pub(super) fn metadata_string(map: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+pub(super) fn metadata_string(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     let value = map.get(key)?;
     let owned = value.try_clone().ok()?;
     String::try_from(owned).ok()
@@ -203,7 +203,7 @@ pub(in crate::media) fn is_plasma_browser_bridge(bus_name: &str) -> bool {
             .is_some_and(|suffix| suffix.starts_with('.'))
 }
 
-pub(super) fn metadata_pid(map: &HashMap<String, OwnedValue>, key: &str) -> Option<u32> {
+pub(super) fn metadata_pid(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<u32> {
     // Zero and negative values do not identify a live process
     let value = map.get(key)?;
     let owned = value.try_clone().ok()?;
@@ -214,7 +214,7 @@ pub(super) fn metadata_pid(map: &HashMap<String, OwnedValue>, key: &str) -> Opti
     u32::try_from(owned).ok().filter(|pid| *pid != 0)
 }
 
-pub(super) fn metadata_artist(map: &HashMap<String, OwnedValue>) -> Option<String> {
+pub(super) fn metadata_artist(map: &HashMap<String, OwnedVariant>) -> Option<String> {
     let value = map.get("xesam:artist")?;
     let artists_value = value.try_clone().ok()?;
     if let Ok(artists) = Vec::<String>::try_from(artists_value) {

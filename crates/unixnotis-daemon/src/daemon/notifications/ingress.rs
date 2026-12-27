@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
+use zbus::message::Header;
 use zbus::names::{InterfaceName, MemberName};
-use zbus::object_server::{DispatchResult, Interface, SignalContext};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::object_server::{DispatchResult, Interface, SignalEmitter};
+use zbus::wire::{OwnedVariant, Variant};
 use zbus::{Connection, Message, ObjectServer};
 
 use super::notify_body::{preflight_notify, PreflightError, MAX_NOTIFY_WIRE_BODY_BYTES};
@@ -33,30 +34,56 @@ impl Interface for NotificationIngress {
         self.inner.spawn_tasks_for_methods()
     }
 
-    async fn get(&self, property_name: &str) -> Option<zbus::fdo::Result<OwnedValue>> {
-        self.inner.get(property_name).await
+    async fn get(
+        &self,
+        property_name: &str,
+        server: &ObjectServer,
+        connection: &Connection,
+        header: Option<&Header<'_>>,
+        emitter: &SignalEmitter<'_>,
+    ) -> Option<Result<OwnedVariant, zbus::BoxDBusError>> {
+        self.inner
+            .get(property_name, server, connection, header, emitter)
+            .await
     }
 
-    async fn get_all(&self) -> zbus::fdo::Result<HashMap<String, OwnedValue>> {
-        self.inner.get_all().await
+    async fn get_all(
+        &self,
+        server: &ObjectServer,
+        connection: &Connection,
+        header: Option<&Header<'_>>,
+        emitter: &SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<HashMap<String, OwnedVariant>> {
+        self.inner
+            .get_all(server, connection, header, emitter)
+            .await
     }
 
     fn set<'call>(
         &'call self,
         property_name: &'call str,
-        value: &'call Value<'_>,
-        context: &'call SignalContext<'_>,
+        value: &'call Variant<'_>,
+        server: &'call ObjectServer,
+        connection: &'call Connection,
+        header: Option<&'call Header<'_>>,
+        emitter: &'call SignalEmitter<'_>,
     ) -> DispatchResult<'call> {
-        self.inner.set(property_name, value, context)
+        self.inner
+            .set(property_name, value, server, connection, header, emitter)
     }
 
     async fn set_mut(
         &mut self,
         property_name: &str,
-        value: &Value<'_>,
-        context: &SignalContext<'_>,
-    ) -> Option<zbus::fdo::Result<()>> {
-        self.inner.set_mut(property_name, value, context).await
+        value: &Variant<'_>,
+        server: &ObjectServer,
+        connection: &Connection,
+        header: Option<&Header<'_>>,
+        emitter: &SignalEmitter<'_>,
+    ) -> Option<Result<(), zbus::BoxDBusError>> {
+        self.inner
+            .set_mut(property_name, value, server, connection, header, emitter)
+            .await
     }
 
     fn call<'call>(

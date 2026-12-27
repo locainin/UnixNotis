@@ -1,7 +1,7 @@
 use super::super::{ImageData, NotificationImage, NotificationVisualRole, MAX_IMAGE_BYTES};
 use super::{image_data_value, string_value};
 use std::collections::HashMap;
-use zbus::zvariant::{OwnedValue, Structure, Value};
+use zbus::wire::{OwnedVariant, Structure, Variant};
 
 #[test]
 fn embedded_image_data_is_retained_as_content() {
@@ -102,7 +102,9 @@ fn desktop_entry_is_retained_only_as_a_bounded_branding_hint() {
 #[test]
 fn parse_image_data_rejects_wrong_structure() {
     let wrong = Structure::from((1_i32, 1_i32));
-    let wrong: OwnedValue = Value::from(wrong).try_into().expect("structure conversion");
+    let wrong: OwnedVariant = Variant::from(wrong)
+        .try_into()
+        .expect("structure conversion");
     assert!(NotificationImage::parse_image_data(&wrong).is_none());
 }
 
@@ -135,7 +137,7 @@ fn parse_image_data_enforces_the_exact_raw_byte_boundary() {
 
 #[test]
 fn array_to_bytes_rejects_empty_payloads() {
-    let value = Value::from(Vec::<u8>::new());
+    let value = Variant::from(Vec::<u8>::new());
 
     assert!(NotificationImage::array_to_bytes(&value).is_none());
 }

@@ -2,9 +2,9 @@ use super::*;
 use crate::sound::SoundFile;
 use crate::system_tools::routing::use_fake_tool_bin;
 use crate::test_support::{install_fake_canberra, TempRoot};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::wire::{OwnedVariant, Variant};
 
-async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, OwnedValue>) {
+async fn play_until_accepted(sound: &SoundSettings, hints: &HashMap<String, OwnedVariant>) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if sound.play_from_hints(hints) {
@@ -30,11 +30,11 @@ fn settings(backend: SoundBackend) -> SoundSettings {
     }
 }
 
-fn suppress_sound_hints(value: bool) -> HashMap<String, OwnedValue> {
+fn suppress_sound_hints(value: bool) -> HashMap<String, OwnedVariant> {
     let mut hints = HashMap::new();
     hints.insert(
         "suppress-sound".to_string(),
-        Value::from(value)
+        Variant::from(value)
             .try_into()
             .expect("bool hint should convert"),
     );
@@ -49,10 +49,10 @@ fn last_played_is_set(settings: &SoundSettings) -> bool {
         .is_some()
 }
 
-fn sound_name_hints(name: &str) -> HashMap<String, OwnedValue> {
+fn sound_name_hints(name: &str) -> HashMap<String, OwnedVariant> {
     HashMap::from([(
         "sound-name".to_string(),
-        Value::from(name)
+        Variant::from(name)
             .try_into()
             .expect("sound name should convert"),
     )])

@@ -1,7 +1,7 @@
 //! D-Bus caller credentials used by authorization checks
 
 use zbus::names::BusName;
-use zbus::zvariant::{DeserializeDict, Type};
+use zbus::wire::{DeserializeDict, Type};
 use zbus::{proxy, Connection};
 
 use crate::daemon::to_fdo_error;
@@ -11,14 +11,14 @@ use crate::daemon::to_fdo_error;
 /// zbus 4 omits the optional `ProcessFD` field from its built-in type, so this
 /// local view keeps that stable process handle without changing the wire format
 #[derive(Debug, Default, DeserializeDict, Type)]
-#[zvariant(signature = "a{sv}")]
+#[zbus(signature = "a{sv}")]
 pub(super) struct CallerCredentials {
-    #[zvariant(rename = "UnixUserID")]
+    #[zbus(rename = "UnixUserID")]
     pub(super) unix_user_id: Option<u32>,
     #[cfg(unix)]
-    #[zvariant(rename = "ProcessFD")]
-    pub(super) process_fd: Option<zbus::zvariant::OwnedFd>,
-    #[zvariant(rename = "ProcessID")]
+    #[zbus(rename = "ProcessFD")]
+    pub(super) process_fd: Option<zbus::wire::OwnedFd>,
+    #[zbus(rename = "ProcessID")]
     pub(super) process_id: Option<u32>,
 }
 
@@ -28,7 +28,7 @@ impl CallerCredentials {
     }
 
     #[cfg(unix)]
-    pub(super) const fn process_fd(&self) -> Option<&zbus::zvariant::OwnedFd> {
+    pub(super) const fn process_fd(&self) -> Option<&zbus::wire::OwnedFd> {
         self.process_fd.as_ref()
     }
 

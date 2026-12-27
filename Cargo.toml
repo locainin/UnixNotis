@@ -43,7 +43,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "time"] }
 url = "2"
 wait-timeout = "0.2"
-zbus = { version = "4", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 
 gio = "0.21"
 gdk4-wayland = { version = "0.10.3", features = ["v4_18"] }

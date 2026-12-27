@@ -185,8 +185,8 @@ impl DaemonEventPublisher {
 }
 
 async fn publish_both_closes(
-    notification_context: &zbus::SignalContext<'_>,
-    control_context: &zbus::SignalContext<'_>,
+    notification_context: &zbus::object_server::SignalEmitter<'_>,
+    control_context: &zbus::object_server::SignalEmitter<'_>,
     key: NotificationKey,
     reason: CloseReason,
 ) -> zbus::Result<()> {

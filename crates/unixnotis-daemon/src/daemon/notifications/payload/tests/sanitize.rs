@@ -40,14 +40,14 @@ fn parse_actions_reserves_capacity_for_complete_pairs_only() {
 
 #[test]
 fn sanitize_hints_drops_untrusted_and_bounds_strings() {
-    let mut hints = HashMap::<String, OwnedValue>::new();
-    hints.insert("transient".to_string(), OwnedValue::from(true));
-    hints.insert("urgency".to_string(), OwnedValue::from(9u32));
+    let mut hints = HashMap::<String, OwnedVariant>::new();
+    hints.insert("transient".to_string(), OwnedVariant::from(true));
+    hints.insert("urgency".to_string(), OwnedVariant::from(9u32));
     hints.insert(
         "sound-name".to_string(),
         string_to_owned_value(&"n".repeat(5000)).expect("sound-name"),
     );
-    hints.insert("image-data".to_string(), OwnedValue::from(123u32));
+    hints.insert("image-data".to_string(), OwnedVariant::from(123u32));
     hints.insert(
         "x-custom".to_string(),
         string_to_owned_value("custom").expect("custom"),
@@ -77,5 +77,5 @@ fn owned_to_string_accepts_only_string_values() {
         owned_to_string(&string_to_owned_value("sound").expect("string")).as_deref(),
         Some("sound")
     );
-    assert_eq!(owned_to_string(&OwnedValue::from(7u32)), None);
+    assert_eq!(owned_to_string(&OwnedVariant::from(7u32)), None);
 }

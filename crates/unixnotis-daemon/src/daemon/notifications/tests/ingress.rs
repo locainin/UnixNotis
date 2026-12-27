@@ -3,8 +3,8 @@ use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::time::Duration;
 
-use zbus::zvariant::{OwnedValue, SerializeValue, Structure, Value};
-use zbus::{Connection, Message};
+use zbus::wire::{as_variant, OwnedVariant, Structure, Variant};
+use zbus::{Connection, DBusError, Message};
 
 use super::super::notify_body::MAX_NOTIFY_WIRE_IMAGE_BYTES;
 use super::{
@@ -47,11 +47,9 @@ fn unix_file_descriptors_are_rejected_only_for_notify_calls() {
 #[test]
 fn raw_message_header_exposes_attached_unix_file_descriptor_count() {
     let file = std::fs::File::open("/dev/null").expect("open descriptor fixture");
-    let descriptor = zbus::zvariant::Fd::from(file.as_fd());
-    let message = zbus::Message::method(NOTIFICATIONS_OBJECT_PATH, "Notify")
-        .expect("method builder")
+    let descriptor = zbus::wire::Fd::from(file.as_fd());
+    let message = zbus::Message::method_call(NOTIFICATIONS_OBJECT_PATH, "Notify")
         .interface(NOTIFICATIONS_INTERFACE)
-        .expect("notification interface")
         .build(&(descriptor,))
         .expect("descriptor-bearing message");
 
@@ -79,10 +77,8 @@ async fn oversized_action_array_is_rejected_before_notify_deserialization() {
 async fn under_wire_limit_tiny_action_flood_never_reaches_typed_notify() {
     let (state, client) = notification_ingress().await;
     let actions = (0..20_000).map(|_| "a".to_string()).collect::<Vec<_>>();
-    let probe = zbus::Message::method(NOTIFICATIONS_OBJECT_PATH, "Notify")
-        .expect("method builder")
+    let probe = zbus::Message::method_call(NOTIFICATIONS_OBJECT_PATH, "Notify")
         .interface(NOTIFICATIONS_INTERFACE)
-        .expect("notification interface")
         .build(&(
             "app",
             0_u32,
@@ -90,7 +86,7 @@ async fn under_wire_limit_tiny_action_flood_never_reaches_typed_notify() {
             "summary",
             "",
             &actions,
-            HashMap::<String, OwnedValue>::new(),
+            HashMap::<String, OwnedVariant>::new(),
             0_i32,
         ))
         .expect("action flood probe");
@@ -103,10 +99,10 @@ async fn under_wire_limit_tiny_action_flood_never_reaches_typed_notify() {
 async fn oversized_hint_map_is_rejected_before_notify_deserialization() {
     let (state, client) = notification_ingress().await;
     let mut hints = HashMap::new();
-    let value = Value::from("h".repeat(MAX_NOTIFY_WIRE_BODY_BYTES + 1));
+    let value = Variant::from("h".repeat(MAX_NOTIFY_WIRE_BODY_BYTES + 1));
     hints.insert(
         "category".to_string(),
-        OwnedValue::try_from(value).expect("owned hint string"),
+        OwnedVariant::try_from(value).expect("owned hint string"),
     );
 
     assert_oversized_notify_rejected(&state, &client, Vec::new(), hints, String::new()).await;
@@ -172,7 +168,7 @@ async fn native_image_within_retained_limit_reaches_the_notification_model() {
 #[tokio::test]
 async fn bounded_unknown_variant_does_not_break_notification_delivery() {
     let (state, client) = notification_ingress().await;
-    let hints = HashMap::from([("sender-pid".to_string(), OwnedValue::from(42_u32))]);
+    let hints = HashMap::from([("sender-pid".to_string(), OwnedVariant::from(42_u32))]);
     let reply = send_owned_hints_notification(&state, &client, hints)
         .await
         .expect("bounded unknown hint should be ignored");
@@ -186,11 +182,11 @@ async fn bounded_unknown_variant_does_not_break_notification_delivery() {
 async fn supported_wire_hints_keep_text_boolean_and_both_urgency_types() {
     let (state, client) = notification_ingress().await;
     let category =
-        OwnedValue::try_from(Value::from("im.received")).expect("owned category hint string");
+        OwnedVariant::try_from(Variant::from("im.received")).expect("owned category hint string");
     let first_hints = HashMap::from([
         ("category".to_string(), category),
-        ("transient".to_string(), OwnedValue::from(true)),
-        ("urgency".to_string(), OwnedValue::from(2_u8)),
+        ("transient".to_string(), OwnedVariant::from(true)),
+        ("urgency".to_string(), OwnedVariant::from(2_u8)),
     ]);
     let first_reply = send_owned_hints_notification(&state, &client, first_hints)
         .await
@@ -199,7 +195,7 @@ async fn supported_wire_hints_keep_text_boolean_and_both_urgency_types() {
         .body()
         .deserialize::<u32>()
         .expect("first notification id");
-    let second_hints = HashMap::from([("urgency".to_string(), OwnedValue::from(1_u32))]);
+    let second_hints = HashMap::from([("urgency".to_string(), OwnedVariant::from(1_u32))]);
     let second_reply = send_owned_hints_notification(&state, &client, second_hints)
         .await
         .expect("supported integer urgency hints should reach the typed interface");
@@ -244,7 +240,7 @@ async fn claimed_communication_desktop_entry_keeps_wire_avatar_untrusted() {
     let hints = HashMap::from([
         (
             "desktop-entry".to_string(),
-            OwnedValue::try_from(Value::from("ORG.EXAMPLE.CHAT.DESKTOP"))
+            OwnedVariant::try_from(Variant::from("ORG.EXAMPLE.CHAT.DESKTOP"))
                 .expect("desktop-entry hint"),
         ),
         (
@@ -315,7 +311,7 @@ async fn claimed_noncommunication_desktop_entry_keeps_wire_image_as_content() {
     let hints = HashMap::from([
         (
             "desktop-entry".to_string(),
-            OwnedValue::try_from(Value::from("example-viewer.desktop"))
+            OwnedVariant::try_from(Variant::from("example-viewer.desktop"))
                 .expect("desktop-entry hint"),
         ),
         (
@@ -382,18 +378,18 @@ async fn image_hint_aliases_follow_standard_precedence_independent_of_wire_order
 async fn supported_hint_with_wrong_signature_is_rejected_without_daemon_failure() {
     let (state, client) = notification_ingress().await;
     let invalid_hints = [
-        HashMap::from([("category".to_string(), OwnedValue::from(true))]),
+        HashMap::from([("category".to_string(), OwnedVariant::from(true))]),
         HashMap::from([(
             "transient".to_string(),
-            OwnedValue::try_from(Value::from("yes")).expect("owned boolean mismatch"),
+            OwnedVariant::try_from(Variant::from("yes")).expect("owned boolean mismatch"),
         )]),
         HashMap::from([(
             "urgency".to_string(),
-            OwnedValue::try_from(Value::from("high")).expect("owned urgency mismatch"),
+            OwnedVariant::try_from(Variant::from("high")).expect("owned urgency mismatch"),
         )]),
         HashMap::from([(
             "image-data".to_string(),
-            OwnedValue::try_from(Value::from("pixels")).expect("owned image mismatch"),
+            OwnedVariant::try_from(Variant::from("pixels")).expect("owned image mismatch"),
         )]),
     ];
 
@@ -432,7 +428,7 @@ async fn bounded_notify_body_reaches_the_typed_interface() {
         "summary",
         "bounded body",
         Vec::<String>::new(),
-        HashMap::<String, OwnedValue>::new(),
+        HashMap::<String, OwnedVariant>::new(),
         0_i32,
     );
 
@@ -518,7 +514,10 @@ async fn close_method_error(
         .await
         .expect_err("non-closable notification should return a D-Bus error");
     match error {
-        zbus::Error::MethodError(name, message, _reply) => (name.to_string(), message),
+        zbus::Error::FDO(error) => (
+            error.name().to_string(),
+            error.description().map(str::to_owned),
+        ),
         other => panic!("expected a D-Bus method error, got {other:?}"),
     }
 }
@@ -540,7 +539,7 @@ async fn send_image_notification(
         4_i32,
         vec![0_u8; image_bytes],
     );
-    let hints = HashMap::from([("image-data", SerializeValue(&image))]);
+    let hints = HashMap::from([("image-data", as_variant::Serialize(&image))]);
     let payload = (
         "app",
         0_u32,
@@ -558,7 +557,7 @@ async fn send_image_notification(
 async fn send_owned_hints_notification(
     state: &crate::daemon::DaemonState,
     client: &Connection,
-    hints: HashMap<String, OwnedValue>,
+    hints: HashMap<String, OwnedVariant>,
 ) -> zbus::Result<Message> {
     send_notification_with_hints(state, client, "app", "", hints).await
 }
@@ -568,7 +567,7 @@ async fn send_notification_with_hints(
     client: &Connection,
     app_name: &str,
     app_icon: &str,
-    hints: HashMap<String, OwnedValue>,
+    hints: HashMap<String, OwnedVariant>,
 ) -> zbus::Result<Message> {
     let payload = (
         app_name,
@@ -587,7 +586,7 @@ async fn send_notification_with_hints(
 async fn send_notify(
     state: &crate::daemon::DaemonState,
     client: &Connection,
-    payload: &(impl serde::Serialize + zbus::zvariant::DynamicType + Sync),
+    payload: &(impl serde::Serialize + zbus::wire::DynamicType + Sync),
 ) -> zbus::Result<Message> {
     let destination = state
         .connection()
@@ -608,16 +607,16 @@ async fn send_notify(
     .expect("Notify response timed out")
 }
 
-fn owned_rgba_pixel(data: [u8; 4]) -> OwnedValue {
+fn owned_rgba_pixel(data: [u8; 4]) -> OwnedVariant {
     let image = Structure::from((1_i32, 1_i32, 4_i32, true, 8_i32, 4_i32, data.to_vec()));
-    OwnedValue::try_from(Value::from(image)).expect("owned one-pixel image hint")
+    OwnedVariant::try_from(Variant::from(image)).expect("owned one-pixel image hint")
 }
 
 async fn assert_oversized_notify_rejected(
     state: &crate::daemon::DaemonState,
     client: &Connection,
     actions: Vec<String>,
-    hints: HashMap<String, OwnedValue>,
+    hints: HashMap<String, OwnedVariant>,
     body: String,
 ) {
     let payload = ("app", 0_u32, "", "summary", body, actions, hints, 0_i32);

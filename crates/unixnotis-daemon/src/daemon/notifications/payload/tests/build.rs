@@ -9,7 +9,7 @@ fn retained_urgency_hint_always_matches_canonical_notification_urgency() {
             summary: "summary".to_string(),
             body: String::new(),
             actions: Vec::new(),
-            hints: HashMap::from([("urgency".to_string(), OwnedValue::from(raw))]),
+            hints: HashMap::from([("urgency".to_string(), OwnedVariant::from(raw))]),
             image_data: None,
             sender_visual_data: None,
             sender_visual: None,
@@ -47,7 +47,7 @@ fn build_notification_clamps_summary_and_body_sizes() {
         summary,
         body,
         actions: Vec::new(),
-        hints: HashMap::<String, OwnedValue>::new(),
+        hints: HashMap::<String, OwnedVariant>::new(),
         image_data: None,
         sender_visual_data: None,
         sender_visual: None,
@@ -78,7 +78,7 @@ fn build_notification_rejects_content_pixels_above_retained_limit() {
         summary: "Image".to_string(),
         body: "Attachment".to_string(),
         actions: Vec::new(),
-        hints: HashMap::<String, OwnedValue>::new(),
+        hints: HashMap::<String, OwnedVariant>::new(),
         image_data: Some(unixnotis_core::ImageData {
             width: 512,
             height: 512,
@@ -109,7 +109,7 @@ fn build_notification_strips_display_spoofing_controls() {
         summary: "safe\u{202E}spoof".to_string(),
         body: "line1\nline2\u{2066}tail".to_string(),
         actions: vec!["default".to_string(), "Open\u{202E}".to_string()],
-        hints: HashMap::<String, OwnedValue>::new(),
+        hints: HashMap::<String, OwnedVariant>::new(),
         image_data: None,
         sender_visual_data: None,
         sender_visual: None,
@@ -136,7 +136,7 @@ fn build_notification_strips_display_spoofing_controls() {
 
 #[test]
 fn build_notification_collects_inline_reply_action_and_kde_labels() {
-    let mut hints = HashMap::<String, OwnedValue>::new();
+    let mut hints = HashMap::<String, OwnedVariant>::new();
     hints.insert(
         "x-kde-reply-placeholder-text".to_string(),
         string_to_owned_value("Write a reply").expect("placeholder value"),
@@ -269,7 +269,7 @@ fn build_notification_keeps_unknown_sender_reply_policy_denied() {
 
 #[test]
 fn build_notification_ignores_reply_hints_without_explicit_action() {
-    let mut hints = HashMap::<String, OwnedValue>::new();
+    let mut hints = HashMap::<String, OwnedVariant>::new();
     hints.insert(
         "x-kde-reply-placeholder-text".to_string(),
         string_to_owned_value("Decoy reply").expect("placeholder value"),

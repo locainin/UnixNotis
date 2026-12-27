@@ -6,7 +6,7 @@ use std::time::Instant;
 use tokio::sync::Semaphore;
 use tracing::debug;
 use zbus::message::Header;
-use zbus::{interface, SignalContext};
+use zbus::{interface, object_server::SignalEmitter};
 
 use crate::expire::ExpirationScheduler;
 
@@ -158,7 +158,7 @@ impl NotificationServer {
     #[zbus(signal)]
     // Signal declarations define the freedesktop wire contract and are emitted elsewhere
     pub(crate) async fn notification_closed(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         reason: u32,
     ) -> zbus::Result<()>;
@@ -166,7 +166,7 @@ impl NotificationServer {
     #[zbus(signal)]
     // Action keys are passed through unchanged so clients can match their registered action
     pub(crate) async fn action_invoked(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         action_key: &str,
     ) -> zbus::Result<()>;
@@ -174,7 +174,7 @@ impl NotificationServer {
     #[zbus(signal)]
     // KDE-compatible senders receive the entered text through this extension signal
     pub(crate) async fn notification_replied(
-        ctx: &SignalContext<'_>,
+        ctx: &SignalEmitter<'_>,
         id: u32,
         reply_text: &str,
     ) -> zbus::Result<()>;

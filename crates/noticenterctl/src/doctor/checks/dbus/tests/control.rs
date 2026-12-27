@@ -1,8 +1,8 @@
 use crate::doctor::report::DoctorSeverity;
 use unixnotis_core::CONTROL_BUS_NAME;
+use zbus::connection::Builder as ConnectionBuilder;
 use zbus::fdo::DBusProxy;
 use zbus::names::BusName;
-use zbus::ConnectionBuilder;
 
 use super::super::{control, inspect_bus_connection, owners};
 use super::support::{check_ids, connect, control_server, run_async, PrivateBroker};
@@ -95,9 +95,7 @@ fn control_owner_loss_between_probe_and_get_state_is_reported() {
         // A replacement without the UnixNotis interface prevents host activation from masking
         // the owner-generation race on systems with the control service installed
         let _replacement = ConnectionBuilder::address(broker.address.as_str())
-            .expect("parse private broker address")
             .name(CONTROL_BUS_NAME)
-            .expect("request replacement control name")
             .build()
             .await
             .expect("connect replacement owner");

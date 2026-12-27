@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 use unixnotis_core::MediaConfig;
 use zbus::fdo::{DBusProxy, PropertiesProxy};
-use zbus::{Connection, Proxy, ProxyBuilder};
+use zbus::{proxy::Builder as ProxyBuilder, Connection, Proxy};
 
 use super::admission::{detect_browser_family, local_art_allowed, remote_art_allowed};
 use super::constants::{
@@ -20,7 +20,7 @@ use super::process::executable_allowed_from_pidfd;
 #[cfg(target_os = "linux")]
 use super::process::read_process_executable_path_from_pidfd;
 #[cfg(target_os = "linux")]
-use zbus::zvariant::OwnedFd;
+use zbus::wire::OwnedFd;
 
 #[cfg(target_os = "linux")]
 use super::credentials::get_connection_credentials;
@@ -148,20 +148,20 @@ pub(super) async fn build_player_state_for_owner(
         config.local_art_policy,
     );
     let player = ProxyBuilder::new(connection)
-        .destination(owner.unique_owner.clone())?
-        .path(MPRIS_PATH)?
-        .interface(MPRIS_PLAYER)?
+        .destination(owner.unique_owner.clone())
+        .path(MPRIS_PATH)
+        .interface(MPRIS_PLAYER)
         .build()
         .await?;
     let property_calls = ProxyBuilder::new(connection)
-        .destination(owner.unique_owner.clone())?
-        .path(MPRIS_PATH)?
-        .interface("org.freedesktop.DBus.Properties")?
+        .destination(owner.unique_owner.clone())
+        .path(MPRIS_PATH)
+        .interface("org.freedesktop.DBus.Properties")
         .build()
         .await?;
     let properties = PropertiesProxy::builder(connection)
-        .destination(owner.unique_owner.clone())?
-        .path(MPRIS_PATH)?
+        .destination(owner.unique_owner.clone())
+        .path(MPRIS_PATH)
         .build()
         .await?;
     let (listener_cancel, _listener_rx) = watch::channel(false);
@@ -185,11 +185,8 @@ pub(super) async fn build_player_state_for_owner(
 pub(super) async fn fetch_identity(connection: &Connection, name: &str) -> Option<String> {
     let proxy: Proxy<'static> = ProxyBuilder::new(connection)
         .destination(name.to_string())
-        .ok()?
         .path(MPRIS_PATH)
-        .ok()?
         .interface("org.freedesktop.DBus.Properties")
-        .ok()?
         .build()
         .await
         .ok()?;

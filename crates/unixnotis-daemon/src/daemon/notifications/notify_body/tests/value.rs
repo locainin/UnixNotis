@@ -1,4 +1,4 @@
-use zbus::zvariant::Endian;
+use zbus::wire::Endian;
 
 use super::super::cursor::Cursor;
 use super::super::limits::{PreflightError, StringBudget, MAX_SIGNATURE_DEPTH};

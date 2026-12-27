@@ -5,14 +5,14 @@ mod image_bytes;
 
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedValue, Signature, Type};
+use zbus::wire::{OwnedVariant, Signature, Type};
 
 pub(super) use self::image_bytes::WireImageData;
 
 /// Hints decoded without expanding large byte arrays into per-byte dynamic values
 #[derive(Debug, Default)]
 pub(super) struct WireHints {
-    values: HashMap<String, OwnedValue>,
+    values: HashMap<String, OwnedVariant>,
     wire_image_data: Option<WireImageData>,
 }
 
@@ -20,7 +20,7 @@ impl WireHints {
     pub(super) fn into_parts(
         self,
     ) -> (
-        HashMap<String, OwnedValue>,
+        HashMap<String, OwnedVariant>,
         Option<WireImageData>,
         Option<String>,
     ) {
@@ -35,10 +35,7 @@ impl WireHints {
 }
 
 impl Type for WireHints {
-    fn signature() -> Signature<'static> {
-        // This is the standard freedesktop notification hint dictionary
-        Signature::from_static_str_unchecked("a{sv}")
-    }
+    const SIGNATURE: &'static Signature = HashMap::<String, OwnedVariant>::SIGNATURE;
 }
 
 #[cfg(test)]

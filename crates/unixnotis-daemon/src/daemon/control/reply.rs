@@ -4,7 +4,7 @@ use std::future::Future;
 
 use unixnotis_core::Notification;
 use zbus::names::BusName;
-use zbus::SignalContext;
+use zbus::object_server::SignalEmitter;
 
 use crate::daemon::identity::resolve_callback_destination;
 use crate::daemon::{to_fdo_error, NotificationServer, NOTIFICATIONS_OBJECT_PATH};
@@ -69,7 +69,7 @@ impl ControlServer {
         }
 
         // A destination header keeps sensitive reply text visible only to its owning connection
-        let context = SignalContext::new(self.state.connection(), NOTIFICATIONS_OBJECT_PATH)
+        let context = SignalEmitter::new(self.state.connection(), NOTIFICATIONS_OBJECT_PATH)
             .map_err(to_fdo_error)?
             .set_destination(destination);
         NotificationServer::notification_replied(&context, id, reply_text)

@@ -4,7 +4,7 @@ use std::sync::Mutex as StdMutex;
 
 use tokio::sync::{Mutex, MutexGuard};
 use unixnotis_core::{ControlState, PopupGateState, CONTROL_OBJECT_PATH};
-use zbus::{Connection, SignalContext};
+use zbus::{object_server::SignalEmitter, Connection};
 
 use crate::daemon::NOTIFICATIONS_OBJECT_PATH;
 
@@ -32,12 +32,12 @@ impl DaemonEventPublisher {
         self.publication_order.lock().await
     }
 
-    pub(super) fn control_context(&self) -> zbus::Result<SignalContext<'_>> {
-        SignalContext::new(&self.connection, CONTROL_OBJECT_PATH)
+    pub(super) fn control_context(&self) -> zbus::Result<SignalEmitter<'_>> {
+        SignalEmitter::new(&self.connection, CONTROL_OBJECT_PATH)
     }
 
-    pub(super) fn notification_context(&self) -> zbus::Result<SignalContext<'_>> {
-        SignalContext::new(&self.connection, NOTIFICATIONS_OBJECT_PATH)
+    pub(super) fn notification_context(&self) -> zbus::Result<SignalEmitter<'_>> {
+        SignalEmitter::new(&self.connection, NOTIFICATIONS_OBJECT_PATH)
     }
 }
 

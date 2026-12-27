@@ -20,7 +20,7 @@ use super::{
     default_service = "com.unixnotis.Control",
     default_path = "/com/unixnotis/Control"
 )]
-trait Control {
+pub trait Control {
     /// Coordinated private interface version
     fn get_api_version(&self) -> zbus::Result<u32>;
     /// Current daemon state

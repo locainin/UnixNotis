@@ -3,17 +3,17 @@
 #[cfg(target_os = "linux")]
 use zbus::names::BusName;
 #[cfg(target_os = "linux")]
-use zbus::zvariant::{DeserializeDict, Type};
+use zbus::wire::{DeserializeDict, Type};
 #[cfg(target_os = "linux")]
 use zbus::{proxy, Connection};
 
 #[cfg(target_os = "linux")]
 #[derive(Debug, Default, DeserializeDict, Type)]
-#[zvariant(signature = "a{sv}")]
+#[zbus(signature = "a{sv}")]
 pub(super) struct MprisCredentials {
-    #[zvariant(rename = "ProcessFD")]
-    pub(super) process_fd: Option<zbus::zvariant::OwnedFd>,
-    #[zvariant(rename = "ProcessID")]
+    #[zbus(rename = "ProcessFD")]
+    pub(super) process_fd: Option<zbus::wire::OwnedFd>,
+    #[zbus(rename = "ProcessID")]
     pub(super) process_id: Option<u32>,
 }
 
