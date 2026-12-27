@@ -192,7 +192,7 @@ impl UiState {
             new_root.add_css_class("unixnotis-popup-visible");
         }
         // Preserve the revealer and timer while rebuilding configured content and decoration
-        self.configure_popup_revealer(revealer, &new_root);
+        self.configure_popup_revealer(revealer, &new_root, &entry.notification);
         widgets.root = new_root;
         widgets.icon_source_generation = self.icon_source_generation;
         if had_focus {

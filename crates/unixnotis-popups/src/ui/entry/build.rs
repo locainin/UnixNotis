@@ -66,7 +66,7 @@ impl UiState {
     ) -> PopupWidgets {
         let mut reply = None;
         let root = self.build_popup_root(notification, &mut reply);
-        let (revealer, visibility) = self.build_popup_revealer(&root, notification.key());
+        let (revealer, visibility) = self.build_popup_revealer(&root, notification);
         PopupWidgets {
             root,
             revealer,
@@ -83,6 +83,9 @@ impl UiState {
     ) -> gtk::Box {
         let view = NotificationPresentation::from_view(notification);
         let root = build_card_root(&view);
+        if let Some(class) = notification.card.style_class() {
+            root.add_css_class(&class);
+        }
         let close = build_close_button();
         let rendered = build_popup_content(self, notification, &view);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -95,8 +98,14 @@ impl UiState {
 
         let duration = popup_duration(
             self.config.panel.reduced_motion,
-            self.config.popups.transition,
-            self.config.popups.transition_duration_ms,
+            notification
+                .card
+                .transition
+                .unwrap_or(self.config.popups.transition),
+            notification
+                .card
+                .transition_duration_ms
+                .unwrap_or(self.config.popups.transition_duration_ms),
         );
         if let Some(editor) = reply {
             // Payload changes discard the editor before construction. Only presentation changed here
@@ -141,12 +150,19 @@ impl UiState {
         &self,
         revealer: &gtk::Revealer,
         root: &gtk::Box,
+        notification: &NotificationView,
     ) {
         configure_popup_transition(
             revealer,
             self.config.panel.reduced_motion,
-            self.config.popups.transition,
-            self.config.popups.transition_duration_ms,
+            notification
+                .card
+                .transition
+                .unwrap_or(self.config.popups.transition),
+            notification
+                .card
+                .transition_duration_ms
+                .unwrap_or(self.config.popups.transition_duration_ms),
         );
         let card: gtk::Widget = if self.config.theme.notification_corners.is_active() {
             // Clip only the card so decorative bands can extend beyond its silhouette
@@ -167,12 +183,12 @@ impl UiState {
     fn build_popup_revealer(
         &self,
         root: &gtk::Box,
-        key: NotificationKey,
+        notification: &NotificationView,
     ) -> (gtk::Revealer, PopupVisibilityBinding) {
         // Revealers keep entry animations out of the popup list bookkeeping
         let revealer = gtk::Revealer::new();
         revealer.add_css_class("unixnotis-popup-revealer");
-        self.configure_popup_revealer(&revealer, root);
+        self.configure_popup_revealer(&revealer, root, notification);
         // Visibility is driven centrally so only rows inside max_visible animate in
         revealer.set_reveal_child(false);
 
@@ -180,7 +196,7 @@ impl UiState {
         let popup_stack = self.popup_stack.clone();
         let popup_input_region = self.popup_input_region.clone();
         let command_tx = self.command_tx.clone();
-        let visibility = PopupVisibilityBinding::new(key);
+        let visibility = PopupVisibilityBinding::new(notification.key());
         revealer.connect_notify_local(Some("child-revealed"), {
             let reveal_window = popup_window.clone();
             let reveal_command_tx = command_tx.clone();

@@ -9,13 +9,13 @@ fn popup_accessible_name_keeps_identity_and_message_context() {
     let mut view = view_model();
 
     assert_eq!(
-        popup_accessible_label(&view),
+        popup_accessible_label(&view, true),
         "Command-line notification. App label: Builder. Build finished"
     );
 
     view.title.clear();
     assert_eq!(
-        popup_accessible_label(&view),
+        popup_accessible_label(&view, true),
         "Command-line notification. App label: Builder"
     );
 }
@@ -31,7 +31,7 @@ fn conflict_accessible_name_includes_trust_claim_and_body() {
     view.trust.short_label = Some("Suspicious".to_string());
 
     assert_eq!(
-        popup_accessible_label(&view),
+        popup_accessible_label(&view, true),
         "Unknown application. Suspicious. Claimed app: Example Chat. Build finished. \
          Hey, did this go through?"
     );
@@ -230,3 +230,45 @@ fn conversation_notification() -> NotificationView {
 
 #[path = "visual_matrix.rs"]
 mod visual_matrix;
+
+#[gtk::test]
+fn custom_message_rows_bind_progress_and_respect_rule_overrides() {
+    let config = Config::parse("[popups.layout]\nrows = [['summary','progress'],['image']]")
+        .expect("layout");
+    let mut state = popup_state("org.unixnotis.PopupCustomRows", config).0;
+    let mut item = crate::support::notification();
+    item.card.title_lines = Some(1);
+    item.card.progress = Some(37);
+    item.card.timestamp_visible = Some(false);
+    let content = build_popup_content(
+        &mut state,
+        &item,
+        &NotificationPresentation::from_view(&item),
+    );
+    let message = content
+        .widget
+        .child_at(0, 1)
+        .expect("message row")
+        .last_child()
+        .expect("message");
+    let row = message
+        .first_child()
+        .and_downcast::<gtk::Box>()
+        .expect("custom row");
+    assert!(
+        row.next_sibling().is_none(),
+        "empty image row and omitted body collapse"
+    );
+    assert_eq!(
+        row.first_child()
+            .and_downcast::<gtk::Label>()
+            .expect("title")
+            .lines(),
+        1
+    );
+    let bar = row
+        .last_child()
+        .and_downcast::<gtk::ProgressBar>()
+        .expect("progress");
+    assert!((bar.fraction() - 0.37).abs() < f64::EPSILON);
+}
