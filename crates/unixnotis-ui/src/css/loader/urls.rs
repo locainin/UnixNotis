@@ -92,6 +92,27 @@ fn rebase_relative_asset_ref_to_file_uri(asset_ref: &str, css_path: &Path) -> Op
     Some(gio::File::for_path(resolved).uri().to_string())
 }
 
+pub(in crate::css) fn local_reference_path(target: &str, sheet: &Path) -> Option<PathBuf> {
+    let target = target.trim();
+    if target.starts_with("//") {
+        return None;
+    }
+    if Path::new(target).is_absolute() {
+        return Some(normalize_lexical_path(Path::new(target)));
+    }
+    // Use exactly the URI supplied to GTK, including encoded spaces and parent segments
+    let uri = rebase_relative_asset_ref_to_file_uri(target, sheet);
+    let url = Url::parse(uri.as_deref().unwrap_or(target)).ok()?;
+    if url.scheme() != "file"
+        || url.host_str().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    url.to_file_path().ok()
+}
+
 fn normalize_lexical_path(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
     for component in path.components() {

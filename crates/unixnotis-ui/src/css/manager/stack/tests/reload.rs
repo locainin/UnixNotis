@@ -12,8 +12,9 @@ use unixnotis_core::{ThemeConfig, ThemePaths};
 use super::super::model::{CssManager, CssManagerInner};
 use crate::css::manager::layers::CssProviderLayer;
 use crate::css::manager::provider::CssProviderBackend;
+use crate::css::subscription::CssWatch;
+use crate::css::CssKind;
 use crate::css::CssLayerSource;
-use crate::css::{start_css_watcher, CssKind};
 
 #[derive(Clone)]
 struct RecordingProvider {
@@ -285,10 +286,14 @@ fn popup_css_watcher_reloads_file_changes_without_a_manifest() {
         .any(|(label, css)| *label == "popup" && css.contains("red")));
 
     let (reload_tx, reload_rx) = mpsc::channel();
-    start_css_watcher(&paths, CssKind::Popup, move || {
-        let _ = reload_tx.send(());
-    })
-    .expect("start popup CSS watcher");
+    let mut watch = CssWatch::new(
+        CssKind::Popup,
+        move || {
+            let _ = reload_tx.send(());
+        },
+        None,
+    );
+    watch.update(&paths).expect("start popup CSS watcher");
     // Atomic replacement mirrors a normal editor save and exercises the directory watcher
     let replacement = root.join("popup.css.tmp");
     fs::write(&replacement, ".popup { color: green; }").expect("write replacement popup CSS");
@@ -303,4 +308,67 @@ fn popup_css_watcher_reloads_file_changes_without_a_manifest() {
         .iter()
         .any(|(label, css)| *label == "popup" && css.contains("green")));
     fs::remove_dir_all(root).expect("remove css manager test directory");
+}
+
+#[gtk::test]
+fn accepted_theme_changes_replace_live_watches_on_both_surfaces() {
+    for kind in [CssKind::Panel, CssKind::Popup] {
+        let old_dir = unique_theme_root("old-watch");
+        let new_dir = unique_theme_root("new-watch");
+        let old = theme_paths(&old_dir);
+        let changed = theme_paths(&new_dir);
+        let (mut manager, old_file, new_file) = match kind {
+            CssKind::Panel => (
+                CssManager::new_panel(old.clone(), ThemeConfig::default()),
+                &old.widgets_css,
+                changed.widgets_css.clone(),
+            ),
+            CssKind::Popup => (
+                CssManager::new_popup(old.clone(), ThemeConfig::default()),
+                &old.popup_css,
+                changed.popup_css.clone(),
+            ),
+        };
+        let (tx, rx) = async_channel::bounded(1);
+        manager.watch_files(&old_dir.join("config.toml"), &tx, Ok, Err);
+        drop(tx);
+        let receive = |timeout| {
+            gtk::glib::MainContext::default()
+                .block_on(async { gtk::glib::future_with_timeout(timeout, rx.recv()).await })
+        };
+
+        // The default config shares a directory with the theme. Its own event reloads CSS
+        fs::write(old_dir.join("config.toml"), "[widgets]").expect("save config");
+        receive(Duration::from_secs(2))
+            .expect("config update")
+            .expect("open channel")
+            .expect_err("a config edit must only emit the config event")
+            .begin();
+        assert!(
+            receive(Duration::from_millis(400)).is_err(),
+            "duplicate CSS event on config save"
+        );
+
+        let snapshot = manager.clone();
+        manager.update_theme(changed, ThemeConfig::default());
+        fs::write(&new_file, ".new {}").expect("edit new theme");
+        receive(Duration::from_secs(2))
+            .expect("reload new file")
+            .expect("open channel")
+            .expect("CSS change")
+            .begin();
+        fs::write(old_file, ".old {}").expect("edit previous theme");
+        assert!(receive(Duration::from_millis(400)).is_err());
+        fs::write(old_dir.join("config.toml"), "[panel]").expect("edit original config");
+        receive(Duration::from_secs(2))
+            .expect("config update")
+            .expect("open channel")
+            .expect_err("a config edit must only emit the config event")
+            .begin();
+        drop(snapshot);
+        drop(manager);
+        assert!(matches!(receive(Duration::from_secs(2)), Ok(Err(_))));
+        fs::remove_dir_all(old_dir).expect("remove old directory");
+        fs::remove_dir_all(new_dir).expect("remove new directory");
+    }
 }

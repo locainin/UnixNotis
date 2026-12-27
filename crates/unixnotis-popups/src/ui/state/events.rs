@@ -67,13 +67,15 @@ impl UiState {
                 apply_popup_gate(&mut self.control_state, gate);
                 self.retain_allowed_popups();
             }
-            UiEvent::CssReload => {
+            UiEvent::CssReload(request) => {
+                request.begin();
                 debug!("popup css reload requested");
                 let report = self.css.reload(css::DEFAULT_CSS);
                 super::super::css_reload::log_reload_failures(&report, "watcher reload");
                 self.invalidate_icon_sources();
             }
-            UiEvent::ConfigReload => {
+            UiEvent::ConfigReload(request) => {
+                request.begin();
                 debug!("popup config reload requested");
                 self.reload_config();
             }

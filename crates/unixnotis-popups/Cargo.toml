@@ -24,5 +24,4 @@ unixnotis-ui = { path = "../unixnotis-ui" }
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
-proptest.workspace = true
 tempfile = "3"

@@ -41,8 +41,8 @@ pub enum UiEvent {
     TimeSlice(Option<std::ops::Range<i64>>),
     /// Synchronize quick settings visibility with the current toggle
     WidgetsToggled,
-    CssReload,
-    ConfigReload,
+    CssReload(unixnotis_ui::css::PendingReload),
+    ConfigReload(unixnotis_ui::css::PendingReload),
 }
 
 /// Commands sent from GTK handlers to the D-Bus runtime.

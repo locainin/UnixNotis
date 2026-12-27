@@ -8,9 +8,9 @@ use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind};
 use notify::{Event, EventKind};
 use unixnotis_core::ThemePaths;
 
-use super::{
-    event_targets_config, event_targets_css, start_config_watcher, start_css_watcher, CssKind,
-};
+use super::{event_targets_config, start_config_watcher, CssTargets};
+use crate::css::subscription::CssWatch;
+use crate::css::CssKind;
 
 fn unique_root(label: &str) -> PathBuf {
     static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
@@ -60,7 +60,7 @@ fn config_watcher_ignores_neighbor_then_reports_target_write() {
     fs::write(&config_path, "title = 'old'").expect("seed config file");
     let (tx, rx) = mpsc::channel();
 
-    start_config_watcher(&config_path, move || {
+    let config_watch = start_config_watcher(&config_path, move || {
         let _ = tx.send(());
     })
     .expect("start config watcher");
@@ -71,13 +71,29 @@ fn config_watcher_ignores_neighbor_then_reports_target_write() {
     rx.recv_timeout(Duration::from_secs(3))
         .expect("config watcher should report the target write");
 
+    drop(config_watch);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(2)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
     fs::remove_dir_all(root).expect("remove config watcher test directory");
 }
 
 #[test]
-fn css_event_filter_keeps_directory_mutations_but_drops_access_events() {
+fn css_events_follow_theme_files_and_ignore_neighboring_config_edits() {
     let root = unique_root("filter");
-    let watched_dirs = std::iter::once(root.clone()).collect();
+    let mut targets = CssTargets {
+        files: [
+            "panel.css",
+            "imported.css",
+            "assets/icon.svg",
+            "assets/icon.png",
+        ]
+        .map(|file| root.join(file))
+        .into_iter()
+        .collect(),
+        ..CssTargets::default()
+    };
 
     let cases = [
         (
@@ -87,15 +103,21 @@ fn css_event_filter_keeps_directory_mutations_but_drops_access_events() {
         ),
         ("imported.css", EventKind::Create(CreateKind::File), true),
         (
+            "config.toml.tmp",
+            EventKind::Create(CreateKind::File),
+            false,
+        ),
+        ("other.css", EventKind::Create(CreateKind::File), false),
+        (
             "assets/icon.svg",
             EventKind::Modify(ModifyKind::Data(DataChange::Content)),
             true,
         ),
         ("assets/icon.png", EventKind::Remove(RemoveKind::File), true),
         (
-            "notes.txt",
+            "config.toml",
             EventKind::Modify(ModifyKind::Data(DataChange::Content)),
-            true,
+            false,
         ),
         (
             "panel.css",
@@ -107,7 +129,7 @@ fn css_event_filter_keeps_directory_mutations_but_drops_access_events() {
     for (relative, kind, expected) in cases {
         let event = Event::new(kind).add_path(root.join(relative));
         assert_eq!(
-            event_targets_css(&event, &watched_dirs),
+            targets.record_event(&event),
             expected,
             "unexpected CSS event result for {relative}"
         );
@@ -120,7 +142,10 @@ fn css_event_filter_keeps_directory_mutations_but_drops_access_events() {
 fn css_event_filter_accepts_both_ends_of_an_atomic_rename() {
     let root = unique_root("rename-filter");
     let paths = theme_paths(&root);
-    let watched_dirs = std::iter::once(root.clone()).collect();
+    let mut targets = CssTargets {
+        files: std::iter::once(paths.panel_css.clone()).collect(),
+        ..CssTargets::default()
+    };
     let replacement = root.join("panel.css.tmp");
     let event = Event::new(EventKind::Modify(ModifyKind::Name(
         notify::event::RenameMode::Both,
@@ -128,7 +153,7 @@ fn css_event_filter_accepts_both_ends_of_an_atomic_rename() {
     .add_path(replacement)
     .add_path(paths.panel_css);
 
-    assert!(event_targets_css(&event, &watched_dirs));
+    assert!(targets.record_event(&event));
 
     fs::remove_dir_all(root).expect("remove CSS rename test directory");
 }
@@ -151,7 +176,10 @@ fn reload_debounce_has_a_hard_upper_bound_when_events_keep_arriving() {
         Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/tmp/panel.css"));
     let sender = std::thread::spawn(move || {
         for _ in 0..80 {
-            if tx.send(Ok(event.clone())).is_err() {
+            if tx
+                .send(super::WatchMessage::File(Ok(event.clone())))
+                .is_err()
+            {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -159,7 +187,7 @@ fn reload_debounce_has_a_hard_upper_bound_when_events_keep_arriving() {
     });
 
     let mut is_relevant = |_: &Event| true;
-    let completed = super::coalesce_relevant_events_with_window(
+    let completed = super::coalesce_relevant_events(
         &rx,
         &mut is_relevant,
         "test",
@@ -184,14 +212,126 @@ fn css_watcher_reports_a_registered_theme_write() {
     fs::write(&paths.panel_css, ".panel { color: red; }").expect("seed panel css file");
     let (tx, rx) = mpsc::channel();
 
-    start_css_watcher(&paths, CssKind::Panel, move || {
-        let _ = tx.send(());
-    })
-    .expect("start css watcher");
+    let mut watch = CssWatch::new(
+        CssKind::Panel,
+        move || {
+            let _ = tx.send(());
+        },
+        None,
+    );
+    watch.update(&paths).expect("start css watcher");
 
     fs::write(&paths.panel_css, ".panel { color: blue; }").expect("update panel css file");
     rx.recv_timeout(Duration::from_secs(3))
         .expect("css watcher should report the registered theme write");
 
     fs::remove_dir_all(root).expect("remove css watcher test directory");
+}
+
+#[test]
+fn missing_stylesheet_directory_does_not_disable_other_layers() {
+    let root = unique_root("missing-directory");
+    let mut paths = theme_paths(&root);
+    paths.widgets_css = root.join("optional/widgets.css");
+    let (tx, rx) = mpsc::channel();
+    let mut watch = CssWatch::new(
+        CssKind::Panel,
+        move || {
+            let _ = tx.send(());
+        },
+        None,
+    );
+    watch.update(&paths).expect("watch available layers");
+
+    fs::write(&paths.panel_css, ".panel {}").expect("save available layer");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload available layer");
+    fs::create_dir(root.join("optional")).expect("create missing directory");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("register new directory");
+    fs::write(&paths.widgets_css, ".widget {}").expect("save new layer");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload new layer");
+    fs::remove_dir_all(root).expect("clean up watcher");
+}
+
+#[test]
+fn watcher_tracks_nested_import_creation_and_replacement() {
+    let root = unique_root("imports");
+    let paths = theme_paths(&root);
+    fs::create_dir_all(root.join("nested/parts")).expect("create partials");
+    let imported = root.join("nested/parts/dark theme.css");
+    fs::write(&paths.popup_css, "@import 'nested/common.css';").expect("write root");
+    fs::write(
+        root.join("nested/common.css"),
+        "@import url(parts/dark%20theme.css);",
+    )
+    .expect("write import");
+    let (tx, rx) = mpsc::channel();
+    let mut watch = CssWatch::new(
+        CssKind::Popup,
+        move || {
+            let _ = tx.send(());
+        },
+        None,
+    );
+    watch.update(&paths).expect("watch imported stylesheets");
+
+    fs::write(&imported, ".label { color: red; }").expect("create missing import");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload new import");
+    fs::write(&paths.popup_css, "@import 'nested/replacement.css';").expect("change import");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload root");
+    fs::write(&imported, ".label { color: blue; }").expect("save obsolete import");
+    fs::write(root.join("nested/common.css"), ".old {}").expect("edit removed sibling");
+    assert_eq!(
+        rx.recv_timeout(Duration::from_millis(400)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    fs::write(root.join("nested/replacement.css"), ".label {}").expect("save replacement");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload replacement");
+    fs::remove_dir_all(root).expect("clean up watcher");
+}
+
+#[test]
+fn watcher_rebinds_after_directory_replacement() {
+    let root = unique_root("directory-replacement");
+    let paths = theme_paths(&root);
+    let parts = root.join("parts");
+    fs::create_dir(&parts).expect("create old directory");
+    fs::write(&paths.popup_css, "@import 'parts/colors.css';").expect("write root");
+    let (tx, rx) = mpsc::channel();
+    let mut watch = CssWatch::new(
+        CssKind::Popup,
+        move || {
+            let _ = tx.send(());
+        },
+        None,
+    );
+    watch.update(&paths).expect("watch partials");
+
+    // A theme update can replace the directory before the debounce window closes
+    fs::remove_dir(&parts).expect("remove old directory");
+    fs::create_dir(&parts).expect("create replacement directory");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("reload after directory replacement");
+    fs::write(parts.join("colors.css"), ".popup {}").expect("save partial");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("watch the replacement directory");
+    fs::remove_dir_all(root).expect("clean up watcher");
+}
+
+#[test]
+fn stop_cancels_a_pending_reload() {
+    let (tx, rx) = mpsc::channel();
+    tx.send(super::WatchMessage::Stop).expect("request stop");
+    assert!(!super::coalesce_relevant_events(
+        &rx,
+        &mut |_| true,
+        "test",
+        Duration::from_secs(1),
+        Duration::from_secs(2),
+    ));
 }
