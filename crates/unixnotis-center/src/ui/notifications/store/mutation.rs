@@ -27,12 +27,16 @@ impl NotificationList {
             let old_key = entry.app_key.clone();
             let was_active = entry.is_active;
             let same_group = entry.view.attribution.group_key == notification.attribution.group_key;
+            let was_front = was_active && self.active_order.front() == Some(&id);
+            let was_visible = was_front && self.entry_matches_filter(&entry.view);
             let key = if same_group {
                 old_key.clone()
             } else {
                 self.intern_key(&notification.attribution.group_key)
             };
-            let was_front = was_active && self.active_order.front() == Some(&id);
+            // The first active item cannot move. Its block stays valid if filter
+            // membership is unchanged, even when a search or time slice is active
+            let stable_front = was_front && key == old_key && !self.needs_rebuild;
             let entry = self.entries.get_mut(&id).expect("existing notification");
             // A valid new receipt time must agree with the activity filter on replacements
             if let Some(received) = super::lifecycle::receipt_time(&notification) {
@@ -45,16 +49,23 @@ impl NotificationList {
             entry.is_active = true;
             entry.app_key = key.clone();
 
-            // A replacement at the head of an unfiltered list may reuse its GTK objects
-            if was_front
-                && key == old_key
-                && !self.filter_active()
-                && !self.needs_rebuild
-                && (self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat
-                    || self.group_span_matches_visible_shape(&key))
-            {
-                self.refresh_front_row(id, &key);
-                return true;
+            if stable_front {
+                let visible = self.entry_matches_filter(&self.entries[&id].view);
+                if !visible && !was_visible {
+                    return true;
+                }
+                if visible && was_visible {
+                    if self.notification_layout.grouping
+                        == unixnotis_core::NotificationGrouping::Flat
+                    {
+                        self.refresh_card(&self.entries[&id], 1, false);
+                        return true;
+                    }
+                    if let Some(count) = self.visible_front_count(&key) {
+                        self.refresh_front_row(id, &key, count);
+                        return true;
+                    }
+                }
             }
 
             if was_active {
@@ -162,13 +173,8 @@ impl NotificationList {
 }
 
 impl NotificationList {
-    fn refresh_front_row(&self, id: u32, key: &std::rc::Rc<str>) {
+    fn refresh_front_row(&self, id: u32, key: &std::rc::Rc<str>, count: usize) {
         let entry = &self.entries[&id];
-        if self.notification_layout.grouping == unixnotis_core::NotificationGrouping::Flat {
-            self.refresh_card(entry, 1, false);
-            return;
-        }
-        let count = self.grouped_cache[key].len();
         let expanded = self.group_is_expanded(key);
         self.refresh_card(entry, count, expanded);
         if let Some(header) = self.group_headers.get(key) {
@@ -182,15 +188,11 @@ impl NotificationList {
         }
     }
 
-    fn group_span_matches_visible_shape(&self, key: &std::rc::Rc<str>) -> bool {
-        let Some(ids) = self.grouped_cache.get(key) else {
-            return false;
-        };
-        let visible_ids = self.visible_ids_for_group(ids);
-        let desired_len = self.group_block_len(key, visible_ids.as_ref());
-        self.group_ranges
-            .get(key)
-            .is_some_and(|range| range.len == desired_len)
+    fn visible_front_count(&self, key: &std::rc::Rc<str>) -> Option<usize> {
+        let ids = self.grouped_cache.get(key)?;
+        let visible = self.visible_ids_for_group(ids);
+        let range = self.group_ranges.get(key)?;
+        (range.len == self.group_block_len(key, &visible)).then_some(visible.len())
     }
 }
 
