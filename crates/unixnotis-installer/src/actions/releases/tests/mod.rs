@@ -12,46 +12,12 @@ use anyhow::Result;
 use super::transaction::install_release_generation_transaction;
 use crate::paths::InstallPaths;
 
-pub(super) fn install_release_generation<F, R, G>(
+pub(in crate::actions) fn install_release_generation(
     paths: &InstallPaths,
     release_source: &Path,
     binaries: &[String],
-    precommit: F,
-    reserve_activation: R,
-) -> Result<String>
-where
-    F: FnMut() -> Result<()>,
-    R: FnMut() -> Result<G>,
-{
-    install_release_generation_transaction(
-        paths,
-        release_source,
-        binaries,
-        precommit,
-        reserve_activation,
-        || Ok(()),
-    )
-}
-
-pub(super) fn install_release_generation_with_reservation_check<F, R, G, C>(
-    paths: &InstallPaths,
-    release_source: &Path,
-    binaries: &[String],
-    precommit: F,
-    reserve_activation: R,
-    reserved_check: C,
-) -> Result<String>
-where
-    F: FnMut() -> Result<()>,
-    R: FnMut() -> Result<G>,
-    C: FnMut() -> Result<()>,
-{
-    install_release_generation_transaction(
-        paths,
-        release_source,
-        binaries,
-        precommit,
-        reserve_activation,
-        reserved_check,
-    )
+) -> Result<String> {
+    let reservation =
+        crate::actions::DaemonActivationReservation::test_guard(std::sync::Arc::default());
+    install_release_generation_transaction(paths, release_source, binaries, &reservation, || Ok(()))
 }

@@ -13,13 +13,13 @@ pub struct Args {
 
 #[derive(ValueEnum, Debug, Clone, Copy)]
 pub enum DebugLevelArg {
-    // Only critical diagnostic output
+    /// Only critical diagnostic output
     Critical,
-    // Warnings and above
+    /// Warnings and above
     Warn,
-    // Informational output
+    /// Informational output
     Info,
-    // Verbose diagnostics
+    /// Verbose diagnostics
     Verbose,
 }
 
@@ -36,62 +36,60 @@ impl From<DebugLevelArg> for PanelDebugLevel {
 
 #[derive(ValueEnum, Debug, Clone, Copy)]
 pub enum DndState {
-    // Explicitly enable DND
+    /// Explicitly enable DND
     On,
-    // Explicitly disable DND
+    /// Explicitly disable DND
     Off,
-    // Toggle based on current daemon state
+    /// Toggle based on current daemon state
     Toggle,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy)]
 pub enum InhibitScopeArg {
-    // Suppress both panel and popup updates
+    /// Suppress both panel and popup updates
     All,
-    // Suppress popup updates only
+    /// Suppress popup updates only
     Popups,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
 pub enum DoctorServiceManagerArg {
-    // Inspect installed artifacts and active state without guessing between matches
+    /// Inspect installed artifacts and active state without guessing between matches
     Auto,
-    // Inspect the systemd user unit
+    /// Inspect the systemd user unit
     Systemd,
-    // Inspect the dinit user service
+    /// Inspect the dinit user service
     Dinit,
-    // Inspect the runit user service
+    /// Inspect the runit user service
     Runit,
-    // Inspect the s6-rc user service
+    /// Inspect the s6-rc user service
     S6,
-    // Treat the daemon as a manually launched process
+    /// Treat the daemon as a manually launched process
     Manual,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum DoctorCommand {
-    // Repair the daemon service environment for the active graphical session
+    /// Repair the daemon service environment for the active graphical session
     RepairSession,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum DevCommand {
-    // Open the panel with daemon diagnostic rendering enabled
+    /// Open the panel with daemon diagnostic rendering enabled
     OpenPanel {
         #[arg(long, value_enum, default_value = "info")]
         level: DebugLevelArg,
     },
-    // Rebuild the daemon desktop application index
+    /// Rebuild the daemon desktop application index
     RefreshApplications,
-    // Explain attribution and popup decisions for one active notification
-    ExplainNotification {
-        id: u32,
-    },
-    // Print diagnostic detail for active notifications
+    /// Explain attribution and popup decisions for one active notification
+    ExplainNotification { id: u32 },
+    /// Print diagnostic detail for active notifications
     DumpActive,
-    // Print diagnostic detail for saved notification history
+    /// Print diagnostic detail for saved notification history
     DumpHistory,
-    // Follow daemon journal logs until interrupted
+    /// Follow daemon journal logs until interrupted
     Logs,
 }
 
@@ -107,7 +105,7 @@ impl InhibitScopeArg {
 
 #[derive(Subcommand, Debug)]
 pub enum PresetCommand {
-    // Export the current config tree into one shareable bundle file
+    /// Export the current config tree into one shareable bundle file
     Export {
         output: String,
         #[arg(long = "except", value_name = "PATH")]
@@ -115,7 +113,7 @@ pub enum PresetCommand {
         #[arg(long)]
         force: bool,
     },
-    // Import a bundle into the current config tree
+    /// Import a bundle into the current config tree
     Import {
         input: String,
         #[arg(long = "except", value_name = "PATH")]
@@ -127,11 +125,9 @@ pub enum PresetCommand {
         #[arg(long)]
         allow_external_css: bool,
     },
-    // Print bundle metadata and included files without writing anything
-    Inspect {
-        input: String,
-    },
-    // Replace the local configuration and bundled scripts with current defaults
+    /// Print bundle metadata and included files without writing anything
+    Inspect { input: String },
+    /// Replace the local configuration and bundled scripts with current defaults
     ResetConfig {
         /// Skip the interactive confirmation prompt
         #[arg(long)]
@@ -141,7 +137,7 @@ pub enum PresetCommand {
 
 #[derive(Subcommand, Debug)]
 pub enum ThemeCommand {
-    // Export editable copies of the bundled theme into a new directory
+    /// Export editable copies of the bundled theme into a new directory
     ExportStock {
         #[arg(long, value_name = "DIRECTORY")]
         output: Option<std::path::PathBuf>,

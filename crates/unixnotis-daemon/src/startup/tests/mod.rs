@@ -1,4 +1,3 @@
-mod config;
 mod detect_wayland;
 pub(super) mod support;
 mod tracing;

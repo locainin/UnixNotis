@@ -1,4 +1,4 @@
-//! Versioned release generation installation and recovery
+//! Atomic release installation and recovery
 
 mod entrypoints;
 mod manifest;
@@ -14,4 +14,4 @@ pub use transaction::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

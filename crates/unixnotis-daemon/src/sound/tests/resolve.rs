@@ -251,3 +251,11 @@ fn sound_file_open_rejects_symbolic_links() {
 fn sound_file_open_rejects_device_nodes() {
     assert!(open_sound_file(Path::new("/dev/zero"), false).is_none());
 }
+
+#[test]
+fn bare_config_name_anchors_sounds_to_the_working_directory() {
+    assert_eq!(
+        resolve_config_dir(Some(Path::new("custom.toml"))),
+        Some(std::env::current_dir().expect("cwd"))
+    );
+}

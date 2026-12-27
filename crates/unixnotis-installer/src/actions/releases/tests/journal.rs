@@ -2,10 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::super::entrypoints::plan_entrypoint_changes;
+use super::super::manifest::is_managed_current_target;
 use super::super::transaction::{
-    is_managed_current_target, pending_release_has_runtime_rollback, read_pending,
-    validate_pending_targets, write_pending, PendingRelease, MAX_PENDING_MANIFEST_BYTES,
-    PENDING_RELEASE_SCHEMA_VERSION,
+    pending_release_has_runtime_rollback, read_pending, validate_pending_targets, write_pending,
+    PendingRelease, MAX_PENDING_MANIFEST_BYTES, PENDING_RELEASE_SCHEMA_VERSION,
 };
 use crate::paths::InstallPaths;
 use crate::service_manager::ServiceManager;

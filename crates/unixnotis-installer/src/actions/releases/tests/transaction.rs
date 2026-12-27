@@ -3,10 +3,11 @@ use std::path::Path;
 
 use super::super::manifest::build_manifest;
 use super::super::transaction::{
-    commit_pending_release, pending_release_exists, rollback_pending_release,
-    stage_release_with_copy,
+    commit_pending_release, install_release_generation_transaction, pending_release_exists,
+    rollback_pending_release, stage_release_with_copy,
 };
-use super::{install_release_generation, install_release_generation_with_reservation_check};
+use super::install_release_generation;
+use crate::actions::DaemonActivationReservation;
 use crate::paths::InstallPaths;
 use crate::service_manager::ServiceManager;
 
@@ -37,8 +38,8 @@ fn successful_install_switches_every_entrypoint_to_one_generation() {
     }
     let paths = paths(&root);
 
-    let generation = install_release_generation(&paths, &source, &binaries, || Ok(()), || Ok(()))
-        .expect("install release generation");
+    let generation =
+        install_release_generation(&paths, &source, &binaries).expect("install release generation");
 
     let current = std::fs::read_link(paths.installed_current_link().expect("current path"))
         .expect("current release link");
@@ -54,8 +55,38 @@ fn successful_install_switches_every_entrypoint_to_one_generation() {
 }
 
 #[test]
-fn failed_precommit_restores_all_legacy_entrypoints() {
-    let root = crate::test_support::fs::unique_temp_path("release-transaction-precommit");
+fn reused_generation_is_verified_before_activation() {
+    let root = crate::test_support::fs::unique_temp_path("release-reuse");
+    let source = root.join("source");
+    let paths = paths(&root);
+    std::fs::create_dir_all(&source).expect("create source");
+    let binaries = ["unixnotis-daemon".to_string()];
+    write_test_binary(&source.join(&binaries[0]), "original");
+    let generation =
+        install_release_generation(&paths, &source, &binaries).expect("publish generation");
+    assert!(rollback_pending_release(&paths).expect("deactivate generation"));
+    let binary = paths
+        .installed_releases_dir()
+        .expect("releases")
+        .join(generation)
+        .join("bin")
+        .join(&binaries[0]);
+    std::fs::write(binary, "changed!").expect("corrupt inactive generation");
+
+    let error = install_release_generation(&paths, &source, &binaries)
+        .expect_err("reuse must verify the existing binary");
+    assert!(error.to_string().contains("digest mismatch"));
+    assert!(!pending_release_exists(&paths).expect("no journal"));
+    assert!(!paths
+        .installed_current_link()
+        .expect("current")
+        .is_symlink());
+    std::fs::remove_dir_all(root).expect("remove reuse fixture");
+}
+
+#[test]
+fn service_restart_at_each_boundary_preserves_legacy_entrypoints() {
+    let root = crate::test_support::fs::unique_temp_path("release-service-restart");
     let source = root.join("source");
     let paths = paths(&root);
     std::fs::create_dir_all(&source).expect("create binary source");
@@ -70,42 +101,32 @@ fn failed_precommit_restores_all_legacy_entrypoints() {
             .expect("write legacy binary");
     }
 
-    let checks = std::cell::Cell::new(0usize);
-    let error = install_release_generation_with_reservation_check(
-        &paths,
-        &source,
-        &binaries,
-        || {
-            let check = checks.get();
-            checks.set(check.saturating_add(1));
-            if check == 0 {
+    let reservation = DaemonActivationReservation::test_guard(std::sync::Arc::default());
+    // A restart can happen before recovery, after journaling, or after links move
+    for restart_at in 1..=3 {
+        let mut checks = 0;
+        let error = install_release_generation_transaction(
+            &paths,
+            &source,
+            &binaries,
+            &reservation,
+            || {
+                checks += 1;
+                anyhow::ensure!(checks != restart_at, "daemon restarted");
                 Ok(())
-            } else {
-                Err(anyhow::anyhow!("daemon restarted"))
-            }
-        },
-        || Ok(()),
-        || {
-            let check = checks.get();
-            checks.set(check.saturating_add(1));
-            if check == 1 {
-                Err(anyhow::anyhow!("daemon restarted"))
-            } else {
-                Ok(())
-            }
-        },
-    )
-    .expect_err("failed precommit must roll back");
+            },
+        )
+        .expect_err("failed service check must stop activation");
 
-    assert!(format!("{error:#}").contains("daemon restarted"));
-    assert_eq!(checks.get(), 2);
-    for binary in &binaries {
-        assert_eq!(
-            std::fs::read_to_string(paths.bin_dir.join(binary)).expect("read restored binary"),
-            format!("old:{binary}")
-        );
+        assert!(format!("{error:#}").contains("daemon restarted"));
+        for binary in &binaries {
+            assert_eq!(
+                std::fs::read_to_string(paths.bin_dir.join(binary)).expect("read restored binary"),
+                format!("old:{binary}")
+            );
+        }
+        assert!(!pending_release_exists(&paths).expect("no pending rollback should remain"));
     }
-    assert!(!rollback_pending_release(&paths).expect("no pending rollback should remain"));
     std::fs::remove_dir_all(root).expect("remove release rollback fixture");
 }
 
@@ -119,139 +140,59 @@ fn durable_journal_precedes_the_first_live_entrypoint_mutation() {
     let binary = "unixnotis-daemon".to_string();
     write_test_binary(&source.join(&binary), "new generation");
     std::fs::write(paths.bin_dir.join(&binary), "legacy generation").expect("write legacy binary");
-    let checks = std::cell::Cell::new(0usize);
+    let mut checks = 0;
+    let held = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reservation = DaemonActivationReservation::test_guard(held.clone());
 
-    install_release_generation_with_reservation_check(
+    install_release_generation_transaction(
         &paths,
         &source,
         std::slice::from_ref(&binary),
+        &reservation,
         || {
-            let check = checks.get();
-            checks.set(check.saturating_add(1));
-            let metadata = std::fs::symlink_metadata(paths.bin_dir.join(&binary))
-                .expect("inspect live entrypoint at precommit");
-            match check {
-                0 => {
-                    assert!(!pending_release_exists(&paths).expect("inspect initial journal"));
-                    assert!(metadata.file_type().is_file());
-                }
-                _ => panic!("unexpected precommit check {check}"),
-            }
-            Ok(())
-        },
-        || Ok(()),
-        || {
-            let check = checks.get();
-            checks.set(check.saturating_add(1));
+            assert!(held.load(std::sync::atomic::Ordering::Acquire));
+            checks += 1;
             let metadata = std::fs::symlink_metadata(paths.bin_dir.join(&binary))
                 .expect("inspect live entrypoint at reserved check");
-            match check {
+            match checks {
                 1 => {
-                    assert!(!pending_release_exists(&paths).expect("inspect initial journal"));
-                    assert!(metadata.file_type().is_file());
-                }
-                2 => {
                     assert!(!pending_release_exists(&paths).expect("inspect pre-recovery journal"));
                     assert!(
                         metadata.file_type().is_file(),
                         "service check must run before pending recovery"
                     );
                 }
-                3 => {
+                2 => {
                     assert!(pending_release_exists(&paths).expect("inspect durable journal"));
                     assert!(
                         metadata.file_type().is_file(),
                         "journal must be durable before the legacy entrypoint moves"
                     );
                 }
-                4 => {
+                3 => {
                     assert!(pending_release_exists(&paths).expect("inspect activation journal"));
                     assert!(
                         metadata.file_type().is_symlink(),
                         "entrypoint publication must finish before the generation switch check"
                     );
                 }
-                _ => panic!("unexpected reserved check {check}"),
+                _ => panic!("unexpected reserved check {checks}"),
             }
             Ok(())
         },
     )
     .expect("install journal ordering generation");
 
-    assert_eq!(checks.get(), 5);
+    assert_eq!(checks, 3);
+    assert!(paths
+        .installed_current_link()
+        .expect("current")
+        .is_symlink());
+    assert!(held.load(std::sync::atomic::Ordering::Acquire));
+    drop(reservation);
+    assert!(!held.load(std::sync::atomic::Ordering::Acquire));
     assert!(commit_pending_release(&paths).expect("commit journal ordering generation"));
     std::fs::remove_dir_all(root).expect("remove journal ordering fixture");
-}
-
-#[test]
-fn activation_reservation_is_held_before_layout_and_until_current_switches() {
-    struct SwitchObserver {
-        current: std::path::PathBuf,
-        observed_switch: std::rc::Rc<std::cell::Cell<bool>>,
-    }
-
-    impl Drop for SwitchObserver {
-        fn drop(&mut self) {
-            self.observed_switch
-                .set(std::fs::read_link(&self.current).is_ok());
-        }
-    }
-
-    let root = crate::test_support::fs::unique_temp_path("release-reservation-order");
-    let source = root.join("source");
-    let paths = paths(&root);
-    std::fs::create_dir_all(&source).expect("create binary source");
-    let binary = "unixnotis-daemon".to_string();
-    write_test_binary(&source.join(&binary), "reserved generation");
-    std::fs::create_dir_all(&paths.bin_dir).expect("create legacy entrypoint directory");
-    std::fs::write(paths.bin_dir.join(&binary), "legacy generation")
-        .expect("write legacy entrypoint");
-    let checks = std::cell::Cell::new(0usize);
-    let reservation_calls = std::cell::Cell::new(0usize);
-    let observed_switch = std::rc::Rc::new(std::cell::Cell::new(false));
-
-    install_release_generation_with_reservation_check(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || {
-            checks.set(checks.get().saturating_add(1));
-            Ok(())
-        },
-        || {
-            assert_eq!(
-                checks.get(),
-                1,
-                "reservation must follow the initial unowned-state check"
-            );
-            assert!(
-                std::fs::symlink_metadata(paths.bin_dir.join(&binary))
-                    .expect("inspect entrypoint before reservation")
-                    .file_type()
-                    .is_file(),
-                "activation reservation must precede entrypoint mutation"
-            );
-            assert!(
-                !pending_release_exists(&paths).expect("inspect journal before reservation"),
-                "activation reservation must precede journal publication"
-            );
-            reservation_calls.set(reservation_calls.get().saturating_add(1));
-            Ok(SwitchObserver {
-                current: paths.installed_current_link().expect("current link path"),
-                observed_switch: std::rc::Rc::clone(&observed_switch),
-            })
-        },
-        || Ok(()),
-    )
-    .expect("activate generation under reservation");
-
-    assert_eq!(reservation_calls.get(), 1);
-    assert!(
-        observed_switch.get(),
-        "activation reservation must remain alive through the current-link switch"
-    );
-    assert!(commit_pending_release(&paths).expect("commit reserved generation"));
-    std::fs::remove_dir_all(root).expect("remove reservation ordering fixture");
 }
 
 #[test]
@@ -317,13 +258,12 @@ fn readiness_rollback_restores_the_complete_previous_generation() {
     }
     let paths = paths(&root);
     let old_generation =
-        install_release_generation(&paths, &source, &binaries, || Ok(()), || Ok(()))
-            .expect("install old generation");
+        install_release_generation(&paths, &source, &binaries).expect("install old generation");
     commit_pending_release(&paths).expect("commit old generation");
     for binary in &binaries {
         write_test_binary(&source.join(binary), &format!("new:{binary}"));
     }
-    install_release_generation(&paths, &source, &binaries, || Ok(()), || Ok(()))
+    install_release_generation(&paths, &source, &binaries)
         .expect("activate pending new generation");
 
     assert!(rollback_pending_release(&paths).expect("roll back failed readiness"));
@@ -350,24 +290,12 @@ fn recovery_finishes_when_current_was_restored_before_a_crash() {
     let paths = paths(&root);
     let binary = "unixnotis-daemon".to_string();
     write_test_binary(&source.join(&binary), "old generation");
-    let old_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install previous generation");
+    let old_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install previous generation");
     commit_pending_release(&paths).expect("commit previous generation");
     write_test_binary(&source.join(&binary), "new generation");
-    install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("activate new generation");
+    install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("activate new generation");
     let previous_target = Path::new("releases").join(&old_generation);
     unixnotis_core::filesystem::replace_symlink_atomic(
         &paths.installed_current_link().expect("current path"),
@@ -394,24 +322,12 @@ fn readiness_rollback_refuses_a_previous_generation_that_changed_after_activatio
     let paths = paths(&root);
     let binary = "unixnotis-daemon".to_string();
     write_test_binary(&source.join(&binary), "old generation");
-    let old_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install previous generation");
+    let old_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install previous generation");
     commit_pending_release(&paths).expect("commit previous generation");
     write_test_binary(&source.join(&binary), "new generation");
-    let new_generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("activate new generation");
+    let new_generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("activate new generation");
     let old_binary = paths
         .installed_releases_dir()
         .expect("installed releases directory")
@@ -446,14 +362,8 @@ fn successful_commits_retain_only_current_and_previous_verified_generations() {
 
     for payload in ["generation one", "generation two", "generation three"] {
         write_test_binary(&source.join(&binary), payload);
-        let generation = install_release_generation(
-            &paths,
-            &source,
-            std::slice::from_ref(&binary),
-            || Ok(()),
-            || Ok(()),
-        )
-        .expect("install retention generation");
+        let generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+            .expect("install retention generation");
         assert!(commit_pending_release(&paths).expect("commit retention generation"));
         generations.push(generation);
     }
@@ -475,14 +385,8 @@ fn readiness_commit_revalidates_the_generation_before_discarding_rollback() {
     let paths = paths(&root);
     let binary = "unixnotis-daemon".to_string();
     write_test_binary(&source.join(&binary), "generation payload");
-    let generation = install_release_generation(
-        &paths,
-        &source,
-        std::slice::from_ref(&binary),
-        || Ok(()),
-        || Ok(()),
-    )
-    .expect("install pending generation");
+    let generation = install_release_generation(&paths, &source, std::slice::from_ref(&binary))
+        .expect("install pending generation");
     let installed_binary = paths
         .installed_releases_dir()
         .expect("installed releases directory")

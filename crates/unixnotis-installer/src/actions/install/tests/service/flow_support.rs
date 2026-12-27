@@ -24,27 +24,6 @@ pub(super) fn lock_env() -> MutexGuard<'static, ()> {
     crate::test_support::env::test_env_lock()
 }
 
-pub(super) fn install_release_generation<F, R, G>(
-    paths: &InstallPaths,
-    release_source: &Path,
-    binaries: &[String],
-    precommit: F,
-    reserve_activation: R,
-) -> anyhow::Result<String>
-where
-    F: FnMut() -> anyhow::Result<()>,
-    R: FnMut() -> anyhow::Result<G>,
-{
-    crate::actions::releases::install_release_generation_transaction(
-        paths,
-        release_source,
-        binaries,
-        precommit,
-        reserve_activation,
-        || Ok(()),
-    )
-}
-
 pub(super) struct EnvGuard {
     // Tests mutate process-wide env, so each guard owns one variable restoration
     key: &'static str,

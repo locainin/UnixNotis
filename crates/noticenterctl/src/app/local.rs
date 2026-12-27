@@ -7,6 +7,7 @@ use crate::cli::{Command, DevCommand, DoctorCommand};
 pub(super) fn handle_local_command(command: Command) -> Result<()> {
     // Local commands remain available while the session bus or daemon is unavailable
     match command {
+        Command::Config { command } => crate::config::run(command),
         Command::CssCheck { config } => crate::css_check::run(config),
         Command::Preset { command } => {
             crate::preset::run_preset(command).context("preset command failed")

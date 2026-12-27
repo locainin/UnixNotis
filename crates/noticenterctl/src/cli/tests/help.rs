@@ -14,6 +14,7 @@ fn root_help_lists_the_supported_command_groups() {
         "list-active",
         "doctor",
         "css-check",
+        "config",
         "preset",
         "theme",
     ] {

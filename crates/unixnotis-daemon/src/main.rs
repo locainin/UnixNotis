@@ -38,24 +38,17 @@ mod test_support;
 mod trial_mode;
 
 use crate::cli::Args;
-use crate::startup::{ensure_wayland_session, init_tracing, load_config};
+use crate::startup::{ensure_wayland_session, init_tracing};
 use unixnotis_core::Config;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let config = load_config(&args).context("load config")?;
-
+    let startup = Config::load_for_startup(args.config.clone()).context("load config")?;
+    let config = startup.report.config;
     init_tracing(&config);
-    let config_source = if args.config.is_some() {
-        "custom"
-    } else {
-        match Config::default_config_path() {
-            Ok(path) if path.exists() => "default",
-            _ => "builtin",
-        }
-    };
-    info!(config_source, "configuration loaded");
+    unixnotis_core::log_config_diagnostics(&startup.report.diagnostics);
+    info!(config_source = startup.source, "configuration loaded");
     if unixnotis_core::util::diagnostic_mode() {
         info!(
             limit = unixnotis_core::util::log_limit(),

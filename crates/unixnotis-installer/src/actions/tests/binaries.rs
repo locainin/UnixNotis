@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    discover_installed_binaries, extract_bins_from_metadata, legacy_binaries,
-    parse_install_binaries_metadata, parse_release_manifest_binaries, resolve_install_binaries,
-    resolve_install_binaries_best_effort, resolve_install_binaries_with_cargo,
-    resolve_target_directory, resolve_target_directory_with_cargo, CargoMetadata,
+    discover_installed_binaries, extract_bins_from_metadata, parse_install_binaries_metadata,
+    parse_release_manifest_binaries, resolve_install_artifacts,
+    resolve_install_binaries_best_effort, resolve_workspace_artifacts, supported_binaries,
+    CargoMetadata,
 };
 use crate::paths::InstallPaths;
 use crate::service_manager::ServiceManager;
@@ -123,9 +123,10 @@ fn release_resolution_does_not_compare_archive_names_with_cargo_metadata() {
         r#"{"target_directory":"target","packages":[{"targets":[{"name":"unixnotis-daemon","kind":["bin"]}]}]}"#,
     );
 
-    let binaries =
-        resolve_install_binaries(&paths).expect("release manifest should be authoritative");
+    let (binaries, release_dir) =
+        resolve_install_artifacts(&paths).expect("release manifest should be authoritative");
 
+    assert_eq!(release_dir, paths.release_binary_dir());
     assert_eq!(binaries, vec!["noticenterctl".to_string()]);
     let _ = fs::remove_dir_all(root);
 }
@@ -138,7 +139,7 @@ fn workspace_resolution_rejects_declared_names_when_cargo_has_no_binary_targets(
     write_workspace_manifest(&paths, Some(&["noticenterctl"]));
     let fake_bin = write_fake_cargo(&root, r#"{"target_directory":"target","packages":[]}"#);
 
-    let error = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let error = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect_err("an empty Cargo inventory must not widen declared names");
 
     assert!(error.to_string().contains("managed binary list"));
@@ -156,7 +157,7 @@ fn workspace_resolution_accepts_declared_names_present_in_cargo_metadata() {
         r#"{"target_directory":"target","packages":[{"targets":[{"name":"noticenterctl","kind":["bin"]}]}]}"#,
     );
 
-    let binaries = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let (binaries, _) = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect("matching target should be accepted");
 
     assert_eq!(binaries, vec!["noticenterctl".to_string()]);
@@ -174,7 +175,7 @@ fn workspace_resolution_ignores_internal_binary_targets() {
         r#"{"target_directory":"target","packages":[{"targets":[{"name":"css-check","kind":["bin"]},{"name":"unixnotis-center","kind":["bin"]}]}]}"#,
     );
 
-    let binaries = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let (binaries, _) = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect("internal tools must not block source installs");
 
     assert_eq!(binaries, vec!["unixnotis-center".to_string()]);
@@ -192,7 +193,7 @@ fn workspace_resolution_rejects_declared_names_missing_from_cargo_metadata() {
         r#"{"target_directory":"target","packages":[{"targets":[{"name":"unixnotis-daemon","kind":["bin"]}]}]}"#,
     );
 
-    let error = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let error = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect_err("missing target should be rejected");
 
     assert!(error.to_string().contains("noticenterctl"));
@@ -207,7 +208,7 @@ fn workspace_resolution_rejects_an_empty_declared_and_discovered_set() {
     write_workspace_manifest(&paths, None);
     let fake_bin = write_fake_cargo(&root, r#"{"target_directory":"target","packages":[]}"#);
 
-    let error = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let error = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect_err("empty discovery must fail closed");
 
     assert!(error.to_string().contains("no installable binaries"));
@@ -225,27 +226,15 @@ fn workspace_resolution_uses_cargo_targets_when_the_declared_list_is_missing() {
         r#"{"target_directory":"build-output","packages":[{"targets":[{"name":"noticenterctl","kind":["bin"]}]}]}"#,
     );
 
-    let binaries = resolve_install_binaries_with_cargo(&paths, Some(&fake_bin.join("cargo")))
+    let (binaries, release_dir) = resolve_workspace_artifacts(&paths, &fake_bin.join("cargo"))
         .expect("cargo targets should provide fallback");
 
     assert_eq!(binaries, vec!["noticenterctl".to_string()]);
+    assert_eq!(release_dir, PathBuf::from("build-output/release"));
     assert_eq!(
-        resolve_target_directory_with_cargo(&paths, &fake_bin.join("cargo"))
-            .expect("cargo target directory"),
-        PathBuf::from("build-output")
-    );
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn release_target_directory_is_the_archive_root() {
-    let root = test_root("release-target-directory");
-    let paths = test_paths(&root);
-    write_release_manifest(&paths, &["noticenterctl"]);
-
-    assert_eq!(
-        resolve_target_directory(&paths).expect("release target directory"),
-        paths.repo_root
+        fs::read_to_string(paths.repo_root.join("cargo-calls")).expect("metadata calls"),
+        "metadata\n",
+        "binary names and output directory must come from one Cargo response"
     );
     let _ = fs::remove_dir_all(root);
 }
@@ -350,7 +339,7 @@ fn checked_in_workspace_resolves_against_real_cargo_targets() {
         service: ServiceManager::systemd_user(root.join("systemd")),
     };
 
-    let binaries = resolve_install_binaries(&paths)
+    let (binaries, _) = resolve_install_artifacts(&paths)
         .expect("checked-in source installer inventory must resolve");
 
     assert_eq!(
@@ -434,13 +423,13 @@ fn best_effort_resolution_uses_legacy_names_when_nothing_can_be_discovered() {
     let (binaries, warning) = resolve_install_binaries_best_effort(&test_paths(&root));
 
     // Legacy names keep uninstall useful for older installs even when repo metadata is unavailable
-    assert_eq!(binaries, legacy_binaries());
+    assert_eq!(binaries, supported_binaries());
     assert!(warning.is_some());
 }
 
 #[test]
-fn legacy_binaries_keep_full_installed_surface() {
-    let binaries = legacy_binaries();
+fn supported_binaries_keep_full_installed_surface() {
+    let binaries = supported_binaries();
 
     // This list is the safety net for uninstalling older installs with no metadata
     assert_eq!(
@@ -507,8 +496,11 @@ fn write_fake_cargo(root: &std::path::Path, metadata: &str) -> PathBuf {
     let fake_bin = root.join("home").join(".cargo").join("bin");
     fs::create_dir_all(&fake_bin).expect("fake cargo directory");
     let cargo = fake_bin.join("cargo");
-    fs::write(&cargo, format!("#!/bin/sh\nprintf '%s\\n' '{metadata}'\n"))
-        .expect("write fake cargo");
+    fs::write(
+        &cargo,
+        format!("#!/bin/sh\necho \"$1\" >> cargo-calls\nprintf '%s\\n' '{metadata}'\n"),
+    )
+    .expect("write fake cargo");
     fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("set fake cargo mode");
     fake_bin
 }
