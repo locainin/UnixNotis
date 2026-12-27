@@ -52,6 +52,10 @@ impl PrivateBus {
         }
     }
 
+    pub(super) fn config_path(&self) -> PathBuf {
+        self.socket.with_file_name("config.toml")
+    }
+
     pub(super) fn terminate(&mut self) {
         // Reaping the daemon prevents process and socket leaks between tests
         let _ = self.child.kill();
@@ -62,6 +66,7 @@ impl PrivateBus {
 impl Drop for PrivateBus {
     fn drop(&mut self) {
         self.terminate();
+        let _ = std::fs::remove_file(self.config_path());
         let _ = std::fs::remove_file(&self.socket);
         if let Some(parent) = self.socket.parent() {
             let _ = std::fs::remove_dir(parent);

@@ -9,8 +9,8 @@ use unixnotis_core::{ThemeConfig, ThemePaths};
 use super::super::provider::CssProviderBackend;
 use crate::css::reload::reload_callback;
 use crate::css::subscription::CssWatch;
-use crate::css::watch::start_config_watcher;
 use crate::css::PendingReload;
+use unixnotis_core::file_watch::start_config_watcher;
 
 /// Identifies which UI surface is loading CSS
 #[derive(Clone, Copy, Debug)]

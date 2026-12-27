@@ -30,7 +30,9 @@ async fn runtime_reports_an_unreachable_session_bus() {
     let builder = Builder::address("unix:path=/nonexistent/unixnotis-test-session-bus")
         .expect("valid unreachable bus address");
 
-    let error = Box::pin(run_with_builder(&args, Config::default(), builder))
+    let root = crate::test_support::TempRoot::new("unreachable-session");
+    let startup = Config::load_default_at(root.join("config.toml")).expect("default config");
+    let error = Box::pin(run_with_builder(&args, startup, builder, None))
         .await
         .expect_err("unreachable session bus should reject startup");
 
@@ -49,8 +51,10 @@ fn public_runtime_returns_error_when_session_bus_is_unreachable() {
             .build()
             .expect("build isolated runtime test executor");
         let args = Args::try_parse_from(["unixnotis-daemon"]).expect("parse normal daemon command");
+        let root = crate::test_support::TempRoot::new("unreachable-session");
+        let startup = Config::load_default_at(root.join("config.toml")).expect("default config");
         let error = runtime
-            .block_on(Box::pin(run(&args, Config::default())))
+            .block_on(Box::pin(run(&args, startup)))
             .expect_err("public runtime must propagate an unreachable session bus");
         assert!(
             error.to_string().contains("session bus"),

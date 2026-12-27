@@ -10,12 +10,12 @@ use std::time::{Duration, Instant};
 use notify::{event::EventKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::warn;
 
-use super::imports::stylesheet_paths;
-
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(150);
 const MAX_RELOAD_DEBOUNCE: Duration = Duration::from_millis(500);
 
-pub(super) struct WatchHandle(mpsc::Sender<WatchMessage>);
+/// Drop this handle to stop receiving changes, including pending debounced events
+#[must_use]
+pub struct WatchHandle(mpsc::Sender<WatchMessage>);
 
 impl Drop for WatchHandle {
     fn drop(&mut self) {
@@ -30,20 +30,29 @@ enum WatchMessage {
 }
 
 enum WatchSource {
-    Css(Vec<PathBuf>),
+    Css(Box<dyn Fn() -> HashSet<PathBuf> + Send>),
     Config(PathBuf),
 }
 
-pub(super) fn spawn_css_watcher(
-    roots: Vec<PathBuf>,
+/// Rediscover the active theme's imports and assets on each relevant change
+///
+/// # Errors
+///
+/// Returns an error if the watcher cannot start or no directories could be watched
+pub fn start_css_watcher(
+    paths: impl Fn() -> HashSet<PathBuf> + Send + 'static,
     retry: Weak<AtomicBool>,
     on_reload: impl Fn() + Send + 'static,
 ) -> notify::Result<WatchHandle> {
-    spawn_reload_worker(WatchSource::Css(roots), retry, on_reload)
+    spawn_reload_worker(WatchSource::Css(Box::new(paths)), retry, on_reload)
 }
 
 /// Follow the active config even when startup used built-in defaults
-pub(super) fn start_config_watcher(
+///
+/// # Errors
+///
+/// Returns an error if the path is invalid or the watcher cannot start
+pub fn start_config_watcher(
     config_path: &Path,
     on_reload: impl Fn() + Send + 'static,
 ) -> notify::Result<WatchHandle> {
@@ -69,9 +78,19 @@ impl WatchTargets {
         watcher: &mut RecommendedWatcher,
         source: &WatchSource,
     ) -> notify::Result<()> {
-        if let WatchSource::Css(roots) = source {
-            // Theme edits can introduce new imports or drop old image references
-            self.files = stylesheet_paths(roots);
+        match source {
+            WatchSource::Css(paths) => self.files = paths(),
+            WatchSource::Config(path) => {
+                // Watch both the link and its target. Editors can replace either on save
+                self.files.clear();
+                self.files.insert(path.clone());
+                if let Ok(target) = path.canonicalize() {
+                    self.files.insert(target);
+                } else if let (Some(dir), Ok(target)) = (path.parent(), path.read_link()) {
+                    // Keep following a temporarily missing target during a multi-step save
+                    self.files.insert(dir.join(target));
+                }
+            }
         }
         // Watch the closest existing parent until a missing directory is created
         let directories: HashSet<_> = self
@@ -161,10 +180,7 @@ fn spawn_reload_worker(
     };
     let label = match &source {
         WatchSource::Css(_) => "css",
-        WatchSource::Config(path) => {
-            targets.files.insert(path.clone());
-            "config"
-        }
+        WatchSource::Config(_) => "config",
     };
     let (event_tx, event_rx) = mpsc::channel();
     let sender = event_tx.clone();
@@ -245,5 +261,5 @@ fn coalesce_relevant_events(
 }
 
 #[cfg(test)]
-#[path = "tests/watch.rs"]
+#[path = "tests/file_watch.rs"]
 mod tests;

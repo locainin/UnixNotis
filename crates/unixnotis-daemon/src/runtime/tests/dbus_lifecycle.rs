@@ -10,7 +10,7 @@ use zbus::names::BusName;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, ConnectionBuilder, MatchRule, MessageStream};
 
-use super::super::{run_with_builder, run_with_builder_inner};
+use super::super::run_with_builder;
 use crate::cli::Args;
 use unixnotis_core::Config;
 
@@ -27,25 +27,14 @@ async fn connect(address: &str) -> Connection {
         .expect("connect to private broker")
 }
 
-fn spawn_daemon(address: String, run_seconds: u64) -> tokio::task::JoinHandle<anyhow::Result<()>> {
-    tokio::spawn(async move {
-        let args = Args::try_parse_from([
-            "unixnotis-daemon",
-            "--run-seconds",
-            &run_seconds.to_string(),
-        ])
-        .expect("parse bounded daemon command");
-        let builder = zbus::connection::Builder::address(address.as_str())
-            .expect("parse daemon broker address");
-        Box::pin(run_with_builder(&args, Config::default(), builder)).await
-    })
-}
-
-fn spawn_daemon_with_trusted_sender(
-    address: String,
+fn spawn_daemon(
+    bus: &PrivateBus,
     run_seconds: u64,
-    trusted_sender: String,
+    trusted_sender: Option<String>,
 ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
+    // Each private broker gets its own profile, including builds launched from a real desktop
+    let startup = Config::load_default_at(bus.config_path()).expect("load test profile");
+    let address = bus.address.clone();
     tokio::spawn(async move {
         let args = Args::try_parse_from([
             "unixnotis-daemon",
@@ -55,38 +44,7 @@ fn spawn_daemon_with_trusted_sender(
         .expect("parse bounded daemon command");
         let builder = zbus::connection::Builder::address(address.as_str())
             .expect("parse daemon broker address");
-        Box::pin(run_with_builder_inner(
-            &args,
-            Config::default(),
-            builder,
-            Some(trusted_sender),
-        ))
-        .await
-    })
-}
-
-fn spawn_daemon_with_config_and_trusted_sender(
-    address: String,
-    run_seconds: u64,
-    config: Config,
-    trusted_sender: String,
-) -> tokio::task::JoinHandle<anyhow::Result<()>> {
-    tokio::spawn(async move {
-        let args = Args::try_parse_from([
-            "unixnotis-daemon",
-            "--run-seconds",
-            &run_seconds.to_string(),
-        ])
-        .expect("parse bounded daemon command");
-        let builder = zbus::connection::Builder::address(address.as_str())
-            .expect("parse daemon broker address");
-        Box::pin(run_with_builder_inner(
-            &args,
-            config,
-            builder,
-            Some(trusted_sender),
-        ))
-        .await
+        Box::pin(run_with_builder(&args, startup, builder, trusted_sender)).await
     })
 }
 
@@ -121,7 +79,7 @@ async fn wait_for_both_owners(connection: &Connection) -> (String, String) {
 async fn startup_publishes_both_names_with_one_ready_owner() {
     let bus = PrivateBus::start();
     let client = connect(&bus.address).await;
-    let daemon = spawn_daemon(bus.address.clone(), 1);
+    let daemon = spawn_daemon(&bus, 1, None);
 
     let (notifications_owner, control_owner) = wait_for_both_owners(&client).await;
     assert_eq!(
@@ -218,7 +176,7 @@ async fn private_session_bus_accepts_full_notification_view_after_added_signal()
         .unique_name()
         .expect("private session bus assigns a unique client name")
         .to_string();
-    let daemon = spawn_daemon_with_trusted_sender(bus.address.clone(), 3, trusted_sender);
+    let daemon = spawn_daemon(&bus, 3, Some(trusted_sender));
     let owners_before = wait_for_both_owners(&client).await;
     let control = ControlProxy::new(&client)
         .await
@@ -279,6 +237,68 @@ async fn private_session_bus_accepts_full_notification_view_after_added_signal()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_rule_edit_changes_new_arrivals_without_replacing_the_owner_or_queue() {
+    let bus = PrivateBus::start();
+    let client = connect(&bus.address).await;
+    let sender = client.unique_name().expect("client name").to_string();
+    let daemon = spawn_daemon(&bus, 4, Some(sender));
+    let owners = wait_for_both_owners(&client).await;
+    let control = ControlProxy::new(&client).await.expect("control");
+    let notifications = NotificationsProxy::new(&client)
+        .await
+        .expect("notifications");
+    let send = |id| {
+        notifications.notify(
+            "Config test",
+            id,
+            "",
+            "Build",
+            "",
+            Vec::new(),
+            HashMap::from([("urgency".to_string(), OwnedValue::from(1_u8))]),
+            0,
+        )
+    };
+    let original = send(0).await.expect("notify before save");
+    let before = control
+        .get_active_notification(original)
+        .await
+        .expect("get original");
+    assert_eq!(before[0].urgency, 1);
+
+    std::fs::write(
+        bus.config_path(),
+        "[[rules]]\nsummary = 'Build'\nforce_urgency = 'critical'\nsilent = true",
+    )
+    .expect("save rule");
+    // Replace one probe until the debounced reload becomes observable on the bus
+    tokio::time::timeout(Duration::from_secs(2), async {
+        let mut probe = 0;
+        loop {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            probe = send(probe).await.expect("notify after save");
+            let view = control
+                .get_active_notification(probe)
+                .await
+                .expect("get new arrival");
+            if view[0].urgency == 2 {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("rule applied without restart");
+    let after = control
+        .get_active_notification(original)
+        .await
+        .expect("get original after edit");
+    assert_eq!(after[0].generation, before[0].generation);
+    assert_eq!(after[0].urgency, 1);
+    assert_eq!(wait_for_both_owners(&client).await, owners);
+    daemon.await.expect("join daemon").expect("bounded run");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bus() {
     let bus = PrivateBus::start();
     let client = connect(&bus.address).await;
@@ -286,10 +306,9 @@ async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bu
         .unique_name()
         .expect("private session bus assigns a unique client name")
         .to_string();
-    let mut config = Config::default();
-    config.inhibit.mode = unixnotis_core::InhibitMode::DropAll;
-    let daemon =
-        spawn_daemon_with_config_and_trusted_sender(bus.address.clone(), 3, config, trusted_sender);
+    std::fs::write(bus.config_path(), "[inhibit]\nmode = 'drop_all'")
+        .expect("set inhibitor policy");
+    let daemon = spawn_daemon(&bus, 3, Some(trusted_sender));
     let (notifications_owner, _control_owner) = wait_for_both_owners(&client).await;
     let control = ControlProxy::new(&client)
         .await
@@ -362,7 +381,7 @@ async fn drop_all_notify_reply_precedes_its_notification_closed_signal_on_the_bu
 async fn session_bus_loss_makes_the_daemon_exit_with_failure() {
     let mut bus = PrivateBus::start();
     let client = connect(&bus.address).await;
-    let daemon = spawn_daemon(bus.address.clone(), 30);
+    let daemon = spawn_daemon(&bus, 30, None);
     let _owners = wait_for_both_owners(&client).await;
 
     bus.terminate();
@@ -380,7 +399,7 @@ async fn session_bus_loss_makes_the_daemon_exit_with_failure() {
 async fn notification_during_health_probing_keeps_daemon_generation_alive() {
     let bus = PrivateBus::start();
     let client = connect(&bus.address).await;
-    let daemon = spawn_daemon(bus.address.clone(), 4);
+    let daemon = spawn_daemon(&bus, 4, None);
     let owners_before = wait_for_both_owners(&client).await;
     let notifications = NotificationsProxy::new(&client)
         .await
@@ -426,7 +445,7 @@ async fn competing_notification_owner_prevents_control_publication() {
         .await
         .expect("competitor owns notification name");
     let observer = connect(&bus.address).await;
-    let daemon = spawn_daemon(bus.address.clone(), 5);
+    let daemon = spawn_daemon(&bus, 5, None);
 
     let result = tokio::time::timeout(Duration::from_secs(10), daemon)
         .await

@@ -4,6 +4,7 @@ mod interaction_gates;
 mod model;
 mod notification_commit;
 mod notification_lifecycle;
+mod reload;
 mod schedulers;
 mod status;
 

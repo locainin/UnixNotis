@@ -10,24 +10,20 @@ use zbus::fdo::DBusProxy;
 use crate::cli::Args;
 use crate::daemon::{DesktopIdentityIndex, DesktopIndexSnapshot};
 use crate::trial_mode::{prepare_trial, TrialState};
-use unixnotis_core::{log_session_bus_identity, Config, NOTIFICATIONS_BUS_NAME};
+use unixnotis_core::{log_session_bus_identity, StartupConfig, NOTIFICATIONS_BUS_NAME};
 
 use super::{daemon, trial_cleanup};
 
 const DAEMON_DBUS_QUEUE_CAPACITY: usize = 16;
 
-pub async fn run(args: &Args, config: Config) -> Result<()> {
+pub async fn run(args: &Args, startup: StartupConfig) -> Result<()> {
     let builder = Builder::session().context("create session bus connection")?;
-    Box::pin(run_with_builder(args, config, builder)).await
+    Box::pin(run_with_builder(args, startup, builder, None)).await
 }
 
-async fn run_with_builder(args: &Args, config: Config, builder: Builder<'_>) -> Result<()> {
-    Box::pin(run_with_builder_inner(args, config, builder, None)).await
-}
-
-async fn run_with_builder_inner(
+async fn run_with_builder(
     args: &Args,
-    config: Config,
+    startup: StartupConfig,
     builder: Builder<'_>,
     preauthorized_control_owner: Option<String>,
 ) -> Result<()> {
@@ -59,7 +55,7 @@ async fn run_with_builder_inner(
     // Trial cleanup runs after every daemon result, including partial startup failures
     let run_result = daemon::run_daemon(
         args,
-        config,
+        startup,
         &connection,
         &dbus_proxy,
         desktop_identity_index,

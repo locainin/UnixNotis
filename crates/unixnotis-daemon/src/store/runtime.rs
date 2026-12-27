@@ -83,6 +83,24 @@ impl NotificationStore {
         }
     }
 
+    pub(crate) const fn sound_config(&self) -> &unixnotis_core::SoundConfig {
+        &self.config.sound
+    }
+
+    pub(crate) fn apply_config(&mut self, config: Config) -> bool {
+        // Active generations keep their deadlines, actions and original admission decisions
+        // Per-sender limits take effect on the next admission from each sender
+        self.config = config;
+        let previous = self.history.len();
+        while self.history.len() > self.config.history.max_entries {
+            let Some(key) = self.history.pop_oldest() else {
+                break;
+            };
+            self.popup_states.remove(&key);
+        }
+        previous != self.history.len()
+    }
+
     pub const fn inhibited(&self) -> bool {
         self.inhibited
     }

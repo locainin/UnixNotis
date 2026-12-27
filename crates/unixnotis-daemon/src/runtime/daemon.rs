@@ -23,19 +23,22 @@ use crate::daemon::{
 use crate::dnd_expiration::DndExpirationScheduler;
 use crate::expire::ExpirationScheduler;
 use crate::sound::SoundSettings;
-use unixnotis_core::{Config, CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME};
+use unixnotis_core::{
+    StartupConfig, CONTROL_BUS_NAME, CONTROL_OBJECT_PATH, NOTIFICATIONS_BUS_NAME,
+};
 
 pub(super) async fn run_daemon(
     args: &Args,
-    config: Config,
+    startup: StartupConfig,
     connection: &Connection,
     dbus_proxy: &DBusProxy<'_>,
     desktop_identity_index: Arc<ArcSwap<DesktopIdentityIndex>>,
     watched_desktop_directories: Vec<PathBuf>,
     preauthorized_control_owner: Option<String>,
 ) -> Result<()> {
-    // Resolve sound settings once to avoid repeated filesystem work
-    let sound_settings = SoundSettings::from_config(&config, args.config.as_deref());
+    // Resolve the initial sound backend before accepting notifications
+    let config = startup.report.config;
+    let sound_settings = SoundSettings::from_config(&config, Some(&startup.path));
     let state = DaemonState::new(
         connection.clone(),
         config,
@@ -118,10 +121,18 @@ pub(super) async fn run_daemon(
     // Both UI processes share one shutdown flag and reap their current child before exit
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let popups_task = spawn_popups_supervisor(args.clone(), state.clone(), shutdown_rx.clone());
-    let center_task = spawn_center_supervisor(args.clone(), state, shutdown_rx);
+    let center_task = spawn_center_supervisor(args.clone(), state.clone(), shutdown_rx);
 
     info!("unixnotis-daemon running");
-    let runtime_result = wait_for_runtime_exit(args.run_seconds, connection.clone()).await;
+    let exit = wait_for_runtime_exit(args.run_seconds, connection.clone());
+    tokio::pin!(exit);
+    // Keep the reload future's pending config off the main task's stack
+    let watch = Box::pin(state.watch_config(&startup.path));
+    // Shutdown drops the watcher. A failed watch leaves the running service available
+    let runtime_result = tokio::select! {
+        result = &mut exit => result,
+        () = watch => exit.await,
+    };
 
     if let Err(failure) = &runtime_result {
         error!(

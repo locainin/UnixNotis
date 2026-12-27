@@ -57,7 +57,7 @@ impl NotificationServer {
 impl NotificationServer {
     pub(super) async fn get_capabilities(&self) -> Vec<String> {
         // Advertise sender sound support only when every promised hint is implemented
-        notification_capabilities(self.state.sound.supports_fdo_sound_capability())
+        notification_capabilities(self.state.sound.load().supports_fdo_sound_capability())
     }
 
     #[expect(

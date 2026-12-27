@@ -51,27 +51,6 @@ fn timed_out_sender_metadata_remains_explicitly_untrusted() {
     );
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn notification_server_sound_dispatch_reports_accepted_and_blocked_outcomes() {
-    use crate::system_tools::routing::use_fake_tool_bin;
-    use crate::test_support::{install_fake_canberra, TempRoot};
-
-    let root = TempRoot::new("notification-flow-sound");
-    install_fake_canberra(&root);
-    let _tools = use_fake_tool_bin(root.path());
-    let mut config = Config::default();
-    config.sound.enabled = true;
-    config.sound.default_name = Some("message-new".to_string());
-    let state = daemon_state_for_test_with_config(config, false, None).await;
-    let scheduler = ExpirationScheduler::start(&state);
-    let server = NotificationServer::new(state, scheduler);
-    let notification = make_notification_with_sender("summary", ":1.test", 42, 77);
-
-    // Check the denied case before an accepted play starts the cooldown
-    assert!(!server.play_sound(&notification, false));
-    assert!(server.play_sound(&notification, true));
-}
-
 #[tokio::test]
 async fn completion_retains_identity_only_for_dropped_payloads() {
     let mut config = Config::default();

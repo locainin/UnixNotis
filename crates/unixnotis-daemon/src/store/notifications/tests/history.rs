@@ -128,3 +128,29 @@ fn history_generation_checks_and_removal_require_the_exact_commit_key() {
     assert_eq!(removed.key(), current);
     assert!(!store.history.contains_generation(current));
 }
+
+#[test]
+fn reload_retires_only_displaced_history_and_its_popup_decisions() {
+    let mut store = make_store_with_limits(10, 4);
+    for summary in ["old", "middle", "new"] {
+        let row = store
+            .insert(make_notification(summary), 0)
+            .active_notification();
+        store.close(row.id, CloseReason::Expired);
+    }
+    let live = store
+        .insert(make_notification("active"), 0)
+        .active_notification();
+    let mut config = Config::default();
+    config.history.max_entries = 1;
+    config.history.max_active = 0;
+    assert!(store.apply_config(config));
+    assert_eq!(store.history_len(), 1);
+    assert_eq!(store.list_history()[0].summary, "new");
+    assert_eq!(store.popup_states.len(), 2);
+    assert!(store.is_active_notification_generation(live.id, &live));
+    assert!(store.popup_states.contains_key(&live.key()));
+    assert!(store.apply_config(Config::default()));
+    assert_eq!(store.history_len(), 0);
+    assert_eq!(store.popup_states.len(), 1);
+}

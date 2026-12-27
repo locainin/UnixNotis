@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use unixnotis_core::ThemePaths;
 
-use super::watch::{spawn_css_watcher, WatchHandle};
+use super::imports::stylesheet_paths;
 use super::CssKind;
+use unixnotis_core::file_watch::{start_css_watcher, WatchHandle};
 
 fn css_roots(paths: &ThemePaths, kind: CssKind) -> notify::Result<Vec<PathBuf>> {
     let css_paths: &[&Path] = match kind {
@@ -68,12 +69,17 @@ impl CssWatch {
         let on_reload = Arc::clone(&self.on_reload);
         let retry = Arc::new(AtomicBool::new(false));
         let current = Arc::downgrade(&retry);
-        let handle = spawn_css_watcher(roots.clone(), current.clone(), move || {
-            // A switch can retire a worker while it is already scanning imports
-            if current.upgrade().is_some() {
-                on_reload();
-            }
-        })?;
+        let sources = roots.clone();
+        let handle = start_css_watcher(
+            move || stylesheet_paths(&sources),
+            current.clone(),
+            move || {
+                // A switch can retire a worker while it is already scanning imports
+                if current.upgrade().is_some() {
+                    on_reload();
+                }
+            },
+        )?;
         self.active = Some(ActiveWatch {
             roots,
             retry,
