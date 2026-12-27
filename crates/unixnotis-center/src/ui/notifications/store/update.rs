@@ -2,18 +2,14 @@
 //!
 //! Keeps list-store mutation logic separate from data mutation methods
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gio::prelude::ListModelExt;
-use gtk::glib;
-use gtk::glib::object::Cast;
 use gtk::prelude::WidgetExt;
 use tracing::debug;
 
 use super::blocks;
-use super::types::{GroupRange, NotificationList, RowKey};
-use super::RowItem;
+use super::types::{GroupRange, NotificationList};
 use crate::ui::notifications::row::empty::update_empty_row;
 
 impl NotificationList {
@@ -22,52 +18,44 @@ impl NotificationList {
             return;
         }
         self.needs_rebuild = false;
-        if should_rebuild_from_scratch(self.store.n_items(), self.group_ranges.len()) {
-            self.rebuild_list();
-            return;
+        let mut group_order = std::mem::take(&mut self.group_order);
+        self.collect_group_order(&mut group_order);
+
+        // Only mutations can remove groups between snapshots. An empty disconnect
+        // flush has no dirty groups and must preserve expansion until the next seed
+        for key in &self.dirty_groups {
+            if !self.grouped_cache.contains_key(key) {
+                self.group_headers.remove(key);
+                self.group_expanded.remove(key);
+            }
         }
-        self.apply_updates();
+
+        if should_rebuild_from_scratch(self.store.n_items(), self.group_ranges.len()) {
+            self.rebuild_list(&group_order);
+        } else {
+            self.apply_updates(&group_order);
+        }
+        self.group_order = group_order;
+        self.dirty_groups.clear();
+        self.interned.retain(intern_key_is_live);
+        self.update_empty_overlay();
     }
 
     pub const fn needs_rebuild(&self) -> bool {
         self.needs_rebuild
     }
 
-    fn rebuild_list(&mut self) {
-        let mut group_order = std::mem::take(&mut self.group_order_scratch);
-        self.collect_group_order(&mut group_order);
-
-        self.group_headers
-            .retain(|key, _| self.grouped_cache.contains_key(key));
-        self.group_expanded
-            .retain(|key, _| self.grouped_cache.contains_key(key));
-
+    fn rebuild_list(&mut self, group_order: &[Rc<str>]) {
         let mut items = std::mem::take(&mut self.items_scratch);
         items.clear();
         let mut keys = std::mem::take(&mut self.keys_scratch);
         keys.clear();
-        let mut group_ranges = HashMap::new();
-        for key in &group_order {
-            let Some(ids) = self.grouped_cache.get(key) else {
-                continue;
-            };
-            let visible_ids = self.visible_ids_for_group(ids).into_owned();
-            if visible_ids.is_empty() {
-                continue;
-            }
-            // Range map allows incremental updates to splice only changed groups later
+        self.group_ranges.clear();
+        for key in group_order {
             let start = items.len();
-            let (block_items, block_keys) = self.build_group_block(key, &visible_ids);
-            items.extend(block_items);
-            keys.extend(block_keys);
-            let end = items.len();
-            group_ranges.insert(
-                key.clone(),
-                GroupRange {
-                    start,
-                    len: end - start,
-                },
-            );
+            let len = self.append_group_block(key, &mut items, &mut keys);
+            self.group_ranges
+                .insert(key.clone(), GroupRange { start, len });
         }
 
         let mut current_keys = std::mem::take(&mut self.current_keys);
@@ -80,27 +68,12 @@ impl NotificationList {
         } else {
             (0, 0)
         };
-        let current_len = if keys_match_store {
-            current_keys.len()
-        } else {
-            store_len
-        };
-        let current_mid = current_len.saturating_sub(prefix + suffix);
-        let next_mid = keys.len().saturating_sub(prefix + suffix);
-        if current_mid != 0 || next_mid != 0 {
-            let mut objects = std::mem::take(&mut self.objects_scratch);
-            objects.clear();
-            // Splice only the changed middle segment to reduce GTK churn
-            for item in &items[prefix..prefix + next_mid] {
-                objects.push(item.clone().upcast::<glib::Object>());
-            }
-            let position = prefix as u32;
-            let removals = current_mid as u32;
-            self.store.splice(position, removals, &objects);
-            objects.clear();
-            self.objects_scratch = objects;
-        } else {
-            self.objects_scratch.clear();
+        // Common edges are disjoint and bounded by both lengths
+        let current_mid = store_len - prefix - suffix;
+        let next_mid = &items[prefix..items.len() - suffix];
+        if current_mid != 0 || !next_mid.is_empty() {
+            self.store
+                .splice(prefix as u32, current_mid as u32, next_mid);
         }
 
         current_keys.clear();
@@ -109,174 +82,71 @@ impl NotificationList {
         items.clear();
         self.items_scratch = items;
 
-        let group_count = group_order.len();
-        let mut old_group_order = std::mem::replace(&mut self.group_order, group_order);
-        // Drop stale group keys while keeping the scratch capacity for reuse
-        old_group_order.clear();
-        self.group_order_scratch = old_group_order;
-        self.group_ranges = group_ranges;
-        // Prune interned keys that are no longer referenced by any list state
-        self.interned.retain(intern_key_is_live);
-        self.dirty_groups.clear();
-
-        self.update_empty_overlay();
-
         debug!(
-            groups = group_count,
+            groups = group_order.len(),
             active = self.active_order.len(),
             history = self.history_order.len(),
             "rebuilt notification list"
         );
     }
 
-    fn apply_updates(&mut self) {
-        // Rebuild only affected group blocks while keeping stable spans intact
-        let mut group_order = std::mem::take(&mut self.group_order_scratch);
-        self.collect_group_order(&mut group_order);
-
-        self.group_headers
-            .retain(|key, _| self.grouped_cache.contains_key(key));
-        self.group_expanded
-            .retain(|key, _| self.grouped_cache.contains_key(key));
-
-        let mut keep_groups: HashSet<Rc<str>> = HashSet::new();
-        let mut removed_groups: HashSet<Rc<str>> = HashSet::new();
-        let mut remove_ranges: Vec<GroupRange> = Vec::new();
-        for (key, range) in &self.group_ranges {
-            let Some(ids) = self.grouped_cache.get(key) else {
+    fn apply_updates(&mut self, group_order: &[Rc<str>]) {
+        // Old positions are only needed for removals. Recompute final positions
+        // once in display order instead of shifting every range after each splice
+        let mut kept = std::mem::take(&mut self.group_ranges);
+        let mut remove_ranges = Vec::new();
+        kept.retain(|key, range| {
+            let keep = !self.dirty_groups.contains(key)
+                && self.grouped_cache.get(key).is_some_and(|ids| {
+                    let visible = self.visible_ids_for_group(ids);
+                    !visible.is_empty() && self.group_block_len(key, &visible) == range.len
+                });
+            if !keep {
                 remove_ranges.push(*range);
-                removed_groups.insert(key.clone());
-                continue;
-            };
-            let visible_ids = self.visible_ids_for_group(ids);
-            if visible_ids.is_empty() {
-                remove_ranges.push(*range);
-                removed_groups.insert(key.clone());
-                continue;
             }
-            let desired_len = self.group_block_len(key, visible_ids.as_ref());
-            if should_keep_group(&self.dirty_groups, key, range.len, desired_len) {
-                // Stable groups with identical span lengths are kept in place
-                keep_groups.insert(key.clone());
-            } else {
-                // Dirty or shape-changed groups are removed and rebuilt
-                remove_ranges.push(*range);
-                removed_groups.insert(key.clone());
-            }
-        }
-
-        let merged = merge_adjacent_ranges(remove_ranges);
-        for range in merged.into_iter().rev() {
+            keep
+        });
+        for range in merge_adjacent_ranges(remove_ranges).into_iter().rev() {
             self.remove_block(range.start, range.len);
         }
-        for key in removed_groups {
-            self.group_ranges.remove(&key);
-        }
 
-        let mut cursor = 0usize;
-        let mut new_ranges = HashMap::with_capacity(group_order.len());
-        let mut pending_items: Vec<RowItem> = Vec::new();
-        let mut pending_keys: Vec<RowKey> = Vec::new();
-        // Rebuilt groups must record ranges before insertion updates the GTK store
-        let mut pending_ranges: Vec<(Rc<str>, GroupRange)> = Vec::new();
-        let mut pending_start = 0usize;
-
-        for key in &group_order {
-            let Some(ids) = self.grouped_cache.get(key) else {
-                continue;
-            };
-            let visible_ids = self.visible_ids_for_group(ids).into_owned();
-            if visible_ids.is_empty() {
-                continue;
-            }
-            let desired_len = self.group_block_len(key, &visible_ids);
-            if keep_groups.contains(key) {
-                if !pending_items.is_empty() {
-                    let inserted_len =
-                        self.insert_block(pending_start, &pending_items, &pending_keys);
-                    // Inserted dirty groups need ranges just like kept groups
-                    for (key, range) in pending_ranges.drain(..) {
-                        new_ranges.insert(key, range);
-                    }
-                    cursor += inserted_len;
-                    pending_items.clear();
-                    pending_keys.clear();
-                }
-                new_ranges.insert(
-                    key.clone(),
-                    GroupRange {
-                        start: cursor,
-                        len: desired_len,
-                    },
-                );
-                cursor += desired_len;
-                pending_start = cursor;
+        let mut cursor = 0;
+        let mut pending_items = std::mem::take(&mut self.items_scratch);
+        let mut pending_keys = std::mem::take(&mut self.keys_scratch);
+        self.group_ranges = kept;
+        for key in group_order {
+            if let Some(range) = self.group_ranges.get_mut(key) {
+                // Insert the contiguous batch before the next unchanged group
+                range.start = cursor + pending_items.len();
+                let len = range.len;
+                cursor += self.insert_block(cursor, &pending_items, &pending_keys);
+                pending_items.clear();
+                pending_keys.clear();
+                cursor += len;
             } else {
-                // Rebuild changed groups into a contiguous insertion batch
-                // The pending start is the final position after earlier removals
-                let start = pending_start + pending_items.len();
-                let (items, keys) = self.build_group_block(key, &visible_ids);
-                let len = items.len();
-                pending_ranges.push((key.clone(), GroupRange { start, len }));
-                pending_items.extend(items);
-                pending_keys.extend(keys);
+                let start = cursor + pending_items.len();
+                let len = self.append_group_block(key, &mut pending_items, &mut pending_keys);
+                self.group_ranges
+                    .insert(key.clone(), GroupRange { start, len });
             }
         }
+        self.insert_block(cursor, &pending_items, &pending_keys);
+        pending_items.clear();
+        pending_keys.clear();
+        self.items_scratch = pending_items;
+        self.keys_scratch = pending_keys;
 
-        if has_pending_items(pending_items.len()) {
-            let _inserted_len = self.insert_block(pending_start, &pending_items, &pending_keys);
-            // Final dirty batch also owns valid ranges for the next incremental pass
-            for (key, range) in pending_ranges.drain(..) {
-                new_ranges.insert(key, range);
-            }
-        }
-
-        self.group_ranges = new_ranges;
-        let mut old_group_order = std::mem::replace(&mut self.group_order, group_order);
-        old_group_order.clear();
-        self.group_order_scratch = old_group_order;
-        self.dirty_groups.clear();
-
-        // Prune interned keys that are no longer referenced by any list state
-        self.interned.retain(intern_key_is_live);
-
-        self.update_empty_overlay();
-
-        // Cross-check the cached grouping against the GTK store after incremental edits
-        let expected_ranges = self
-            .group_order
-            .iter()
-            .filter(|key| {
-                self.grouped_cache
-                    .get(*key)
-                    .is_some_and(|ids| self.group_ids_are_visible(ids))
-            })
-            .count();
-        if range_count_mismatch(self.group_ranges.len(), expected_ranges) {
-            // Missing ranges leave later group edits dependent on a full expand/collapse rebuild
-            debug!(
-                expected_ranges,
-                actual_ranges = self.group_ranges.len(),
-                "group range mismatch; rebuilding"
-            );
-            self.rebuild_list();
-            return;
-        }
-        let expected_len = self.expected_list_len();
+        // Each range carries the desired span from the model, independent of GTK
+        let expected_len: usize = self.group_ranges.values().map(|range| range.len).sum();
         let actual_len = self.store.n_items() as usize;
-        if actual_len != expected_len {
-            // Guard against stale spans or insert/remove drift by forcing a full rebuild
-            debug!(expected_len, actual_len, "list length mismatch; rebuilding");
-            self.rebuild_list();
+        if actual_len != expected_len || self.group_ranges.len() != group_order.len() {
+            debug!(expected_len, actual_len, "list shape mismatch; rebuilding");
+            self.rebuild_list(group_order);
         }
     }
 
     pub(in crate::ui::notifications) const fn request_rebuild(&mut self) {
         self.needs_rebuild = true;
-    }
-
-    fn group_ids_are_visible(&self, ids: &[u32]) -> bool {
-        !self.visible_ids_for_group(ids).is_empty()
     }
 
     pub(in crate::ui::notifications) fn update_empty_overlay(&self) {
@@ -301,25 +171,8 @@ const fn should_rebuild_from_scratch(store_items: u32, group_range_count: usize)
     store_items == 0 || group_range_count == 0
 }
 
-const fn has_pending_items(count: usize) -> bool {
-    count > 0
-}
-
-const fn range_count_mismatch(actual: usize, expected: usize) -> bool {
-    actual != expected
-}
-
 fn intern_key_is_live(key: &Rc<str>) -> bool {
     Rc::strong_count(key) > 1
-}
-
-fn should_keep_group(
-    dirty_groups: &HashSet<Rc<str>>,
-    key: &Rc<str>,
-    current_len: usize,
-    desired_len: usize,
-) -> bool {
-    !dirty_groups.contains(key) && current_len == desired_len
 }
 
 fn merge_adjacent_ranges(mut ranges: Vec<GroupRange>) -> Vec<GroupRange> {

@@ -154,6 +154,20 @@ fn parse_numeric_rejects_values_that_parse_or_scale_to_infinity() {
 #[test]
 fn parse_muted_matches_supported_markers_without_case_sensitivity() {
     assert!(parse_muted("Audio MUTED"));
-    assert!(parse_muted("Mute: YES"));
+    assert!(parse_muted("Volume: 0.31 [MUTED]"));
+    assert!(parse_muted("Volume: 42%\nMute: YES"));
+    assert!(parse_muted("Mute:\t yes"));
     assert!(!parse_muted("active"));
+}
+
+#[test]
+fn mute_markers_must_be_complete() {
+    for output in [
+        "Volume: 45% [UNMUTED]",
+        "not muted",
+        "Mute: no",
+        "Mute: yesterday",
+    ] {
+        assert!(!parse_muted(output), "{output}");
+    }
 }

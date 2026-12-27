@@ -1,40 +1,25 @@
 use super::*;
 use crate::ui::notifications::test_support as support;
 
-fn normalize_filter_query(query: &str) -> Option<FilterQuery> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if trimmed.is_ascii() {
-        return Some(FilterQuery {
-            text: trimmed.to_ascii_lowercase().into_boxed_str(),
-            ascii_only: true,
-        });
-    }
-    Some(FilterQuery {
-        text: trimmed.to_lowercase().into_boxed_str(),
-        ascii_only: false,
-    })
-}
+use gio::prelude::ListModelExt;
 
 #[test]
 fn normalize_filter_query_marks_ascii_fast_path() {
-    let query = normalize_filter_query("  Spotify  ").expect("query");
+    let query = NotificationList::normalize_filter_query("  Spotify  ").expect("query");
     assert!(query.ascii_only);
     assert_eq!(query.text.as_ref(), "spotify");
 }
 
 #[test]
 fn normalize_filter_query_keeps_unicode_lowercasing() {
-    let query = normalize_filter_query("  ÄPF  ").expect("query");
+    let query = NotificationList::normalize_filter_query("  ÄPF  ").expect("query");
     assert!(!query.ascii_only);
     assert_eq!(query.text.as_ref(), "äpf");
 }
 
 #[test]
 fn ascii_filter_matches_without_allocating_a_lowered_copy() {
-    let query = normalize_filter_query("spotify").expect("query");
+    let query = NotificationList::normalize_filter_query("spotify").expect("query");
     assert!(contains_casefold("SPOTIFY", &query));
     assert!(contains_casefold("spotifyd", &query));
     assert!(!contains_casefold("Firefox", &query));
@@ -42,7 +27,7 @@ fn ascii_filter_matches_without_allocating_a_lowered_copy() {
 
 #[test]
 fn unicode_filter_still_matches_non_ascii_text() {
-    let query = normalize_filter_query("äpf").expect("query");
+    let query = NotificationList::normalize_filter_query("äpf").expect("query");
     assert!(contains_casefold("Äpfel und Birnen", &query));
     assert!(!contains_casefold("Cafe", &query));
 }
@@ -59,7 +44,7 @@ fn normalize_group_key_strips_invisible_chars_and_lowercases_ascii() {
 }
 
 #[gtk::test]
-fn expected_list_len_tracks_collapsed_expanded_and_filtered_groups() {
+fn store_len_tracks_collapsed_expanded_and_filtered_groups() {
     let mut list = support::make_list();
     list.seed(
         vec![
@@ -72,14 +57,15 @@ fn expected_list_len_tracks_collapsed_expanded_and_filtered_groups() {
     list.flush_rebuild();
     let terminal = list.entries.get(&2).expect("terminal").app_key.clone();
 
-    assert_eq!(list.expected_list_len(), 4);
+    assert_eq!(list.store.n_items(), 4);
 
-    list.group_expanded.insert(terminal, true);
-    assert_eq!(list.expected_list_len(), 5);
+    list.toggle_group(&terminal);
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 5);
 
     assert!(list.set_filter_query("browser"));
     list.flush_rebuild();
-    assert_eq!(list.expected_list_len(), 2);
+    assert_eq!(list.store.n_items(), 2);
 }
 
 #[gtk::test]
@@ -157,11 +143,11 @@ fn time_slice_intersects_search_and_restores_groups() {
     list.set_time_slice(Some(100..200));
     list.flush_rebuild();
     assert_eq!(list.notification_counts().matching, 2);
-    assert_eq!(list.expected_list_len(), 4);
+    assert_eq!(list.store.n_items(), 4);
     list.set_filter_query("Mail");
     list.flush_rebuild();
     assert_eq!(list.notification_counts().matching, 1);
-    assert_eq!(list.expected_list_len(), 2);
+    assert_eq!(list.store.n_items(), 2);
     list.set_time_slice(None);
     list.flush_rebuild();
     assert_eq!(list.notification_counts().matching, 2);

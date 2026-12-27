@@ -1,3 +1,4 @@
+use crate::ui::entry::PopupEntry;
 use gtk::prelude::*;
 use unixnotis_core::{
     hooks, CloseReason, Config, ImageData, NotificationImage, NotificationKey, NotificationView,
@@ -799,7 +800,7 @@ fn popup_decorations_reserve_space_outside_the_clipped_card() {
     let mut state = popup_state("org.unixnotis.PopupDecorationGeometry");
     state.config.theme.notification_corners.top_left = 12;
     let sample = notification(91, 1, "Decorated popup");
-    let plain = state.build_popup_entry(&sample);
+    let plain = state.build_popup_entry(PopupEntry::queued(sample.clone(), 0));
     plain
         .root
         .as_ref()
@@ -815,7 +816,7 @@ fn popup_decorations_reserve_space_outside_the_clipped_card() {
 
     state.config.theme.notification_decoration.top_height = 28;
     state.config.theme.notification_decoration.bottom_height = 10;
-    let decorated = state.build_popup_entry(&sample);
+    let decorated = state.build_popup_entry(PopupEntry::queued(sample, 0));
     decorated
         .root
         .as_ref()
@@ -903,4 +904,68 @@ fn popup_reload_and_replacement_keep_decorations_without_restarting_visibility()
         id: 92,
         generation: 2,
     });
+}
+
+#[gtk::test]
+fn immediate_close_detaches_the_revealer() {
+    let (mut state, _command_rx) =
+        popup_state_with_commands("org.unixnotis.PopupImmediateClose", 1);
+    state.config.panel.reduced_motion = true;
+    let popup = notification(95, 1, "instant");
+    let key = popup.key();
+    state.add_popup(popup);
+    let revealer = state.popup_stack.first_child().expect("visible revealer");
+
+    state.remove_popup_if_generation(key);
+
+    assert!(revealer.parent().is_none());
+    assert!(state.popup_stack.first_child().is_none());
+}
+
+#[gtk::test]
+fn seed_keeps_image_storage_through_materialization() {
+    let (mut state, _command_rx) = popup_state_with_commands("org.unixnotis.PopupSeedStorage", 1);
+    let mut popup = notification(96, 1, "image");
+    popup.image.content_image = ImageData {
+        width: 1,
+        height: 1,
+        rowstride: 4,
+        has_alpha: true,
+        bits_per_sample: 8,
+        channels: 4,
+        data: vec![255; 4],
+    };
+    let pixels = popup.image.content_image.data.as_ptr();
+
+    state.reconcile_seed(vec![popup]);
+
+    let entry = &state.popups[&96];
+    assert!(entry.is_materialized());
+    assert_eq!(entry.notification.image.content_image.data.as_ptr(), pixels);
+}
+
+#[gtk::test]
+fn gate_and_disconnect_clear_stale_rows_in_order() {
+    let (mut state, _command_rx) = popup_state_with_commands("org.unixnotis.PopupBatchRemoval", 1);
+    state.config.panel.reduced_motion = true;
+    for id in 1..=6 {
+        let mut popup = notification(id, 1, "batch");
+        if id % 2 == 1 {
+            popup.urgency = unixnotis_core::Urgency::Critical as u8;
+        }
+        state.add_popup(popup);
+    }
+
+    state.control_state.dnd_enabled = true;
+    state.retain_allowed_popups();
+    assert_eq!(state.popup_order, [5, 3, 1]);
+    assert_eq!(state.visible_popups, [5]);
+    assert_eq!(state.popups.len(), 3);
+    assert_eq!(state.popup_stack.observe_children().n_items(), 1);
+
+    state.handle_event(UiEvent::Disconnected);
+    assert!(state.popups.is_empty());
+    assert!(state.popup_order.is_empty());
+    assert!(state.visible_popups.is_empty());
+    assert!(state.popup_stack.first_child().is_none());
 }

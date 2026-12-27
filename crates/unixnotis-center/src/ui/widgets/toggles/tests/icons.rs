@@ -49,6 +49,22 @@ fn infer_toggle_icon_kind_uses_kind_label_and_icon_tokens() {
 }
 
 #[test]
+fn mixed_case_aliases_keep_semantic_priority() {
+    for (kind, icon, expected) in [
+        (
+            "BlueZ",
+            "network-WIRELESS-bluetooth",
+            ToggleIconKind::Bluetooth,
+        ),
+        ("Flight-Mode", "network-wireless", ToggleIconKind::Airplane),
+        ("hyprSunset", "WLAN", ToggleIconKind::Night),
+    ] {
+        let config = test_toggle(Some(kind), "Custom", icon);
+        assert_eq!(infer_toggle_icon_kind(&config, icon), expected);
+    }
+}
+
+#[test]
 fn bluetooth_fallbacks_include_breeze_family_names() {
     let fallbacks = toggle_icon_fallbacks(ToggleIconKind::Bluetooth);
     assert!(fallbacks.contains(&"network-bluetooth-symbolic"));

@@ -7,10 +7,7 @@ use crate::ui::notifications::item::RowData;
 use crate::ui::notifications::model::types::{GroupRange, RowKey};
 use crate::ui::notifications::test_support as support;
 
-use super::{
-    has_pending_items, intern_key_is_live, merge_adjacent_ranges, range_count_mismatch,
-    should_keep_group, should_rebuild_from_scratch,
-};
+use super::{intern_key_is_live, merge_adjacent_ranges, should_rebuild_from_scratch};
 
 fn empty_overlay_text(list: &crate::ui::notifications::NotificationList) -> String {
     list.empty_overlay
@@ -41,46 +38,6 @@ fn rebuild_from_scratch_policy_covers_empty_store_and_missing_ranges() {
 }
 
 #[test]
-fn pending_item_policy_and_range_count_mismatch_use_counts() {
-    assert!(!has_pending_items(0));
-    assert!(has_pending_items(1));
-    assert!(!range_count_mismatch(2, 2));
-    assert!(range_count_mismatch(1, 2));
-    assert!(range_count_mismatch(3, 2));
-}
-
-#[gtk::test]
-fn group_ids_are_visible_respects_empty_ids_and_active_filter() {
-    let mut list = support::make_list();
-    list.seed(
-        vec![
-            support::notification(1, "Terminal"),
-            support::notification(2, "Browser"),
-        ],
-        Vec::new(),
-    );
-    let terminal = list.entries.get(&1).expect("terminal").app_key.clone();
-    let browser = list.entries.get(&2).expect("browser").app_key.clone();
-    let terminal_ids = list
-        .grouped_cache
-        .get(&terminal)
-        .expect("terminal ids")
-        .clone();
-    let browser_ids = list
-        .grouped_cache
-        .get(&browser)
-        .expect("browser ids")
-        .clone();
-
-    assert!(!list.group_ids_are_visible(&[]));
-    assert!(list.group_ids_are_visible(&terminal_ids));
-
-    assert!(list.set_filter_query("browser"));
-    assert!(!list.group_ids_are_visible(&terminal_ids));
-    assert!(list.group_ids_are_visible(&browser_ids));
-}
-
-#[test]
 fn intern_key_liveness_requires_a_reference_outside_the_intern_set() {
     let stale = Rc::<str>::from("stale");
     assert!(!intern_key_is_live(&stale));
@@ -88,18 +45,6 @@ fn intern_key_liveness_requires_a_reference_outside_the_intern_set() {
     let live = Rc::<str>::from("live");
     let _external = live.clone();
     assert!(intern_key_is_live(&live));
-}
-
-#[test]
-fn keep_group_policy_requires_clean_group_and_matching_span() {
-    let key = Rc::<str>::from("terminal");
-    let mut dirty = std::collections::HashSet::new();
-
-    assert!(should_keep_group(&dirty, &key, 2, 2));
-    assert!(!should_keep_group(&dirty, &key, 2, 3));
-
-    dirty.insert(key.clone());
-    assert!(!should_keep_group(&dirty, &key, 2, 2));
 }
 
 #[test]
@@ -433,4 +378,85 @@ fn flush_rebuild_batches_new_dirty_groups_before_kept_groups() {
     );
     assert_eq!(list.group_ranges[&browser].start, 0);
     assert_eq!(list.group_ranges[&terminal].start, 2);
+}
+
+#[gtk::test]
+fn filtered_group_order_uses_first_occurrence_even_when_hidden() {
+    let mut list = support::make_list();
+    let mut browser = support::notification(2, "Browser");
+    browser.summary = "match".into();
+    let mut older = support::notification(1, "Terminal");
+    older.summary = "match".into();
+    list.seed(
+        vec![support::notification(3, "Terminal"), browser],
+        vec![
+            older,
+            support::notification(4, "Chat"),
+            support::notification(5, "Chat"),
+        ],
+    );
+    list.set_filter_query("match");
+    list.flush_rebuild();
+
+    assert_eq!(list.current_keys[1], RowKey::Notification { id: 1 });
+    assert_eq!(list.current_keys[3], RowKey::Notification { id: 2 });
+    assert_eq!(list.store.n_items(), 4);
+
+    // Replace the matching row while the other group keeps its span
+    list.add_or_update_active(support::notification(2, "Browser"));
+    list.flush_rebuild();
+    assert_eq!(list.store.n_items(), 2);
+    assert_eq!(list.current_keys[1], RowKey::Notification { id: 1 });
+    assert_eq!(list.group_ranges["test:terminal"].start, 0);
+}
+
+#[gtk::test]
+fn removing_last_group_drops_expansion() {
+    let mut list = support::make_list();
+    list.seed(vec![support::notification(1, "Terminal")], Vec::new());
+    list.toggle_group("test:terminal");
+    list.flush_rebuild();
+    list.apply_limits(0);
+    list.mark_closed(
+        list.entries[&1].view.key(),
+        unixnotis_core::CloseReason::Expired,
+    );
+    list.flush_rebuild();
+
+    assert!(list.group_expanded.is_empty());
+    assert!(list.group_headers.is_empty());
+}
+
+#[gtk::test]
+fn disjoint_expansions_preserve_middle_group_and_following_ranges() {
+    let mut list = support::make_list();
+    list.seed(
+        vec![
+            support::notification(1, "Terminal"),
+            support::notification(2, "Browser"),
+            support::notification(3, "Mail"),
+            support::notification(4, "Chat"),
+        ],
+        vec![
+            support::notification(5, "Terminal"),
+            support::notification(6, "Mail"),
+        ],
+    );
+    list.flush_rebuild();
+    let middle = list.store.item(2).expect("browser header");
+    list.toggle_group("test:terminal");
+    list.toggle_group("test:mail");
+    list.flush_rebuild();
+
+    assert_eq!(list.group_ranges["test:browser"].start, 3);
+    assert_eq!(list.store.item(3), Some(middle));
+    assert_eq!(list.group_ranges["test:mail"].start, 5);
+    assert_eq!(list.current_keys[7], RowKey::Notification { id: 6 });
+    assert_eq!(list.group_ranges["test:chat"].start, 8);
+
+    list.toggle_group("test:browser");
+    list.toggle_group("test:mail");
+    list.flush_rebuild();
+    assert_eq!(list.group_ranges["test:chat"].start, 7);
+    assert_eq!(list.current_keys[8], RowKey::Notification { id: 4 });
 }

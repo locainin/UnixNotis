@@ -9,7 +9,6 @@
     clippy::default_trait_access,
     clippy::future_not_send,
     clippy::items_after_statements,
-    clippy::iter_with_drain,
     clippy::literal_string_with_formatting_args,
     clippy::manual_let_else,
     clippy::match_same_arms,

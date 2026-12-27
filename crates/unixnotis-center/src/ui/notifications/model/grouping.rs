@@ -23,49 +23,20 @@ impl NotificationList {
     ) -> Cow<'a, str> {
         // Trim outer whitespace to avoid duplicate groups from padded app names
         let trimmed = key.trim();
-        if trimmed.is_empty() {
-            return Cow::Borrowed("");
+        // Most keys are already normalized. Allocate only when a character changes
+        if !trimmed
+            .chars()
+            .any(|ch| ch.is_ascii_uppercase() || is_ignorable_group_char(ch))
+        {
+            return Cow::Borrowed(trimmed);
         }
-        let mut normalized = String::new();
-        // Track normalization to avoid allocations when the key is already clean
-        let mut changed = false;
-        for ch in trimmed.chars() {
-            if is_ignorable_group_char(ch) {
-                // Strip invisible characters to keep visually identical names grouped
-                changed = true;
-                continue;
-            }
-            if ch.is_ascii_uppercase() {
-                // ASCII-only casing keeps stable group keys without locale-dependent transforms
-                normalized.push(ch.to_ascii_lowercase());
-                changed = true;
-            } else {
-                normalized.push(ch);
-            }
-        }
-        if normalized.is_empty() {
-            return Cow::Borrowed("");
-        }
-        if changed {
-            return Cow::Owned(normalized);
-        }
-        // Trim-only normalization keeps display text stable while grouping remains consistent
-        Cow::Borrowed(trimmed)
-    }
-
-    pub(in crate::ui::notifications) fn expected_list_len(&self) -> usize {
-        // Sum visible group block sizes so incremental updates can detect stale spans
-        self.group_order
-            .iter()
-            .filter_map(|key| self.grouped_cache.get(key).map(|ids| (key, ids)))
-            .filter_map(|(key, ids)| {
-                let visible = self.visible_ids_for_group(ids);
-                if visible.is_empty() {
-                    return None;
-                }
-                Some(self.group_block_len(key, visible.as_ref()))
-            })
-            .sum()
+        Cow::Owned(
+            trimmed
+                .chars()
+                .filter(|ch| !is_ignorable_group_char(*ch))
+                .map(|ch| ch.to_ascii_lowercase())
+                .collect(),
+        )
     }
 
     pub(in crate::ui::notifications) fn group_has_visible_entries(&self, ids: &[u32]) -> bool {
@@ -97,10 +68,7 @@ impl NotificationList {
         Cow::Owned(out)
     }
 
-    pub(in crate::ui::notifications) fn normalize_filter_query(
-        &self,
-        query: &str,
-    ) -> Option<FilterQuery> {
+    pub(in crate::ui::notifications) fn normalize_filter_query(query: &str) -> Option<FilterQuery> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
             return None;

@@ -317,7 +317,7 @@ fn next_id_skips_used_ids_within_used_window() {
 
     let mut history = make_notification("history");
     history.id = 3;
-    store.history.insert(Arc::new(history));
+    store.push_history(&Arc::new(history), CloseReason::Expired);
 
     assert_eq!(store.next_id(), 2);
 }
@@ -329,7 +329,7 @@ fn next_id_skips_ids_that_exist_only_in_history() {
 
     let mut history = make_notification("history-only");
     history.id = 7;
-    store.history.insert(Arc::new(history));
+    store.push_history(&Arc::new(history), CloseReason::Expired);
 
     assert_eq!(store.next_id(), 8);
 }

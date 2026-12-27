@@ -56,23 +56,15 @@ impl PopupEntry {
 }
 
 impl UiState {
-    pub(in crate::ui) fn build_popup_entry(
-        &mut self,
-        notification: &NotificationView,
-    ) -> PopupEntry {
-        // Build the GTK row first so the revealer always wraps a ready child
-        let root = self.build_popup_root(notification);
-        let (revealer, visibility) = self.build_popup_revealer(&root, notification.key());
-
-        PopupEntry {
-            // Store the payload used to build this row so later seeds can compare safely
-            notification: notification.clone(),
-            icon_source_generation: self.icon_source_generation,
-            revealer: Some(revealer),
-            root: Some(root),
-            visibility: Some(visibility),
-            hide_timer: PopupHideTimer::new(),
-        }
+    pub(in crate::ui) fn build_popup_entry(&mut self, mut entry: PopupEntry) -> PopupEntry {
+        // Keep the queued payload and timer intact while attaching the GTK tree
+        let root = self.build_popup_root(&entry.notification);
+        let (revealer, visibility) = self.build_popup_revealer(&root, entry.notification.key());
+        entry.icon_source_generation = self.icon_source_generation;
+        entry.revealer = Some(revealer);
+        entry.root = Some(root);
+        entry.visibility = Some(visibility);
+        entry
     }
 
     pub(in crate::ui) fn build_popup_root(&mut self, notification: &NotificationView) -> gtk::Box {
@@ -169,6 +161,13 @@ impl UiState {
             let reveal_command_tx = command_tx.clone();
             let reveal_visibility = visibility.clone();
             move |revealer, _| {
+                // Both animated and immediate hides finish here, including reduced motion
+                if !revealer.reveals_child()
+                    && !revealer.is_child_revealed()
+                    && revealer.parent().is_some()
+                {
+                    popup_stack.remove(revealer);
+                }
                 // Refresh after reveal so actions never inherit an earlier empty input region
                 refresh_popup_input_region(&reveal_window, &popup_stack, &popup_input_region);
                 reveal_visibility.report_if_visible(revealer, &reveal_window, &reveal_command_tx);

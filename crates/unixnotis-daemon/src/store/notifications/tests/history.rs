@@ -66,7 +66,7 @@ fn history_reinsert_replaces_existing_order_entry() {
     let mut replacement = make_notification("replacement");
     replacement.id = first.active_notification().id;
 
-    store.history.insert(Arc::new(replacement));
+    store.push_history(&Arc::new(replacement), CloseReason::Expired);
 
     let history = store.list_history();
     assert_eq!(history.len(), 1);

@@ -285,3 +285,20 @@ async fn close_notification_missing_id_is_noop() {
 
     assert!(receiver.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn immediate_eviction_never_schedules_expiration() {
+    let mut config = Config::default();
+    config.history.max_active = 0;
+    let state = daemon_state_for_test_with_config(config, false, None).await;
+    let (scheduler, mut receiver) = ExpirationScheduler::channel_for_test();
+    let mut row = notification("immediate eviction");
+    row.expire_timeout = 5000;
+
+    let outcome = state
+        .commit_notification_generation(row, 0, &scheduler)
+        .await;
+
+    assert_eq!(outcome.evicted, [outcome.active_notification().key()]);
+    assert!(receiver.try_recv().is_err());
+}

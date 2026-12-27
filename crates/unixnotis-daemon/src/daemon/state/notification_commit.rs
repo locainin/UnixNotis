@@ -23,13 +23,18 @@ impl DaemonState {
         let mut store = self.store.lock().await;
         let outcome = store.insert_with_ui_health(notification, replaces_id, &self.ui_health());
         if let CommitDisposition::Active(notification) = &outcome.disposition {
-            // The committed generation and its expiration ticket become visible together
-            store.set_expiration(notification, outcome.expiration);
-            scheduler.schedule(notification.id, notification.generation, outcome.expiration);
-        }
-        for key in &outcome.evicted {
-            // Eviction cancels the exact generation removed by the same commit
-            scheduler.schedule(key.id, key.generation, None);
+            // A zero active limit evicts the new generation before it ever owns a timer
+            let key = notification.key();
+            if !outcome.evicted.contains(&key) {
+                store.set_expiration(notification, outcome.expiration);
+                scheduler.schedule(key.id, key.generation, outcome.expiration);
+            }
+            for removed in &outcome.evicted {
+                // Only previously active IDs can have a deadline waiting in the scheduler
+                if *removed != key || outcome.replaced {
+                    scheduler.schedule(removed.id, removed.generation, None);
+                }
+            }
         }
         outcome
     }

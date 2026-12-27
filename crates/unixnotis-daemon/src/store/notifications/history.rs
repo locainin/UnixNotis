@@ -6,7 +6,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 
-use unixnotis_core::{Notification, NotificationKey, NotificationView, PopupDecisionRecord};
+use crate::store::model::PopupState;
+use unixnotis_core::{Notification, NotificationKey, NotificationView};
 
 struct HistoryEntry {
     notification: Arc<Notification>,
@@ -46,14 +47,14 @@ impl HistoryStore {
 
     pub(in crate::store) fn list_views(
         &self,
-        popup_decisions: &HashMap<NotificationKey, PopupDecisionRecord>,
+        popup_states: &HashMap<NotificationKey, PopupState>,
     ) -> Vec<NotificationView> {
         let mut views = Vec::with_capacity(self.entries.len());
         for id in self.order.iter().rev() {
             if let Some(entry) = self.entries.get(id) {
                 let mut view = entry.notification.to_list_view();
-                if let Some(decision) = popup_decisions.get(&entry.notification.key()) {
-                    view.popup_decision.clone_from(decision);
+                if let Some(state) = popup_states.get(&entry.notification.key()) {
+                    view.popup_decision.clone_from(&state.decision);
                 }
                 views.push(view);
             }
@@ -81,33 +82,37 @@ impl HistoryStore {
         key: NotificationKey,
     ) -> Option<Arc<Notification>> {
         // Numeric IDs can be reused, so history removal must compare the committed generation
-        let generation_matches = self
-            .entries
-            .get(&key.id)
-            .is_some_and(|entry| entry.notification.generation == key.generation);
-        generation_matches.then(|| self.remove(&key.id)).flatten()
+        self.contains_generation(key)
+            .then(|| self.remove(&key.id))
+            .flatten()
     }
 
-    pub(in crate::store) fn insert(&mut self, notification: Arc<Notification>) {
-        let id = notification.id;
-        if self.entries.contains_key(&id) {
-            // Avoid duplicate IDs in order when a notification is replaced
+    pub(in crate::store) fn insert(
+        &mut self,
+        source: &Arc<Notification>,
+        max_entries: usize,
+    ) -> Option<NotificationKey> {
+        // Store a compact payload and preserve source identity for late reply cleanup
+        let id = source.id;
+        let entry = HistoryEntry {
+            notification: Arc::new(source.to_history()),
+            source: Arc::downgrade(source),
+        };
+        let replaced = self.entries.insert(id, entry);
+        if replaced.is_some() {
             self.order.retain(|entry| *entry != id);
         }
-        self.entries.insert(
-            id,
-            HistoryEntry {
-                notification,
-                source: Weak::new(),
-            },
-        );
         self.order.push_back(id);
-    }
 
-    pub(in crate::store) fn set_source(&mut self, id: u32, source: Weak<Notification>) {
-        if let Some(entry) = self.entries.get_mut(&id) {
-            entry.source = source;
+        // The runtime limit is fixed, so one insertion displaces at most one generation
+        if self.entries.len() > max_entries {
+            let oldest = self.order.pop_front()?;
+            return self
+                .entries
+                .remove(&oldest)
+                .map(|entry| entry.notification.key());
         }
+        replaced.map(|entry| entry.notification.key())
     }
 
     pub(in crate::store) fn remove_if_source(
@@ -124,31 +129,5 @@ impl HistoryStore {
             return None;
         }
         self.remove(&id)
-    }
-
-    pub(in crate::store) fn evict_to_limit(&mut self, max_entries: usize) {
-        if max_entries == 0 {
-            self.clear();
-            return;
-        }
-
-        while self.entries.len() > max_entries {
-            let Some(id) = self.order.pop_front() else {
-                // Recover ordering when entries outlive the recorded order
-                self.order.extend(self.entries.keys().copied());
-                if self.order.is_empty() {
-                    break;
-                }
-                continue;
-            };
-
-            if self.entries.remove(&id).is_none() {
-                continue;
-            }
-        }
-
-        if self.entries.is_empty() {
-            self.order.clear();
-        }
     }
 }

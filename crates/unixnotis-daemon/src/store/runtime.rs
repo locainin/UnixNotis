@@ -11,7 +11,7 @@ use unixnotis_core::{
 };
 
 use super::dnd::{DndStateStore, DND_STATE_VERSION};
-use super::model::{DeliveryStageUpdate, NotificationStore, PopupTiming};
+use super::model::{DeliveryStageUpdate, NotificationStore, PopupState};
 use super::notifications::HistoryStore;
 
 impl NotificationStore {
@@ -74,8 +74,7 @@ impl NotificationStore {
             config,
             active: IndexMap::new(),
             history: HistoryStore::new(),
-            popup_decisions: HashMap::new(),
-            popup_timings: HashMap::new(),
+            popup_states: HashMap::new(),
             expirations: HashMap::new(),
             dnd_state_store,
             next_inhibitor_id: 1,
@@ -109,13 +108,13 @@ impl NotificationStore {
         self.active
             .values()
             .rev()
-            .map(|notification| self.list_view_with_popup_decision(notification))
+            .map(|notification| self.view_with_popup_decision(notification.to_list_view()))
             .collect()
     }
 
     pub fn list_history(&self) -> Vec<NotificationView> {
         // HistoryStore already returns newest first
-        self.history.list_views(&self.popup_decisions)
+        self.history.list_views(&self.popup_states)
     }
 
     pub fn list_popup_candidates(&self) -> Vec<NotificationView> {
@@ -124,20 +123,19 @@ impl NotificationStore {
         self.active
             .values()
             .rev()
-            .filter(|notification| {
-                !notification.suppress_popup
-                    && self
-                        .popup_decisions
-                        .get(&notification.key())
-                        .is_some_and(|decision| {
-                            matches!(
-                                decision.admission_at_commit,
-                                PopupAdmissionView::Show | PopupAdmissionView::RendererUnavailable
-                            ) && decision.delivery_stage.rank() < PopupDeliveryStage::Visible.rank()
-                                && self.popup_deadline_is_current(notification.key(), now)
-                        })
+            .filter_map(|notification| {
+                let state = self.popup_states.get(&notification.key())?;
+                if notification.suppress_popup
+                    || !matches!(
+                        state.decision.admission_at_commit,
+                        PopupAdmissionView::Show | PopupAdmissionView::RendererUnavailable
+                    )
+                {
+                    return None;
+                }
+                let remaining = state.remaining_ms(now)?;
+                Some(state.apply(notification.to_list_view(), remaining))
             })
-            .map(|notification| self.list_view_with_popup_timing(notification, now))
             .collect()
     }
 
@@ -146,7 +144,7 @@ impl NotificationStore {
         // are consumed by trusted UIs that may need current image payloads
         self.active
             .get(&id)
-            .map(|notification| self.view_with_popup_decision(notification))
+            .map(|notification| self.view_with_popup_decision(notification.to_view()))
     }
 
     pub fn popup_candidate(&mut self, id: u32) -> Option<PopupCandidate> {
@@ -154,19 +152,10 @@ impl NotificationStore {
         // Payload and its arrival-time policy are read from one store-lock snapshot
         let notification = self.active.get(&id)?;
         let key = notification.key();
-        let decision = self.popup_decisions.get(&key)?;
-        // A generation that was already rendered must not be fetched again after
-        // a delayed signal or renderer reconnect
-        if decision.delivery_stage.rank() >= PopupDeliveryStage::Visible.rank() {
-            return None;
-        }
-        // Popup lifetime begins at daemon admission, not renderer availability
-        // Renderer downtime must never make stale content a fresh full-duration popup
-        if !self.popup_deadline_is_current(key, now) {
-            return None;
-        }
-        let admission = decision.admission_at_commit;
-        let view = self.view_with_popup_timing(notification, now);
+        let state = self.popup_states.get(&key)?;
+        let remaining = state.remaining_ms(now)?;
+        let admission = state.decision.admission_at_commit;
+        let view = state.apply(notification.to_view(), remaining);
         if admission.should_show() {
             self.record_popup_delivery_stage(key, PopupDeliveryStage::RendererFetched);
         }
@@ -182,7 +171,7 @@ impl NotificationStore {
         _ui_health: &UiHealth,
     ) -> Option<NotificationDiagnosticsView> {
         let notification = self.active.get(&id).or_else(|| self.history.get(&id))?;
-        let decision = self.popup_decisions.get(&notification.key())?;
+        let decision = &self.popup_states.get(&notification.key())?.decision;
 
         Some(NotificationDiagnosticsView {
             id,
@@ -224,24 +213,22 @@ impl NotificationStore {
         } else {
             PopupDeliveryStage::Suppressed
         };
-        self.popup_decisions.insert(
-            key,
-            PopupDecisionRecord {
-                admission_at_commit: effective_admission,
-                renderer_process_running_at_commit: ui_health.popups_process_running,
-                renderer_ready_at_commit: ui_health.popups_ready,
-                renderer_health_revision_at_commit: ui_health.revision,
-                max_visible_at_commit: max_visible,
-                decided_at_unix_ms: chrono::Utc::now().timestamp_millis(),
-                delivery_stage,
-                popup_hide_after_ms,
-            },
-        );
+        let decision = PopupDecisionRecord {
+            admission_at_commit: effective_admission,
+            renderer_process_running_at_commit: ui_health.popups_process_running,
+            renderer_ready_at_commit: ui_health.popups_ready,
+            renderer_health_revision_at_commit: ui_health.revision,
+            max_visible_at_commit: max_visible,
+            decided_at_unix_ms: chrono::Utc::now().timestamp_millis(),
+            delivery_stage,
+            popup_hide_after_ms,
+        };
         let deadline = (popup_hide_after_ms != 0)
             .then(|| Duration::from_millis(popup_hide_after_ms))
             .and_then(|duration| admitted_at.checked_add(duration));
         // None means indefinite both for the explicit zero sentinel and defensive clock overflow
-        self.popup_timings.insert(key, PopupTiming { deadline });
+        self.popup_states
+            .insert(key, PopupState { decision, deadline });
     }
 
     pub fn record_popup_delivery_stage(
@@ -249,9 +236,10 @@ impl NotificationStore {
         key: NotificationKey,
         next: PopupDeliveryStage,
     ) -> DeliveryStageUpdate {
-        let Some(decision) = self.popup_decisions.get_mut(&key) else {
+        let Some(state) = self.popup_states.get_mut(&key) else {
             return DeliveryStageUpdate::MissingGeneration;
         };
+        let decision = &mut state.decision;
         // Duplicate or delayed acknowledgements cannot rewrite retained history
         if next.rank() <= decision.delivery_stage.rank() {
             return DeliveryStageUpdate::AlreadyAtOrBeyond;
@@ -260,77 +248,11 @@ impl NotificationStore {
         DeliveryStageUpdate::Advanced
     }
 
-    pub(super) fn prune_popup_decisions(&mut self) {
-        self.popup_decisions.retain(|key, _decision| {
-            self.active
-                .get(&key.id)
-                .is_some_and(|notification| notification.generation == key.generation)
-                || self.history.contains_generation(*key)
-        });
-        self.popup_timings.retain(|key, _timing| {
-            self.active
-                .get(&key.id)
-                .is_some_and(|notification| notification.generation == key.generation)
-                || self.history.contains_generation(*key)
-        });
-    }
-
-    fn view_with_popup_decision(&self, notification: &Notification) -> NotificationView {
-        let mut view = notification.to_view();
-        if let Some(decision) = self.popup_decisions.get(&notification.key()) {
-            view.popup_decision.clone_from(decision);
-            view.popup_hide_after_ms = decision.popup_hide_after_ms;
+    fn view_with_popup_decision(&self, mut view: NotificationView) -> NotificationView {
+        if let Some(state) = self.popup_states.get(&view.key()) {
+            view = state.apply(view, state.decision.popup_hide_after_ms);
         }
         view
-    }
-
-    fn list_view_with_popup_decision(&self, notification: &Notification) -> NotificationView {
-        let mut view = notification.to_list_view();
-        if let Some(decision) = self.popup_decisions.get(&notification.key()) {
-            view.popup_decision.clone_from(decision);
-            view.popup_hide_after_ms = decision.popup_hide_after_ms;
-        }
-        view
-    }
-
-    pub(super) fn popup_deadline_is_current(&self, key: NotificationKey, now: Instant) -> bool {
-        self.popup_timings
-            .get(&key)
-            .is_some_and(|timing| timing.deadline.is_none_or(|deadline| now < deadline))
-    }
-
-    fn view_with_popup_timing(
-        &self,
-        notification: &Notification,
-        now: Instant,
-    ) -> NotificationView {
-        let mut view = self.view_with_popup_decision(notification);
-        view.popup_hide_after_ms = self.remaining_popup_ms(notification.key(), now);
-        view
-    }
-
-    fn list_view_with_popup_timing(
-        &self,
-        notification: &Notification,
-        now: Instant,
-    ) -> NotificationView {
-        let mut view = self.list_view_with_popup_decision(notification);
-        view.popup_hide_after_ms = self.remaining_popup_ms(notification.key(), now);
-        view
-    }
-
-    fn remaining_popup_ms(&self, key: NotificationKey, now: Instant) -> u64 {
-        let Some(timing) = self.popup_timings.get(&key) else {
-            return 0;
-        };
-        let Some(deadline) = timing.deadline else {
-            return 0;
-        };
-        let remaining = deadline.saturating_duration_since(now);
-        // Sub-millisecond positive durations must not become the renderer's no-timeout sentinel
-        u64::try_from(remaining.as_millis())
-            .unwrap_or(u64::MAX)
-            .max(1)
     }
 
     pub fn active_inline_reply_target(
@@ -402,7 +324,39 @@ impl NotificationStore {
     pub fn clear_history(&mut self) {
         // Explicit history wipe used by CLI and control commands
         self.history.clear();
-        self.prune_popup_decisions();
+        self.popup_states.retain(|key, _| {
+            self.active
+                .get(&key.id)
+                .is_some_and(|row| row.generation == key.generation)
+        });
+    }
+}
+
+impl PopupState {
+    fn apply(&self, mut view: NotificationView, hide_after_ms: u64) -> NotificationView {
+        view.popup_decision.clone_from(&self.decision);
+        view.popup_hide_after_ms = hide_after_ms;
+        view
+    }
+
+    pub(super) fn remaining_ms(&self, now: Instant) -> Option<u64> {
+        // Already visible generations cannot replay after a delayed signal or reconnect
+        if self.decision.delivery_stage.rank() >= PopupDeliveryStage::Visible.rank() {
+            return None;
+        }
+        let Some(deadline) = self.deadline else {
+            return Some(0);
+        };
+        // Popup lifetime starts at admission, including any renderer downtime
+        if now >= deadline {
+            return None;
+        }
+        // Positive sub-millisecond durations must never become the no-timeout sentinel
+        Some(
+            u64::try_from((deadline - now).as_millis())
+                .unwrap_or(u64::MAX)
+                .max(1),
+        )
     }
 }
 

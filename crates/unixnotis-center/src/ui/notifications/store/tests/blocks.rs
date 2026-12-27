@@ -4,7 +4,7 @@ use gio::prelude::ListModelExt;
 
 use super::{collapsed_stack_depth, common_prefix_suffix};
 use crate::ui::notifications::item::{RowData, RowItem};
-use crate::ui::notifications::model::types::{GroupRange, RowKey};
+use crate::ui::notifications::model::types::RowKey;
 use crate::ui::notifications::test_support as support;
 
 #[test]
@@ -48,7 +48,7 @@ fn common_prefix_suffix_does_not_overlap_when_lists_are_equal() {
 }
 
 #[gtk::test]
-fn build_group_block_collapses_group_to_header_and_top_notification() {
+fn append_group_block_collapses_group_to_header_and_top_notification() {
     let mut list = support::make_list();
     list.seed(
         vec![
@@ -59,9 +59,9 @@ fn build_group_block_collapses_group_to_header_and_top_notification() {
         Vec::new(),
     );
     let key = list.entries.get(&3).expect("entry").app_key.clone();
-    let ids = list.grouped_cache.get(&key).expect("group ids").clone();
-
-    let (items, keys) = list.build_group_block(&key, &ids);
+    let mut items = Vec::new();
+    let mut keys = Vec::new();
+    list.append_group_block(&key, &mut items, &mut keys);
 
     assert_eq!(items.len(), 2);
     assert_eq!(
@@ -81,13 +81,13 @@ fn build_group_block_collapses_group_to_header_and_top_notification() {
 }
 
 #[gtk::test]
-fn build_group_block_keeps_single_notification_outside_collapsed_group_preview() {
+fn append_group_block_keeps_single_notification_outside_collapsed_group_preview() {
     let mut list = support::make_list();
     list.seed(vec![support::notification(1, "Terminal")], Vec::new());
     let key = list.entries.get(&1).expect("entry").app_key.clone();
-    let ids = list.grouped_cache.get(&key).expect("group ids").clone();
-
-    let (items, keys) = list.build_group_block(&key, &ids);
+    let mut items = Vec::new();
+    let mut keys = Vec::new();
+    list.append_group_block(&key, &mut items, &mut keys);
 
     assert_eq!(items.len(), 2);
     assert_eq!(
@@ -104,7 +104,7 @@ fn build_group_block_keeps_single_notification_outside_collapsed_group_preview()
 }
 
 #[gtk::test]
-fn build_group_block_expands_group_to_all_notifications() {
+fn append_group_block_expands_group_to_all_notifications() {
     let mut list = support::make_list();
     list.seed(
         vec![
@@ -116,11 +116,10 @@ fn build_group_block_expands_group_to_all_notifications() {
     );
     let key = list.entries.get(&3).expect("entry").app_key.clone();
     list.group_expanded.insert(key.clone(), true);
-    let ids = list.grouped_cache.get(&key).expect("group ids").clone();
+    let mut items = Vec::new();
+    let mut keys = Vec::new();
+    list.append_group_block(&key, &mut items, &mut keys);
 
-    let (items, keys) = list.build_group_block(&key, &ids);
-
-    assert_eq!(list.group_block_len(&key, &ids), 4);
     assert_eq!(items.len(), 4);
     assert_eq!(
         keys,
@@ -160,19 +159,12 @@ fn group_block_len_counts_header_and_visible_rows() {
 }
 
 #[gtk::test]
-fn insert_and_remove_block_keep_store_keys_and_ranges_in_sync() {
+fn insert_and_remove_block_keep_store_and_keys_in_sync() {
     let mut list = support::make_list();
-    let terminal = Rc::<str>::from("terminal");
-    let browser = Rc::<str>::from("browser");
     let existing_items = vec![RowItem::new(RowData::default())];
     let existing_keys = vec![RowKey::Notification { id: 0 }];
 
     assert_eq!(list.insert_block(0, &existing_items, &existing_keys), 1);
-
-    list.group_ranges
-        .insert(terminal.clone(), GroupRange { start: 0, len: 1 });
-    list.group_ranges
-        .insert(browser.clone(), GroupRange { start: 1, len: 1 });
 
     let items = vec![
         RowItem::new(RowData::default()),
@@ -193,9 +185,6 @@ fn insert_and_remove_block_keep_store_keys_and_ranges_in_sync() {
             RowKey::Notification { id: 2 },
         ]
     );
-    assert_eq!(list.group_ranges[&terminal].start, 0);
-    assert_eq!(list.group_ranges[&browser].start, 3);
-
     list.remove_block(1, 1);
 
     assert_eq!(list.store.n_items(), 2);
@@ -206,24 +195,6 @@ fn insert_and_remove_block_keep_store_keys_and_ranges_in_sync() {
             RowKey::Notification { id: 2 },
         ]
     );
-    assert_eq!(list.group_ranges[&terminal].start, 0);
-    assert_eq!(list.group_ranges[&browser].start, 2);
-}
-
-#[gtk::test]
-fn shift_group_ranges_excludes_exact_start_for_removals() {
-    let mut list = support::make_list();
-    let exact = Rc::<str>::from("exact");
-    let after = Rc::<str>::from("after");
-    list.group_ranges
-        .insert(exact.clone(), GroupRange { start: 1, len: 1 });
-    list.group_ranges
-        .insert(after.clone(), GroupRange { start: 2, len: 1 });
-
-    list.shift_group_ranges(1, -1, false);
-
-    assert_eq!(list.group_ranges[&exact].start, 1);
-    assert_eq!(list.group_ranges[&after].start, 1);
 }
 
 #[gtk::test]

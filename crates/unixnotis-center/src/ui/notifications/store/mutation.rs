@@ -22,148 +22,51 @@ impl NotificationList {
             );
             return;
         }
-        let old_group = existing_entry.map(|entry| entry.app_key.clone());
-        let was_in_active = existing_entry.is_some_and(|entry| entry.is_active);
-        let was_in_history = existing_entry.is_some() && !was_in_active;
-        // Snapshot ordering state before any mutations; used to decide whether a full rebuild
-        // is necessary because rebuilds are expensive for large histories
-        let was_front = self.active_order.front().copied() == Some(id);
-        let needs_new_key = existing_entry.is_some_and(|entry| {
-            entry.view.attribution.group_key != notification.attribution.group_key
-        });
-        let new_key = if needs_new_key {
-            Some(self.intern_key(&notification.attribution.group_key))
-        } else {
-            None
-        };
-
-        // Track whether this update changes grouping or ordering. If not, update in place
-        let mut existing = false;
-        let mut group_changed = false;
-        if let Some(entry) = self.entries.get_mut(&id) {
-            existing = true;
-            if let Some(key) = new_key {
-                entry.app_key = key;
-                group_changed = true;
-            }
+        let key = if let Some(entry) = existing_entry {
+            let old_key = entry.app_key.clone();
+            let was_active = entry.is_active;
+            let same_group = entry.view.attribution.group_key == notification.attribution.group_key;
+            let key = if same_group {
+                old_key.clone()
+            } else {
+                self.intern_key(&notification.attribution.group_key)
+            };
+            let was_front = was_active && self.active_order.front() == Some(&id);
+            let entry = self.entries.get_mut(&id).expect("existing notification");
             entry.view = std::rc::Rc::new(notification);
             entry.is_active = true;
-        } else {
-            self.insert_entry(notification, true);
-        }
+            entry.app_key = key.clone();
 
-        let mut ordering_changed = false;
-        if existing {
-            // Reorder only when the notification is not already at the front
-            if should_move_active_to_front(was_in_history, was_in_active, was_front) {
-                self.history_order.retain(|entry| *entry != id);
+            // A replacement at the head of an unfiltered list may reuse its GTK objects
+            if was_front
+                && key == old_key
+                && !self.filter_active()
+                && !self.needs_rebuild
+                && self.group_span_matches_visible_shape(&key)
+            {
+                self.refresh_front_row(id, &key);
+                return;
+            }
+
+            if was_active {
                 self.active_order.retain(|entry| *entry != id);
-                self.active_order.push_front(id);
-                ordering_changed = true;
+            } else {
+                self.history_order.retain(|entry| *entry != id);
             }
-        }
-
-        // Fast path: when the group and ordering are unchanged, update the row and header only
-        if existing
-            && !group_changed
-            && was_in_active
-            && !ordering_changed
-            && !self.filter_active()
-            && !self.needs_rebuild
-        {
-            if let Some(entry) = self.entries.get(&id) {
-                if !self.group_span_matches_visible_shape(&entry.app_key) {
-                    // Span changes still need the rebuild path
-                    // Header count and collapsed preview state must move as one visible update
-                    self.dirty_groups.insert(entry.app_key.clone());
-                    self.request_rebuild();
-                    debug!(id, active = true, "notification group shape changed");
-                    return;
-                }
-
-                // Compute preview state from cached grouping instead of rebuilding the store
-                let expanded = self
-                    .group_expanded
-                    .get(&entry.app_key)
-                    .copied()
-                    .unwrap_or(false);
-                let group_len = self.grouped_cache.get(&entry.app_key).map_or(0, Vec::len);
-                let collapsed_group_preview = is_collapsed_group_preview(expanded, group_len);
-                let stack_depth = super::blocks::collapsed_stack_depth(group_len, expanded);
-                let presentation = super::item::RowPresentation {
-                    received_at_ms: entry.received_at_ms,
-                    show_metadata: self.show_notification_metadata,
-                    show_thumbnail: self.show_notification_thumbnails,
-                    show_avatar: self.show_notification_avatars,
-                    reduced_motion: self.reduced_motion,
-                    metadata: self.notification_metadata.clone(),
-                    card_corners: self.notification_corners,
-                    decoration: self.notification_decoration,
-                    layout: self.notification_layout,
-                };
-                // Update the row object in-place when the visible span stays identical
-                let row = super::item::RowData::notification(
-                    entry.app_key.clone(),
-                    entry.view.clone(),
-                    collapsed_group_preview,
-                    stack_depth,
-                    expanded,
-                    entry.is_active,
-                    presentation,
-                );
-                entry.item.update(row);
-                if let Some(ids) = self.grouped_cache.get(&entry.app_key) {
-                    if ids.first().copied() == Some(id) {
-                        let expanded = self
-                            .group_expanded
-                            .get(&entry.app_key)
-                            .copied()
-                            .unwrap_or(false);
-                        if let Some(header) = self.group_headers.get(&entry.app_key) {
-                            // Refresh the group header count and sample notification
-                            header.update(super::item::RowData::group_header(
-                                entry.app_key.clone(),
-                                ids.len(),
-                                expanded,
-                                entry.view.clone(),
-                            ));
-                        }
-                    }
-                }
-            }
-            debug!(id, active = true, "notification updated in place");
-            return;
-        }
-
-        if existing {
-            if let Some(entry) = self.entries.get(&id) {
-                let current_key = entry.app_key.clone();
-                if let Some(old_key) = old_group.as_ref() {
-                    if old_key.as_ref() != current_key.as_ref() {
-                        // App-name changes can move the notification between groups
-                        // Rebuild only the two affected group indices
-                        self.rebuild_group_index_for_key(old_key);
-                        self.rebuild_group_index_for_key(&current_key);
-                    } else if !was_in_active {
-                        // A history row can re-enter the live lane on a new signal
-                        self.index_remove(&current_key, id, false);
-                        self.index_insert_front(&current_key, id, true);
-                    } else if ordering_changed {
-                        self.index_move_to_front(&current_key, id, true);
-                    }
-                }
-            }
-        }
-
-        let current_key = self.entries.get(&id).map(|entry| entry.app_key.clone());
-        if let Some(key) = current_key {
-            self.dirty_groups.insert(key);
-        }
-        if group_changed {
-            if let Some(old_key) = old_group {
+            self.index_remove(&old_key, id);
+            if key != old_key {
                 self.dirty_groups.insert(old_key);
             }
-        }
+            key
+        } else {
+            self.insert_entry(notification, true)
+        };
+        self.active_order.push_front(id);
+        self.grouped_cache
+            .entry(key.clone())
+            .or_default()
+            .insert(0, id);
+        self.dirty_groups.insert(key);
         debug!(id, active = true, "notification upserted");
         self.trim_to_limits();
         self.request_rebuild();
@@ -179,34 +82,24 @@ impl NotificationList {
             debug!(id, generation = key.generation, "stale row close skipped");
             return;
         }
-        let group_key = self.entries.get(&id).map(|entry| entry.app_key.clone());
-        let should_archive = self.entries.get(&id).is_some_and(|entry| {
-            should_archive_entry(entry.view.as_ref(), reason, self.transient_to_history)
-        });
-
-        if !should_archive {
-            // Rows that do not belong in history should disappear fully from the list
+        let group_key = current.app_key.clone();
+        self.dirty_groups.insert(group_key.clone());
+        if !should_archive_entry(&current.view, reason, self.transient_to_history) {
             self.remove_entry(id);
-            if let Some(key) = group_key {
-                self.dirty_groups.insert(key);
-            }
             debug!(id, ?reason, "notification removed");
             self.request_rebuild();
             return;
         }
 
-        if let Some(entry) = self.entries.get_mut(&id) {
+        let entry = self.entries.get_mut(&id).expect("known notification");
+        if entry.is_active {
             entry.is_active = false;
+            self.active_order.retain(|entry| *entry != id);
+        } else {
+            self.history_order.retain(|entry| *entry != id);
         }
-        self.active_order.retain(|entry| *entry != id);
-        self.history_order.retain(|entry| *entry != id);
-        // Closed notifications are moved to history front to preserve recency ordering
         self.history_order.push_front(id);
-        if let Some(key) = group_key {
-            self.index_remove(&key, id, true);
-            self.index_insert_front(&key, id, false);
-            self.dirty_groups.insert(key);
-        }
+        self.index_archive(&group_key, id);
         debug!(id, ?reason, "notification archived");
         self.trim_to_limits();
         self.request_rebuild();
@@ -232,7 +125,7 @@ impl NotificationList {
     }
 
     pub fn set_filter_query(&mut self, query: &str) -> bool {
-        let normalized = self.normalize_filter_query(query);
+        let normalized = Self::normalize_filter_query(query);
         if self.filter_query == normalized {
             return false;
         }
@@ -245,6 +138,29 @@ impl NotificationList {
 }
 
 impl NotificationList {
+    fn refresh_front_row(&self, id: u32, key: &std::rc::Rc<str>) {
+        let entry = &self.entries[&id];
+        let count = self.grouped_cache[key].len();
+        let expanded = self.group_expanded.get(key).copied().unwrap_or(false);
+        entry.item.update(super::item::RowData::notification(
+            key.clone(),
+            entry.view.clone(),
+            is_collapsed_group_preview(expanded, count),
+            super::blocks::collapsed_stack_depth(count, expanded),
+            expanded,
+            true,
+            self.row_presentation(entry.received_at_ms),
+        ));
+        if let Some(header) = self.group_headers.get(key) {
+            header.update(super::item::RowData::group_header(
+                key.clone(),
+                count,
+                expanded,
+                entry.view.clone(),
+            ));
+        }
+    }
+
     fn group_span_matches_visible_shape(&self, key: &std::rc::Rc<str>) -> bool {
         let Some(ids) = self.grouped_cache.get(key) else {
             return false;
@@ -255,14 +171,6 @@ impl NotificationList {
             .get(key)
             .is_some_and(|range| range.len == desired_len)
     }
-}
-
-const fn should_move_active_to_front(
-    was_in_history: bool,
-    was_in_active: bool,
-    was_front: bool,
-) -> bool {
-    was_in_history || !was_in_active || !was_front
 }
 
 const fn is_collapsed_group_preview(expanded: bool, group_len: usize) -> bool {

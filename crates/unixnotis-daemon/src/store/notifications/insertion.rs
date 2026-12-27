@@ -84,14 +84,13 @@ impl NotificationStore {
             .checked_add(1)
             .expect("notification generation space must not be exhausted");
 
-        // Drop stale copies before inserting the fresh one
-        self.active.shift_remove(&assigned_id);
-        self.history.remove(&assigned_id);
-        self.expirations.remove(&assigned_id);
-        self.popup_decisions
-            .retain(|key, _decision| key.id != assigned_id);
-        self.popup_timings
-            .retain(|key, _timing| key.id != assigned_id);
+        // Fresh IDs skip active and archived rows, so only a replacement has state to retire
+        if replaced {
+            if let Some(previous) = self.active.shift_remove(&assigned_id) {
+                self.popup_states.remove(&previous.key());
+            }
+            self.expirations.remove(&assigned_id);
+        }
 
         let admitted_at = std::time::Instant::now();
         let expiration = timeout_policy
@@ -101,9 +100,6 @@ impl NotificationStore {
         let notification = Arc::new(notification);
         // Active map keeps insertion order so principal-local eviction is deterministic
         self.active.insert(assigned_id, notification.clone());
-        // Replacement already removed its previous generation and therefore consumes one slot
-        let evicted = self.enforce_active_limits(active_principal(&notification));
-
         let popup_admission = self.popup_admission(&notification);
         self.record_popup_commit_environment_at(
             notification.key(),
@@ -112,6 +108,8 @@ impl NotificationStore {
             timeout_policy.popup_hide_after_ms,
             admitted_at,
         );
+        // Immediate eviction must retire the new popup state too when storage is disabled
+        let evicted = self.enforce_active_limits(active_principal(&notification));
         InsertOutcome {
             popup_admission,
             allow_sound: self.should_play_sound(&notification),
@@ -187,32 +185,26 @@ impl NotificationStore {
         let (id, notification) = self.active.shift_remove_index(index)?;
         let key = notification.key();
         self.expirations.remove(&id);
-        self.push_history(notification, CloseReason::Undefined);
+        self.push_history(&notification, CloseReason::Undefined);
         Some(key)
     }
 
-    pub(super) fn push_history(&mut self, notification: Arc<Notification>, reason: CloseReason) {
-        if self.config.history.max_entries == 0 {
-            // Clear keeps memory bounded when history feature is disabled
-            self.history.clear();
+    pub(super) fn push_history(&mut self, notification: &Arc<Notification>, reason: CloseReason) {
+        let history = &self.config.history;
+        if history.max_entries == 0
+            || !should_archive_closed_notification(
+                reason,
+                notification.is_transient,
+                history.transient_to_history,
+            )
+        {
+            self.popup_states.remove(&notification.key());
             return;
         }
-        // One shared archive rule keeps daemon and center close handling aligned
-        if !should_archive_closed_notification(
-            reason,
-            notification.is_transient,
-            self.config.history.transient_to_history,
-        ) {
-            return;
+        // Archived generations retain their decision until displaced from history
+        if let Some(displaced) = self.history.insert(notification, history.max_entries) {
+            self.popup_states.remove(&displaced);
         }
-        // Keep only weak source identity alongside the compact history payload
-        let source = Arc::downgrade(&notification);
-        // to_history strips non-history-only fields and keeps stored payload compact
-        let stored = Arc::new(notification.to_history());
-        let id = stored.id;
-        self.history.insert(stored);
-        self.history.set_source(id, source);
-        self.history.evict_to_limit(self.config.history.max_entries);
     }
 
     pub(crate) fn popup_admission(&self, notification: &Notification) -> PopupAdmission {

@@ -14,10 +14,9 @@ use super::types::{NotificationEntry, NotificationList};
 
 impl NotificationList {
     pub fn clear_for_disconnect(&mut self) {
-        // Preserve group preferences while the old daemon generation is absent
-        let previous_expansion = std::mem::take(&mut self.group_expanded);
-        self.seed(Vec::new(), Vec::new());
-        self.group_expanded = previous_expansion;
+        // The daemon may reconnect after the empty list has already been rendered
+        self.reset_rows();
+        self.request_rebuild();
     }
 
     pub fn apply_limits(&mut self, max_entries: usize) {
@@ -30,41 +29,55 @@ impl NotificationList {
         }
     }
 
-    pub fn seed(&mut self, active: Vec<NotificationView>, history: Vec<NotificationView>) {
+    fn reset_rows(&mut self) {
         // Reset caches before rebuilding to avoid stale list store content
         self.entries.clear();
         self.active_order.clear();
         self.history_order.clear();
-        let previous_expansion = std::mem::take(&mut self.group_expanded);
         self.group_headers.clear();
         self.group_order.clear();
-        self.group_order_scratch.clear();
-        self.clear_group_indices();
+        self.grouped_cache.clear();
         self.group_ranges.clear();
         self.interned.clear();
         self.current_keys.clear();
         self.keys_scratch.clear();
         self.store.remove_all();
         self.dirty_groups.clear();
+    }
 
-        // Control snapshots arrive newest first while insertion prepends each ID
-        // Reverse the snapshot so the stored order keeps newest entries at the front
-        for notification in active.into_iter().rev() {
-            self.insert_entry(notification, true);
+    pub fn seed(&mut self, active: Vec<NotificationView>, history: Vec<NotificationView>) {
+        self.reset_rows();
+        // Snapshot lanes are already newest first. Append once per ID, giving the live
+        // snapshot priority when a close was observed between the two daemon queries
+        for (rows, is_active, limit) in [
+            (active, true, MAX_ACTIVE_NOTIFICATIONS),
+            (history, false, self.max_entries),
+        ] {
+            for notification in rows {
+                let order = if is_active {
+                    &self.active_order
+                } else {
+                    &self.history_order
+                };
+                if order.len() >= limit {
+                    break;
+                }
+                let id = notification.id;
+                if self.entries.contains_key(&id) {
+                    continue;
+                }
+                let key = self.insert_entry(notification, is_active);
+                if is_active {
+                    self.active_order.push_back(id);
+                } else {
+                    self.history_order.push_back(id);
+                }
+                self.grouped_cache.entry(key).or_default().push(id);
+            }
         }
-        for notification in history.into_iter().rev() {
-            self.insert_entry(notification, false);
-        }
-        self.trim_to_limits();
         // Preserve the user's open groups when the daemon sends a new seed
-        self.group_expanded = previous_expansion
-            .into_iter()
-            .filter(|(key, _)| {
-                self.entries
-                    .values()
-                    .any(|entry| entry.app_key.as_ref() == key.as_ref())
-            })
-            .collect();
+        self.group_expanded
+            .retain(|key, _| self.grouped_cache.contains_key(key));
 
         debug!(
             active = self.active_order.len(),
@@ -78,7 +91,7 @@ impl NotificationList {
         // Active order is newest-first, so trimming from the back drops oldest rows
         for id in drain_order_over_limit(&mut self.active_order, MAX_ACTIVE_NOTIFICATIONS) {
             if let Some(entry) = self.entries.remove(&id) {
-                self.index_remove(&entry.app_key, id, entry.is_active);
+                self.index_remove(&entry.app_key, id);
                 self.dirty_groups.insert(entry.app_key);
             }
         }
@@ -86,7 +99,7 @@ impl NotificationList {
         // History uses the same newest-first order and capacity rule as active rows
         for id in drain_order_over_limit(&mut self.history_order, self.max_entries) {
             if let Some(entry) = self.entries.remove(&id) {
-                self.index_remove(&entry.app_key, id, entry.is_active);
+                self.index_remove(&entry.app_key, id);
                 self.dirty_groups.insert(entry.app_key);
             }
         }
@@ -105,17 +118,7 @@ impl NotificationList {
             .filter(|timestamp| *timestamp > 0)
             .unwrap_or_else(now_millis);
         let view = Rc::new(notification);
-        let presentation = RowPresentation {
-            received_at_ms,
-            show_metadata: self.show_notification_metadata,
-            show_thumbnail: self.show_notification_thumbnails,
-            show_avatar: self.show_notification_avatars,
-            reduced_motion: self.reduced_motion,
-            metadata: self.notification_metadata.clone(),
-            card_corners: self.notification_corners,
-            decoration: self.notification_decoration,
-            layout: self.notification_layout,
-        };
+        let presentation = self.row_presentation(received_at_ms);
         let item = RowItem::new(RowData::notification(
             app_key.clone(),
             view.clone(),
@@ -133,18 +136,26 @@ impl NotificationList {
             item,
         };
         self.entries.insert(id, entry);
-        if is_active {
-            self.active_order.push_front(id);
-        } else {
-            self.history_order.push_front(id);
-        }
-        self.index_insert_front(&app_key, id, is_active);
         app_key
+    }
+
+    pub(super) fn row_presentation(&self, received_at_ms: i64) -> RowPresentation {
+        RowPresentation {
+            received_at_ms,
+            show_metadata: self.show_notification_metadata,
+            show_thumbnail: self.show_notification_thumbnails,
+            show_avatar: self.show_notification_avatars,
+            reduced_motion: self.reduced_motion,
+            metadata: self.notification_metadata.clone(),
+            card_corners: self.notification_corners,
+            decoration: self.notification_decoration,
+            layout: self.notification_layout,
+        }
     }
 
     pub(in crate::ui::notifications) fn remove_entry(&mut self, id: u32) {
         if let Some(entry) = self.entries.remove(&id) {
-            self.index_remove(&entry.app_key, id, entry.is_active);
+            self.index_remove(&entry.app_key, id);
         }
         self.active_order.retain(|entry| *entry != id);
         self.history_order.retain(|entry| *entry != id);
@@ -152,7 +163,7 @@ impl NotificationList {
 }
 
 fn now_millis() -> i64 {
-    // Local receipt time is a fallback for legacy or malformed timestamp values
+    // Local receipt time is a fallback for missing or malformed timestamp values
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()

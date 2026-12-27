@@ -5,18 +5,8 @@ use tracing::debug;
 use unixnotis_core::{NotificationKey, NotificationView};
 
 use super::super::entry::{try_send_command, PopupEntry};
-use super::super::window::refresh_popup_input_region;
 use super::super::UiState;
 use crate::dbus::UiCommand;
-
-pub(super) struct ReconcilePlan {
-    // Local rows missing from the daemon snapshot
-    pub(super) stale_ids: Vec<u32>,
-    // Rows that must be inserted or updated to match daemon truth
-    pub(super) updates: Vec<NotificationView>,
-    // Final order copied from the daemon seed
-    pub(super) desired_order: std::collections::VecDeque<u32>,
-}
 
 pub(super) fn incoming_generation_is_stale(existing: Option<u64>, incoming: u64) -> bool {
     existing.is_some_and(|generation| generation > incoming)
@@ -157,29 +147,14 @@ impl UiState {
             return false;
         }
 
-        if !self.popups.contains_key(&id) {
-            // Same helper handles late updates for ids that were not present locally
+        let Some(entry) = self.popups.get_mut(&id) else {
+            // A late update may be the first local event for this id
             self.add_popup_internal(notification, refresh_visibility);
             return false;
-        }
-
-        let rebuilt_visible_row = if self
-            .popups
-            .get(&id)
-            .is_some_and(PopupEntry::is_materialized)
-        {
-            self.rebuild_materialized_popup(&notification)
-        } else {
-            false
         };
-
-        if let Some(entry) = self.popups.get_mut(&id) {
-            // Cached payload stays in sync with the rebuilt or queued row
-            entry.notification = notification;
-            if !entry.is_materialized() {
-                entry.icon_source_generation = self.icon_source_generation;
-            }
-        }
+        entry.notification = notification;
+        entry.icon_source_generation = self.icon_source_generation;
+        let rebuilt_visible_row = entry.is_materialized() && self.rebuild_materialized_popup(id);
 
         if refresh_visibility {
             self.update_popup_visibility(rebuilt_visible_row);
@@ -211,26 +186,19 @@ impl UiState {
         }
     }
 
-    pub(super) fn remove_popup_internal(&mut self, id: u32, refresh_visibility: bool) {
-        if let Some(entry) = self.popups.remove(&id) {
-            let mut entry = entry;
+    // Batch callers repair the order once after all stale rows have left the map
+    pub(super) fn remove_popup_entry(&mut self, id: u32) {
+        if let Some(mut entry) = self.popups.remove(&id) {
             entry.clear_hide_state();
             if let Some(revealer) = entry.revealer {
-                // Visible rows animate out before leaving the stack
+                // The existing child-revealed handler detaches the row when hiding finishes
                 revealer.set_reveal_child(false);
-                let stack = self.popup_stack.clone();
-                let popup_window = self.popup_window.clone();
-                let popup_input_region = self.popup_input_region.clone();
-                revealer.connect_notify_local(Some("child-revealed"), move |revealer, _| {
-                    // Remove only after transition completes to avoid visual pop
-                    if !revealer.is_child_revealed() && revealer.parent().is_some() {
-                        stack.remove(revealer);
-                    }
-                    // Re-sync clickable shape after each reveal step
-                    refresh_popup_input_region(&popup_window, &stack, &popup_input_region);
-                });
             }
         }
+    }
+
+    fn remove_popup_internal(&mut self, id: u32, refresh_visibility: bool) {
+        self.remove_popup_entry(id);
         self.popup_order.retain(|item| *item != id);
         if refresh_visibility {
             self.update_popup_visibility(false);
@@ -251,66 +219,46 @@ impl UiState {
         self.remove_popup_internal(key.id, true);
     }
 
-    pub(super) fn rebuild_materialized_popup(&mut self, notification: &NotificationView) -> bool {
-        let id = notification.id;
-        let Some(revealer) = self
-            .popups
-            .get(&id)
-            .and_then(|entry| entry.revealer.clone())
-        else {
+    pub(super) fn rebuild_materialized_popup(&mut self, id: u32) -> bool {
+        // The builder needs mutable icon caches, so borrow the payload from a detached entry
+        let Some(mut entry) = self.popups.remove(&id) else {
             return false;
         };
-        let Some(old_root) = self.popups.get(&id).and_then(|entry| entry.root.clone()) else {
+        let (Some(revealer), Some(old_root)) = (&entry.revealer, &entry.root) else {
+            self.popups.insert(id, entry);
             return false;
         };
-        let visibility = self
-            .popups
-            .get(&id)
-            .and_then(|entry| entry.visibility.clone());
 
-        // Reuse the current revealer so one id still has one stack row
-        let new_root = self.build_popup_root(notification);
-        let rebuilt_visible_row = old_root.is_visible() || revealer.reveals_child();
-        if old_root.is_visible() {
+        let new_root = self.build_popup_root(&entry.notification);
+        let was_visible = old_root.is_visible();
+        let rebuilt_visible_row = was_visible || revealer.reveals_child();
+        if was_visible {
             new_root.set_visible(true);
         }
         if old_root.has_css_class("unixnotis-popup-visible") {
             new_root.add_css_class("unixnotis-popup-visible");
         }
         // Preserve the revealer and timer while rebuilding configured content and decoration
-        self.configure_popup_revealer(&revealer, &new_root);
-
-        if let Some(entry) = self.popups.get_mut(&id) {
-            entry.root = Some(new_root);
-            entry.icon_source_generation = self.icon_source_generation;
-        }
-        try_send_command(
-            &self.command_tx,
-            UiCommand::Materialized(notification.key()),
-        );
-        if let Some(visibility) = visibility {
+        self.configure_popup_revealer(revealer, &new_root);
+        entry.root = Some(new_root);
+        entry.icon_source_generation = self.icon_source_generation;
+        let key = entry.notification.key();
+        try_send_command(&self.command_tx, UiCommand::Materialized(key));
+        if let Some(visibility) = &entry.visibility {
             // Replacements reuse one revealer but never reuse its generation identity
-            visibility.bind_generation(notification.key());
-            visibility.report_if_visible(&revealer, &self.popup_window, &self.command_tx);
+            visibility.bind_generation(key);
+            visibility.report_if_visible(revealer, &self.popup_window, &self.command_tx);
         }
+        self.popups.insert(id, entry);
         rebuilt_visible_row
     }
 
     pub(super) fn materialize_popup(&mut self, id: u32) {
-        // Visible rows get rebuilt from the stored payload only when they are actually needed
-        let notification = match self.popups.get(&id) {
-            Some(entry) if !entry.is_materialized() => entry.notification.clone(),
-            _ => return,
-        };
-        let built = self.build_popup_entry(&notification);
-        let Some(entry) = self.popups.get_mut(&id) else {
-            return;
-        };
-        // Swap in the fresh GTK nodes while keeping the cached payload untouched
-        entry.revealer = built.revealer;
-        entry.root = built.root;
-        entry.visibility = built.visibility;
-        entry.icon_source_generation = built.icon_source_generation;
+        // Building a card mutates the icon caches, so move the entry out during construction
+        if let Some(entry) = self.popups.remove(&id) {
+            let built = self.build_popup_entry(entry);
+            self.popups.insert(id, built);
+        }
     }
 
     pub(super) fn dematerialize_popup(&mut self, id: u32) {
