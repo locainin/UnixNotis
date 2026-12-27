@@ -18,7 +18,11 @@ struct ReloadInputs {
 impl UiState {
     pub(in crate::ui) fn reload_config(&mut self) -> ConfigReloadOutcome {
         self.capture_notice_dismissal();
-        let reload = match self.load_reload_inputs() {
+        let ReloadInputs {
+            config,
+            diagnostics,
+            theme_paths,
+        } = match self.load_reload_inputs() {
             Ok(reload) => reload,
             Err(failure) => {
                 // Log only the stable category because parser errors can contain config text
@@ -28,34 +32,79 @@ impl UiState {
             }
         };
 
-        // UI defaults are compared against the previous config before committing the new one
-        let css = self.apply_reloaded_theme(&reload);
-        let height = geometry::configure_window(&self.panel, &reload.config, self.work_area);
+        // Config and stylesheet events are independent. A skipped read cannot clear a CSS failure
+        let css_changed = self.css.update_theme(theme_paths, config.theme.clone());
+        let css = if css_changed {
+            self.icon_resolver.clear_missing_cache();
+            self.css.reload(unixnotis_ui::css::DEFAULT_CSS)
+        } else {
+            CssReloadReport::default()
+        };
+        self.apply_config_changes(config, &css);
+        debug!("config reloaded");
+        ConfigReloadOutcome::Applied { diagnostics, css }
+    }
+
+    fn apply_config_changes(&mut self, config: Config, css: &CssReloadReport) {
+        let panel_changed = self.config.panel != config.panel;
+        let widgets_changed = self.config.widgets != config.widgets;
+        let media_changed = self.config.media != config.media;
+        let list_changed = panel_changed
+            || self.config.history.max_entries != config.history.max_entries
+            || self.config.history.transient_to_history != config.history.transient_to_history
+            || self.config.theme.notification_corners != config.theme.notification_corners
+            || self.config.theme.notification_decoration != config.theme.notification_decoration;
+        let old_width = geometry::requested_panel_width(&self.panel.root);
+        let height = self.apply_reloaded_geometry(&config);
         let previous_clock = self.clock_due;
-        self.apply_reloaded_panel(&reload.config);
-        // Media depends on panel geometry, so it needs the new width before widgets rebuild
-        self.apply_media_config(&reload.config);
-        let previous = std::mem::replace(&mut self.config, reload.config);
+        if panel_changed
+            || self.config.widgets.density != config.widgets.density
+            || self.config.widgets.section_spacing != config.widgets.section_spacing
+            || self.config.widgets.slider_spacing != config.widgets.slider_spacing
+        {
+            self.apply_reloaded_panel(&config);
+        }
+        // Media consumes the effective panel width after monitor constraints
+        if media_changed
+            || self.config.panel.reduced_motion != config.panel.reduced_motion
+            || old_width != geometry::requested_panel_width(&self.panel.root)
+        {
+            self.apply_media_config(&config);
+        }
+        let previous = std::mem::replace(&mut self.config, config);
         // A format change can switch the next deadline between minutes and seconds
         if previous_clock != self.clock_due {
             self.stop_refresh_timer();
         }
-        self.sync_widget_sections(Some(&previous.widgets));
+        if widgets_changed {
+            self.sync_widget_sections(Some(&previous.widgets));
+        }
         if previous_clock != self.clock_due && self.panel_visible {
             self.start_refresh_timer();
         }
-        self.apply_list_config_after_reload();
-        self.refresh_counts();
-        self.finish_reload_runtime();
-        debug!("config reloaded");
-        // Any accepted config replaces a prior rejection before CSS reports its own result
+        if list_changed {
+            self.apply_list_config_after_reload();
+            self.refresh_counts();
+        } else if media_changed || widgets_changed {
+            self.sync_widget_visibility();
+        }
+
+        let notice_visible = self.reload_notices.visible().is_some();
         self.clear_reload_notice(ReloadNoticeKind::Config);
-        self.apply_css_reload_notice(&css);
-        // The feed receives only the space left by the new header, notices and widget sections
-        geometry::size_content(&self.panel, height, &self.config.panel);
-        ConfigReloadOutcome::Applied {
-            diagnostics: reload.diagnostics,
-            css,
+        if !css.layers.is_empty() {
+            self.apply_css_reload_notice(css);
+        }
+        // Fitted panels need the space left after headings, notices and widgets settle
+        if let Some(height) = height {
+            geometry::size_content(&self.panel, height, &self.config.panel);
+        } else if self.config.panel.fit_content
+            && (panel_changed
+                || widgets_changed
+                || media_changed
+                || notice_visible
+                || !css.layers.is_empty())
+        {
+            geometry::refit_content(&self.panel, &self.config, self.work_area);
         }
     }
 
@@ -78,19 +127,14 @@ impl UiState {
         })
     }
 
-    fn apply_reloaded_theme(&mut self, reload: &ReloadInputs) -> CssReloadReport {
-        self.css
-            .update_theme(reload.theme_paths.clone(), reload.config.theme.clone());
-        let report = self.css.reload(unixnotis_ui::css::DEFAULT_CSS);
-        // New theme assets may replace old cache misses, so clear the miss cache now
-        self.icon_resolver.clear_missing_cache();
-        report
-    }
-
     pub(in crate::ui) fn reload_css(&mut self) -> CssReloadReport {
         self.capture_notice_dismissal();
         let report = self.css.reload(unixnotis_ui::css::DEFAULT_CSS);
+        self.icon_resolver.clear_missing_cache();
         self.apply_css_reload_notice(&report);
+        if self.config.panel.fit_content {
+            geometry::refit_content(&self.panel, &self.config, self.work_area);
+        }
         report
     }
 }

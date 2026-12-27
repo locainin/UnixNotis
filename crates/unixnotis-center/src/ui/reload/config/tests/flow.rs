@@ -16,6 +16,7 @@ fn reload_config_applies_valid_file_and_rejects_malformed_replacement() {
     reloaded.panel.footer_label = "Ready".to_string();
     reloaded.panel.empty_alignment = EmptyStateAlignment::Auto;
     reloaded.panel.empty_offset_top = 44;
+    reloaded.panel.respect_work_area = false;
     reloaded.theme.base_css = "reloaded-base.css".to_string();
     reloaded.widgets.toggles = vec![ToggleWidgetConfig {
         enabled: true,
@@ -273,4 +274,87 @@ fn live_heading_and_actions_reload_without_widget_polling() {
         Some(header.root.clone().upcast())
     );
     assert!(state.refresh_source.is_none());
+}
+
+#[gtk::test]
+fn policy_only_reload_preserves_deadlines_work_area_and_css() {
+    let (_dir, mut state) = state();
+    state.panel_visible = true;
+    let mut config = state.config.clone();
+    config.panel.clock = true;
+    config.panel.title = "%H:%M".into();
+    write_config(&state.config_path, &config);
+    state.reload_config();
+    let deadline = state.clock_due.expect("visible clock");
+    let reserved = Margins {
+        top: 39,
+        ..Margins::default()
+    };
+    state.work_area = Some(reserved);
+    let mut policy = state.config.clone();
+    policy.popups.default_timeout_ms = 1750;
+    policy.sound.enabled = !policy.sound.enabled;
+    write_config(&state.config_path, &policy);
+
+    let ConfigReloadOutcome::Applied { css, .. } = state.reload_config() else {
+        panic!("valid policy should reload");
+    };
+    assert_eq!(state.config.popups.default_timeout_ms, 1750);
+    assert_eq!(state.work_area, Some(reserved));
+    assert_eq!(state.clock_due, Some(deadline));
+    assert!(css.layers.is_empty(), "policy should not parse stylesheets");
+    state.stop_refresh_timer();
+}
+
+#[gtk::test]
+fn config_save_keeps_css_warning_until_stylesheet_event() {
+    let (_dir, mut state) = state();
+    let paths = state.css.theme_paths().clone();
+    assert!(state.reload_css().read_failures().count() > 0);
+    let mut config = state.config.clone();
+    config.panel.footer_label = "Saved".into();
+    write_config(&state.config_path, &config);
+    for path in [
+        paths.base_css,
+        paths.panel_css,
+        paths.widgets_css,
+        paths.media_css,
+    ] {
+        fs::write(path, "/* fixed */").expect("restore CSS");
+    }
+
+    state.reload_config();
+    assert_eq!(state.panel.sections.footer.text(), "Saved");
+    assert!(state.panel.reload_notice.revealer.reveals_child());
+    assert_eq!(state.reload_css().read_failures().count(), 0);
+    assert!(!state.panel.reload_notice.revealer.reveals_child());
+}
+
+#[gtk::test]
+fn title_edits_preserve_dnd_choices_until_the_menu_changes() {
+    let (_dir, mut state) = state();
+    let menu = state
+        .panel
+        .header
+        .actions
+        .dnd_toggle
+        .last_child()
+        .and_downcast::<gtk::Popover>()
+        .expect("DND menu");
+    let choices = menu.child().expect("choices");
+    let close = state.panel.header.actions.close_button.clone();
+    let original = close.child().expect("button contents");
+    let mut config = state.config.clone();
+    config.panel.title = "New title".into();
+    write_config(&state.config_path, &config);
+    state.reload_config();
+    assert_eq!(menu.child().as_ref(), Some(&choices));
+    assert_eq!(close.child().as_ref(), Some(&original));
+
+    config.panel.dnd_menu_choices.remove(0);
+    config.panel.close_action.tooltip = "Dismiss this panel".into();
+    write_config(&state.config_path, &config);
+    state.reload_config();
+    assert_ne!(menu.child().as_ref(), Some(&choices));
+    assert_eq!(close.tooltip_text().as_deref(), Some("Dismiss this panel"));
 }

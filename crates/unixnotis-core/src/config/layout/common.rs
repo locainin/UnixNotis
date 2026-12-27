@@ -7,7 +7,7 @@ pub const PANEL_RUNTIME_WIDTH_MIN: i32 = 260;
 // Panel height is configured as a percent of usable monitor height by default
 pub const PANEL_HEIGHT_PERCENT_DEFAULT: i32 = 84;
 
-#[derive(Debug, Copy, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Anchor {
     /// Default anchor for panels when no explicit config value is set
@@ -22,7 +22,7 @@ pub enum Anchor {
     Right,
 }
 
-#[derive(Debug, Copy, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum PanelKeyboardInteractivity {
     // Do not request keyboard focus; panel is purely pointer-driven.

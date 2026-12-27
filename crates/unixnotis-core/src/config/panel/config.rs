@@ -10,7 +10,7 @@ use super::{
     PanelClearButtonPlacement, PanelSection, PanelWidgetSection,
 };
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct PanelConfig {
     pub anchor: Anchor,
