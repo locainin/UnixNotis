@@ -29,6 +29,7 @@ fn rules_require_all_filters_and_apply_every_mutation() {
             expire_timeout_ms: Some(1234),
             resident: Some(true),
             transient: Some(true),
+            ..unixnotis_core::RuleConfig::default()
         }],
         ..Config::default()
     };
@@ -253,7 +254,7 @@ fn rule_overrides_keep_retained_lifetime_hints_in_sync() {
         rules: vec![unixnotis_core::RuleConfig {
             resident: Some(false),
             transient: Some(true),
-            ..Default::default()
+            ..unixnotis_core::RuleConfig::default()
         }],
         ..Config::default()
     };
@@ -273,4 +274,55 @@ fn rule_overrides_keep_retained_lifetime_hints_in_sync() {
     ] {
         assert_eq!(bool::try_from(&row.hints[key]), Ok(flag), "{key}");
     }
+}
+
+#[test]
+fn banner_limit_preserves_sender_expiry_and_active_actions() {
+    let config = Config::parse(
+        r#"[[rules]]
+summary = "download"
+popup_timeout_ms = 800
+"#,
+    )
+    .expect("rule");
+    let mut store = NotificationStore::new(config);
+    for timeout in [-1, 0, 5000] {
+        let mut item = make_notification("Download");
+        item.expire_timeout = timeout;
+        let result = store.insert_with_ui_health(item, 0, &unixnotis_core::UiHealth::default());
+        assert_eq!(result.expiration.is_some(), timeout > 0);
+        let active = store.list_active();
+        let current = active
+            .iter()
+            .max_by_key(|view| view.generation)
+            .expect("active");
+        assert_eq!(current.popup_hide_after_ms, 800);
+    }
+}
+
+#[test]
+fn presentation_fields_merge_in_rule_order() {
+    let config = Config::parse(
+        r#"[[rules]]
+summary = "build"
+title_lines = 3
+style = "build"
+transition = "slide_down"
+[[rules]]
+summary = "failed"
+style = "failed"
+timestamp_visible = false
+"#,
+    )
+    .expect("rules");
+    let store = NotificationStore::new(config);
+    let mut item = make_notification("Build failed");
+    store.apply_rules(&mut item);
+    assert_eq!(item.card.style.as_deref(), Some("failed"));
+    assert_eq!(item.card.title_lines, Some(3));
+    assert_eq!(item.card.timestamp_visible, Some(false));
+    assert_eq!(
+        item.card.transition,
+        Some(unixnotis_core::PopupTransition::SlideDown)
+    );
 }

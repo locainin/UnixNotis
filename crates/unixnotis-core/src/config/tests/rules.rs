@@ -85,3 +85,40 @@ fn rule_force_urgency_uses_same_parser_as_match_urgency() {
 
     assert_eq!(config.force_urgency, Some(RuleUrgency::Critical));
 }
+
+#[test]
+fn presentation_rules_validate_styles_and_keep_unknown_filters_strict() {
+    let good = r#"[[rules]]
+summary = "failed"
+style = "build-failed"
+transition = "slide_down"
+popup_timeout_ms = 2200
+title_lines = 1
+image_placement = "hidden"
+timestamp_visible = false
+"#;
+    crate::Config::parse(good).expect("presentation overrides");
+    for extra in ["summry = 'ignored'", "popup_timeout_ms = -1"] {
+        assert!(crate::Config::parse(&format!("{good}{extra}")).is_err());
+    }
+    for bad in ["", "a.b", "foo bar", &"x".repeat(65)] {
+        assert!(crate::Config::parse(&good.replace("build-failed", bad)).is_err());
+    }
+}
+
+#[test]
+fn rule_limits_match_the_popup_bounds() {
+    let config = crate::Config::parse(
+        "[[rules]]
+        title_lines = 0
+        body_lines = 255
+        popup_timeout_ms = 3000000000
+        transition_duration_ms = 7000",
+    )
+    .expect("parse rule");
+    let rule = &config.rules[0];
+    assert_eq!(rule.title_lines, Some(1));
+    assert_eq!(rule.body_lines, Some(12));
+    assert_eq!(rule.transition_duration_ms, Some(5000));
+    assert_eq!(rule.popup_timeout_ms, Some(crate::MAX_POPUP_TIMEOUT_MS));
+}
