@@ -325,14 +325,10 @@ fn popup_widget_tree_keeps_one_identity_grid_and_overlay_close_control() {
         .first_child()
         .and_downcast::<gtk::Overlay>()
         .expect("popup root should contain one overlay");
-    let content = overlay
+    let grid = overlay
         .child()
-        .and_downcast::<gtk::Box>()
-        .expect("overlay should own the measured popup content");
-    let grid = content
-        .first_child()
         .and_downcast::<gtk::Grid>()
-        .expect("popup content should start with the identity grid");
+        .expect("plain popups need only the identity grid");
 
     assert!(grid.has_css_class("unixnotis-popup-content-grid"));
     assert_eq!(grid.column_spacing(), 8);
@@ -352,7 +348,7 @@ fn popup_widget_tree_keeps_one_identity_grid_and_overlay_close_control() {
     ));
     assert!(descendant_has_text(root.upcast_ref(), "App label: Builder"));
     assert!(!descendant_has_class(
-        content.upcast_ref(),
+        grid.upcast_ref(),
         "unixnotis-popup-close"
     ));
     assert!(descendant_has_class(

@@ -68,13 +68,12 @@ impl UiState {
     fn apply_visible_popups(&mut self, desired_visible: Vec<u32>) -> bool {
         // Leaving the visible slice drops widget trees so overflow stays lightweight
         let previous_visible = std::mem::take(&mut self.visible_popups);
-        let desired_visible_set = desired_visible.iter().copied().collect::<HashSet<_>>();
         let restack_ids = visible_popup_restack_ids(&previous_visible, &desired_visible);
         let mut stack_changed = false;
         let mut applied_visible = Vec::with_capacity(desired_visible.len());
         let mut newly_materialized = Vec::new();
         for id in &previous_visible {
-            if desired_visible_set.contains(id) {
+            if desired_visible.contains(id) {
                 // Rows that stay visible keep their current widgets
                 continue;
             }
@@ -108,11 +107,10 @@ impl UiState {
             let needs_attach = revealer.parent().is_none();
             if needs_attach {
                 // Freshly materialized rows enter the stack once before reveal state is flipped
-                self.popup_stack.append(revealer);
+                self.popup_stack
+                    .insert_child_after(revealer, previous_revealer.as_ref());
                 stack_changed = true;
-            }
-
-            if needs_attach || restack_ids.contains(id) {
+            } else if restack_ids.contains(id) {
                 self.popup_stack
                     .reorder_child_after(revealer, previous_revealer.as_ref());
                 stack_changed = true;
@@ -201,6 +199,10 @@ pub(super) fn visible_popup_restack_ids(
     previous_visible: &[u32],
     desired_visible: &[u32],
 ) -> HashSet<u32> {
+    // Replayed visibility events need no temporary ordering buffer
+    if desired_visible == previous_visible {
+        return HashSet::new();
+    }
     // Work on a local order copy so move decisions stay deterministic and testable
     let mut working = previous_visible.to_vec();
     let mut moved = HashSet::new();
