@@ -4,7 +4,6 @@ mod flow;
 mod notice;
 mod outcome;
 mod panel;
-mod widgets;
 
 pub(in crate::ui) use outcome::{log_reload_rejection, ConfigReloadOutcome};
 

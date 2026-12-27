@@ -98,30 +98,38 @@ fn connect_submission(
     state: &ReplyState,
     command_tx: mpsc::Sender<UiCommand>,
 ) {
-    let submit_entry = entry.clone();
-    let submit_revealer = revealer.clone();
-    let submit_button = send_button.clone();
+    // The revealer owns both controls. Signal handlers must not keep that tree alive
+    let submit_entry = entry.downgrade();
+    let submit_revealer = revealer.downgrade();
     let submit_error = error_label.clone();
     let submit_state = state.clone();
     let submit_tx = command_tx.clone();
     // Mouse submission shares the exact same guarded path as keyboard activation
-    send_button.connect_clicked(move |_| {
+    send_button.connect_clicked(move |button| {
+        let (Some(submit_entry), Some(submit_revealer)) =
+            (submit_entry.upgrade(), submit_revealer.upgrade())
+        else {
+            return;
+        };
         submit_reply(
             &submit_entry,
             &submit_revealer,
-            &submit_button,
+            button,
             &submit_error,
             &submit_state,
             &submit_tx,
         );
     });
 
-    let activate_revealer = revealer.clone();
+    let activate_revealer = revealer.downgrade();
     let activate_button = send_button.clone();
     let activate_error = error_label.clone();
     let activate_state = state.clone();
     // GtkEntry emits activate for Enter without needing a separate key handler
     entry.connect_activate(move |entry| {
+        let Some(activate_revealer) = activate_revealer.upgrade() else {
+            return;
+        };
         submit_reply(
             entry,
             &activate_revealer,
@@ -139,16 +147,21 @@ fn connect_cancel_key(
     error_label: &gtk::Label,
     state: &ReplyState,
 ) {
-    let key_revealer = revealer.clone();
-    let key_entry = entry.clone();
+    let key_revealer = revealer.downgrade();
     let key_error = error_label.clone();
     let key_submitted = state.submitted.clone();
     let key_controller = gtk::EventControllerKey::new();
     // Escape owns draft cancellation while other keys continue through GTK
-    key_controller.connect_key_pressed(move |_, key, _, _| {
+    key_controller.connect_key_pressed(move |controller, key, _, _| {
         if key != gtk::gdk::Key::Escape {
             return gtk::glib::Propagation::Proceed;
         }
+        let (Some(key_entry), Some(key_revealer)) = (
+            controller.widget().and_downcast::<gtk::Entry>(),
+            key_revealer.upgrade(),
+        ) else {
+            return gtk::glib::Propagation::Proceed;
+        };
         cancel_inline_reply(&key_entry, &key_revealer, &key_error, &key_submitted)
     });
     entry.add_controller(key_controller);

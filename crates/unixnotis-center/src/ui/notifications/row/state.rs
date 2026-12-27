@@ -3,8 +3,8 @@
 //! This file keeps the reusable row widgets and small helper structs together
 
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::{Rc, Weak};
 
 use unixnotis_core::{NotificationKey, NotificationView};
 use unixnotis_ui::presentation::default_activation::DefaultActionBinding;
@@ -15,12 +15,8 @@ use super::reply::InlineReplyWidgets;
 pub(in crate::ui::notifications) struct NotificationRowWidgets {
     // Active rows use one shared generation-bound card activation binding
     pub(in crate::ui::notifications) default_activation: DefaultActionBinding,
-    // The real ListView child owns vertical spacing and recycled-row geometry
-    pub(super) root: gtk::Box,
     // Decorative bands reserve space outside the interactive stack
     pub(super) decoration: unixnotis_ui::NotificationDecoration,
-    // Same-cell grid measures every visible stack layer as one row
-    pub(super) stack: gtk::Grid,
     // Styled notification card inside the ListView row wrapper
     pub(super) card: gtk::Box,
     // Polygon wrapper clips both visual output and pointer hit testing
@@ -65,21 +61,12 @@ pub(in crate::ui::notifications) struct NotificationRowWidgets {
     pub(super) footer_right: gtk::Label,
     // Container for optional action buttons
     pub(super) actions_box: gtk::Box,
-    // Live-only reply form is kept outside the action button cache
-    pub(super) inline_reply: InlineReplyWidgets,
+    // Ordinary and archived rows never construct a reply editor
+    pub(super) inline_reply: OnceCell<InlineReplyWidgets>,
     // Exact notification identity bound to this reused row widget
     pub(super) notify_key: Rc<Cell<NotificationKey>>,
-    // Recycled rows must rebuild action closures when the notification generation changes
-    pub(super) action_cache_key: Cell<NotificationKey>,
-    // Last rendered action signature for cheap no-op detection
-    pub(super) action_cache:
-        RefCell<Vec<(String, String, unixnotis_core::ApplicationActionPolicy)>>,
-    // Reply metadata and live state are cached separately from ordinary actions
-    pub(super) reply_cache: RefCell<(
-        unixnotis_core::InlineReply,
-        unixnotis_core::InlineReplyPolicy,
-        bool,
-    )>,
+    // The immutable source snapshot already includes the generation and all action inputs
+    pub(super) action_snapshot: RefCell<Weak<NotificationView>>,
     // Last rendered icon signature so decode work only happens on a real change
     pub(super) icon_sig: RefCell<Option<IconSignature>>,
 }

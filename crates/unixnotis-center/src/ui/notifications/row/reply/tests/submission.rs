@@ -39,9 +39,10 @@ fn inline_reply_submit_sends_text_once_and_hides_after_success() {
         &IconResolver::new(),
         &command_tx,
     );
-    row.inline_reply.entry.set_text("On my way");
-    row.inline_reply.entry.emit_activate();
-    row.inline_reply.send_button.emit_clicked();
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    editor.entry.set_text("On my way");
+    editor.entry.emit_activate();
+    editor.send_button.emit_clicked();
 
     let UiCommand::Reply {
         id, text, outcome, ..
@@ -55,9 +56,9 @@ fn inline_reply_submit_sends_text_once_and_hides_after_success() {
     outcome.send(Ok(())).expect("reply result receiver");
     drain_main_context();
 
-    assert!(!row.inline_reply.revealer.reveals_child());
-    assert!(row.inline_reply.entry.text().is_empty());
-    assert!(!row.inline_reply.error_label.is_visible());
+    assert!(!editor.revealer.reveals_child());
+    assert!(editor.entry.text().is_empty());
+    assert!(!editor.error_label.is_visible());
 }
 
 #[gtk::test]
@@ -85,17 +86,18 @@ fn inline_reply_rejects_empty_text_and_keeps_failed_draft_for_retry() {
         &command_tx,
     );
 
-    row.inline_reply.entry.set_text("   ");
-    assert!(!row.inline_reply.send_button.is_sensitive());
-    row.inline_reply.entry.emit_activate();
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    editor.entry.set_text("   ");
+    assert!(!editor.send_button.is_sensitive());
+    editor.entry.emit_activate();
     assert!(command_rx.try_recv().is_err());
-    row.inline_reply.entry.set_text(&"🙂".repeat(1_025));
-    assert!(!row.inline_reply.send_button.is_sensitive());
-    row.inline_reply.entry.emit_activate();
+    editor.entry.set_text(&"🙂".repeat(1_025));
+    assert!(!editor.send_button.is_sensitive());
+    editor.entry.emit_activate();
     assert!(command_rx.try_recv().is_err());
-    row.inline_reply.entry.set_text("Try again");
-    assert!(row.inline_reply.send_button.is_sensitive());
-    row.inline_reply.send_button.emit_clicked();
+    editor.entry.set_text("Try again");
+    assert!(editor.send_button.is_sensitive());
+    editor.send_button.emit_clicked();
     let UiCommand::Reply { outcome, .. } = command_rx.try_recv().expect("reply command") else {
         panic!("expected inline reply command");
     };
@@ -104,18 +106,18 @@ fn inline_reply_rejects_empty_text_and_keeps_failed_draft_for_retry() {
         .expect("reply result receiver");
     drain_main_context();
 
-    assert_eq!(row.inline_reply.entry.text(), "Try again");
-    assert!(row.inline_reply.entry.is_sensitive());
-    assert!(row.inline_reply.send_button.is_sensitive());
-    assert!(row.inline_reply.error_label.is_visible());
+    assert_eq!(editor.entry.text(), "Try again");
+    assert!(editor.entry.is_sensitive());
+    assert!(editor.send_button.is_sensitive());
+    assert!(editor.error_label.is_visible());
     assert_eq!(
-        row.inline_reply.error_label.text(),
+        editor.error_label.text(),
         "Could not send: temporary failure"
     );
 
-    row.inline_reply.entry.set_text("Try once more");
-    assert!(!row.inline_reply.error_label.is_visible());
-    assert!(row.inline_reply.error_label.text().is_empty());
+    editor.entry.set_text("Try once more");
+    assert!(!editor.error_label.is_visible());
+    assert!(editor.error_label.text().is_empty());
 }
 
 #[gtk::test]
@@ -130,7 +132,7 @@ fn inline_reply_accepts_exact_byte_limit_and_blocks_changes_during_submission() 
             ..InlineReply::default()
         },
     );
-    configure_inline_reply(&widgets, &notification, true);
+    configure_inline_reply(&widgets, &notification);
     let exact_limit = "🙂".repeat(1_024);
 
     widgets.entry.set_text(&exact_limit);

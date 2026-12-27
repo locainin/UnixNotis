@@ -55,14 +55,14 @@ impl CssWatch {
         }
     }
 
-    pub(super) fn update(&mut self, paths: &ThemePaths) -> notify::Result<()> {
+    pub(super) fn update(&mut self, paths: &ThemePaths) -> notify::Result<bool> {
         let roots = css_roots(paths, self.kind).inspect_err(|_| self.active = None)?;
         if self
             .active
             .as_ref()
             .is_some_and(|watch| watch.roots == roots && !watch.retry.load(Ordering::Relaxed))
         {
-            return Ok(());
+            return Ok(false);
         }
         // Retire the old subscription even on failure. The next accepted config can retry
         self.active = None;
@@ -85,7 +85,7 @@ impl CssWatch {
             retry,
             _handle: handle,
         });
-        Ok(())
+        Ok(true)
     }
 }
 

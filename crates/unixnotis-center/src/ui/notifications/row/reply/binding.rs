@@ -1,11 +1,7 @@
 //! Notification binding and action-button behavior for inline replies
 
-use std::rc::Rc;
-use std::rc::Weak;
-
 use gtk::prelude::*;
 use unixnotis_core::NotificationView;
-use unixnotis_ui::presentation::{NotificationPresentation, ReplyPresentation};
 
 use super::lifecycle::invalidate_reply_attempt;
 use super::presentation::{clear_reply_error, update_submit_content, DEFAULT_PLACEHOLDER};
@@ -13,44 +9,12 @@ use super::state::InlineReplyWidgets;
 
 pub(in super::super) fn configure_inline_reply(
     widgets: &InlineReplyWidgets,
-    notification: &Rc<NotificationView>,
-    is_active: bool,
+    notification: &NotificationView,
 ) {
-    let id = notification.id;
+    // The row binds only an authorized live reply after checking the shared presentation
+    widgets.reset_for_recycle();
+    widgets.state.bound.set(Some(notification.key()));
     let reply = &notification.inline_reply;
-    // Use the shared trust decision so panel controls match every other client
-    let available = is_active
-        && matches!(
-            NotificationPresentation::from_view(notification)
-                .trust
-                .reply,
-            ReplyPresentation::Available
-        );
-    let snapshot_changed = widgets
-        .bound_snapshot
-        .borrow()
-        .upgrade()
-        .is_none_or(|bound| !Rc::ptr_eq(&bound, notification));
-    if snapshot_changed || !available {
-        // Recycled rows, replacements, and unavailable actions begin with fresh form state
-        invalidate_reply_attempt(&widgets.state);
-        reset_reply_form(widgets);
-    }
-    if snapshot_changed {
-        *widgets.bound_snapshot.borrow_mut() = Rc::downgrade(notification);
-    }
-    // Unavailable policies also clear the command target used by click handlers
-    widgets.state.bound_id.set(if available { id } else { 0 });
-    widgets.state.bound_generation.set(if available {
-        notification.generation
-    } else {
-        0
-    });
-    if !available {
-        // History and ordinary actions never expose a stale reply field
-        return;
-    }
-
     // KDE hints customize only presentation and never change reply eligibility
     let placeholder = if reply.placeholder.is_empty() {
         DEFAULT_PLACEHOLDER
@@ -76,11 +40,11 @@ fn reset_reply_form(widgets: &InlineReplyWidgets) {
 
 impl InlineReplyWidgets {
     pub(in super::super) fn reset_for_recycle(&self) {
-        // A row can be unbound without a replacement notification
+        // A new or already unbound form has no previous draft to reset
+        if self.state.bound.take().is_none() {
+            return;
+        }
         invalidate_reply_attempt(&self.state);
-        self.state.bound_id.set(0);
-        self.state.bound_generation.set(0);
-        *self.bound_snapshot.borrow_mut() = Weak::new();
         reset_reply_form(self);
     }
 }
@@ -92,9 +56,10 @@ pub(in super::super) fn connect_inline_reply_button(
     let revealer = widgets.revealer.clone();
     let entry = widgets.entry.clone();
     let state = widgets.state.clone();
+    let target = state.bound.get();
     button.connect_clicked(move |_| {
-        // Zero is the unbound sentinel and in-flight work cannot reopen the form
-        if state.bound_id.get() == 0 || state.submitted.get() {
+        // Delayed clicks must never reveal a recycled editor for a different generation
+        if target.is_none() || state.bound.get() != target || state.submitted.get() {
             return;
         }
         revealer.set_reveal_child(true);

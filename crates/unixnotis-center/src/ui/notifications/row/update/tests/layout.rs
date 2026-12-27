@@ -76,3 +76,32 @@ fn compact_actions_restore_stack_for_multiple_buttons() {
     super::super::layout::apply_notification_layout(&row, layout);
     assert_eq!(row.actions_box.parent(), Some(row.text_stack.upcast()));
 }
+
+#[gtk::test]
+fn replacements_remeasure_only_the_visible_body() {
+    let (root, row) = notification_row();
+    let (tx, _rx) = tokio::sync::mpsc::channel(2);
+    let resolver = IconResolver::new();
+    let height = |generation, body: &str| {
+        let mut snapshot = sample_notification();
+        snapshot.generation = generation;
+        snapshot.body = body.to_owned();
+        let data = row_data(
+            Rc::new(snapshot),
+            RowFlags {
+                is_active: true,
+                ..Default::default()
+            },
+        );
+        update_notification_row(&row, &data, &resolver, &tx);
+        root.measure(gtk::Orientation::Vertical, 320).1
+    };
+    let initial = height(1, "");
+    let expanded = height(2, "first\nsecond\nthird");
+    let compact = height(3, "final");
+    assert!(
+        initial < compact && compact < expanded,
+        "{initial} < {compact} < {expanded}"
+    );
+    assert_eq!(height(4, ""), initial);
+}

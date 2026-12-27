@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::corners::CutCorners;
 use super::decorations::NotificationDecorationConfig;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct ThemeConfig {
     pub base_css: String,

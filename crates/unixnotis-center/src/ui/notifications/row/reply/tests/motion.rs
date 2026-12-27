@@ -38,7 +38,8 @@ fn inline_reply_revealer_tracks_runtime_reduced_motion() {
         &IconResolver::new(),
         &command_tx,
     );
-    assert_eq!(row.inline_reply.revealer.transition_duration(), 0);
+    let editor = row.inline_reply.get().expect("eligible reply editor");
+    assert_eq!(editor.revealer.transition_duration(), 0);
 
     update_notification_row(
         &row,
@@ -53,7 +54,7 @@ fn inline_reply_revealer_tracks_runtime_reduced_motion() {
         &command_tx,
     );
     assert_eq!(
-        row.inline_reply.revealer.transition_duration(),
+        editor.revealer.transition_duration(),
         INLINE_REPLY_TRANSITION_MS
     );
 }

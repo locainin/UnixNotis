@@ -134,10 +134,7 @@ impl DesktopIdentityIndexFixture for DesktopIdentityIndex {
         records: Vec<DesktopRecord>,
         trusted_relays: Vec<(PathBuf, FileIdentity)>,
     ) -> Self {
-        let mut index = Self::default();
-        for record in records {
-            index.index_record(record);
-        }
+        let mut index = Self::from_finalized_records(records);
         index.trusted_relays = trusted_relays
             .into_iter()
             .map(|(path, identity)| ExecutableIdentity { path, identity })

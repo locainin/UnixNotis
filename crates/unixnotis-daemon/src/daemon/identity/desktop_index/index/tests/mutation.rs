@@ -7,11 +7,14 @@ use crate::daemon::identity::desktop_index::provenance::InstallProvenance;
 use crate::daemon::identity::executable::FileIdentity;
 
 #[test]
-fn executable_index_rebuild_replaces_stale_runtime_identity() {
+fn executable_evidence_waits_for_final_runtime_binding() {
     let old = identity(70);
     let new = identity(71);
     let mut index = DesktopIdentityIndex::default();
-    index.index_record(record(old));
+    index.index_desktop_record(record(old));
+    // Package validation can still replace the candidate with the direct launcher
+    assert!(index.records_for_executable(old).is_empty());
+    assert!(index.family_for_record(&index.records[0]).is_none());
     index.records[0].runtime_executable_identity = Some(new);
     index.records[0]
         .launch_spec
@@ -19,7 +22,7 @@ fn executable_index_rebuild_replaces_stale_runtime_identity() {
         .expect("runtime launch specification")
         .runtime_executable = new;
 
-    index.rebuild_executable_index();
+    index.build_runtime_indexes();
 
     assert!(index.records_for_executable(old).is_empty());
     assert_eq!(index.records_for_executable(new).len(), 1);
@@ -32,7 +35,7 @@ fn protected_brand_lookup_uses_the_indexed_normalized_record() {
     record.system_origin = true;
     record.display_name = "Example Brand".to_string();
     record.id = "org.example.Brand".to_string();
-    index.index_record(record);
+    index.index_desktop_record(record);
 
     let matched = index.records_for_claim("Example Brand");
 
@@ -43,6 +46,41 @@ fn protected_brand_lookup_uses_the_indexed_normalized_record() {
             .iter()
             .all(|record_index| *record_index < index.records.len())
     }));
+}
+
+#[test]
+fn families_preserve_file_identity_and_unknown_provenance_boundaries() {
+    let common = identity(91);
+    let mut first = record(common);
+    first.runtime_executable_provenance = InstallProvenance::ImmutableBundle {
+        bundle_id: "example".into(),
+    };
+    let mut alias = first.clone();
+    alias.id = "org.example.App.Tools".into();
+    let mut other = first.clone();
+    other.runtime_executable_identity = Some(FileIdentity {
+        device: 2,
+        ..common
+    });
+    let mut system = first.clone();
+    system.system_origin = true;
+    let mut index = DesktopIdentityIndex::default();
+    for item in [first, other, record(common), alias, record(common), system] {
+        index.index_desktop_record(item);
+    }
+    index.build_runtime_indexes();
+
+    let records = &index.records;
+    assert!(index.records_share_family(&records[0], &records[3]));
+    assert!(!index.records_share_family(&records[0], &records[1]));
+    assert!(!index.records_share_family(&records[2], &records[4]));
+    assert!(!index.records_form_one_application_family(common, false));
+    assert!(index.records_form_one_application_family(common, true));
+    assert!(!index.records_form_one_application_family(identity(92), false));
+    assert_eq!(
+        index.canonical_id_for_record(&records[3]),
+        "org.example.App"
+    );
 }
 
 fn record(runtime: FileIdentity) -> DesktopRecord {

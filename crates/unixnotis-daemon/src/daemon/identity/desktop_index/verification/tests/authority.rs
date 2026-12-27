@@ -78,8 +78,7 @@ fn dynamic_contract_without_shared_provenance_is_not_dedicated() {
             launch_spec: Some(spec.clone()),
             names: HashSet::new(),
         };
-        let mut index = DesktopIdentityIndex::default();
-        index.index_record(record);
+        let index = DesktopIdentityIndex::from_finalized_records([record]);
         let indexed = index
             .records_for_id("org.example.Runtime")
             .into_iter()
@@ -132,8 +131,7 @@ fn dedicated_system_application_accepts_dynamic_url_field() {
         launch_spec: Some(spec.clone()),
         names: HashSet::from(["true".to_string()]),
     };
-    let mut index = DesktopIdentityIndex::default();
-    index.index_record(record);
+    let index = DesktopIdentityIndex::from_finalized_records([record]);
     let indexed = index
         .records_for_id("org.example.True")
         .into_iter()
@@ -179,8 +177,7 @@ fn dynamic_runtime_requires_matching_immutable_installation_provenance() {
         launch_spec: Some(spec.clone()),
         names: HashSet::from(["true".to_string()]),
     };
-    let mut index = DesktopIdentityIndex::default();
-    index.index_record(record);
+    let index = DesktopIdentityIndex::from_finalized_records([record]);
     let indexed = index
         .records_for_id("org.example.Runtime")
         .into_iter()
@@ -218,8 +215,7 @@ fn package_backed_file_applications_verify_percent_f_and_percent_capital_f() {
         record.desktop_provenance = test_package("example-viewer");
         record.declared_executable_provenance = test_package("example-viewer");
         record.runtime_executable_provenance = test_package("example-viewer");
-        let mut index = DesktopIdentityIndex::default();
-        index.index_record(record);
+        let index = DesktopIdentityIndex::from_finalized_records([record]);
         let indexed = index
             .records_for_id("org.example.Viewer")
             .into_iter()
@@ -268,8 +264,10 @@ fn dedicated_authority_accepts_document_fields_but_rejects_unprotected_fixed_pay
             package_launcher: None,
             literal_files_are_system_managed: true,
         };
-        let mut index = DesktopIdentityIndex::default();
-        index.index_record(record_for_spec("org.example.True", &spec));
+        let index = DesktopIdentityIndex::from_finalized_records([record_for_spec(
+            "org.example.True",
+            &spec,
+        )]);
         let record = index
             .records_for_id("org.example.True")
             .into_iter()

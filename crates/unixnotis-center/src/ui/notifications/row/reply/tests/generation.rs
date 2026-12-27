@@ -19,7 +19,7 @@ fn stale_reply_result_cannot_change_a_new_inflight_reply() {
         ..InlineReply::default()
     };
     let first_notification = reply_notification(41, reply.clone());
-    configure_inline_reply(&widgets, &first_notification, true);
+    configure_inline_reply(&widgets, &first_notification);
     widgets.entry.set_text("First");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
@@ -31,7 +31,7 @@ fn stale_reply_result_cannot_change_a_new_inflight_reply() {
     };
 
     let second_notification = reply_notification(42, reply);
-    configure_inline_reply(&widgets, &second_notification, true);
+    configure_inline_reply(&widgets, &second_notification);
     widgets.entry.set_text("Second");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
@@ -67,7 +67,7 @@ fn stale_same_id_reply_result_cannot_change_a_new_attempt() {
         ..InlineReply::default()
     };
     let first_notification = reply_notification(41, available_reply.clone());
-    configure_inline_reply(&widgets, &first_notification, true);
+    configure_inline_reply(&widgets, &first_notification);
     widgets.entry.set_text("First");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
@@ -79,10 +79,9 @@ fn stale_same_id_reply_result_cannot_change_a_new_attempt() {
     };
 
     // Same-ID replacements can temporarily remove and restore reply support
-    let unavailable_notification = reply_notification(41, InlineReply::default());
-    configure_inline_reply(&widgets, &unavailable_notification, true);
+    widgets.reset_for_recycle();
     let second_notification = reply_notification(41, available_reply);
-    configure_inline_reply(&widgets, &second_notification, true);
+    configure_inline_reply(&widgets, &second_notification);
     widgets.entry.set_text("Second");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
@@ -121,7 +120,7 @@ fn stale_reply_result_cannot_change_an_always_available_same_id_replacement() {
         ..InlineReply::default()
     };
     let first_notification = reply_notification(41, reply.clone());
-    configure_inline_reply(&widgets, &first_notification, true);
+    configure_inline_reply(&widgets, &first_notification);
     widgets.entry.set_text("First");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
@@ -134,7 +133,7 @@ fn stale_reply_result_cannot_change_an_always_available_same_id_replacement() {
 
     // Snapshot identity distinguishes a replacement that keeps the same id
     let second_notification = reply_notification(41, reply);
-    configure_inline_reply(&widgets, &second_notification, true);
+    configure_inline_reply(&widgets, &second_notification);
     widgets.entry.set_text("Second");
     widgets.entry.emit_activate();
     let UiCommand::Reply {
