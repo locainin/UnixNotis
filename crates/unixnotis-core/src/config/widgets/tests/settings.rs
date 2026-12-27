@@ -77,6 +77,8 @@ fn mixed_widget_rows_survive_round_trip() {
             [{ group = "mix", span = 2, rows = [["volume"], ["brightness"]] }, "stat.ram"],
             ["toggle.1", { widget = "stat.cpu", span = 3 }],
         ]
+        [widgets.volume]
+        get_cmd = { mode = "direct", program = "read-volume" }
     "#,
     )
     .expect("mixed rows");

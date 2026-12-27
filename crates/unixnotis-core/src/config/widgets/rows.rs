@@ -120,6 +120,25 @@ impl WidgetsConfig {
         Ok(())
     }
 
+    pub(in crate::config) fn remove_unavailable_volume(&mut self) {
+        // Drop empty containers as well so the effective layout still round-trips
+        fn prune(rows: &mut Vec<Vec<WidgetCell>>) {
+            rows.retain_mut(|row| {
+                row.retain_mut(|cell| match cell {
+                    WidgetCell::Name(name) | WidgetCell::Spanned { widget: name, .. } => {
+                        name != "volume"
+                    }
+                    WidgetCell::Group { rows, .. } => {
+                        prune(rows);
+                        !rows.is_empty()
+                    }
+                });
+                !row.is_empty()
+            });
+        }
+        prune(&mut self.rows);
+    }
+
     fn check_group(
         &self,
         rows: &[Vec<WidgetCell>],

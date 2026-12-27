@@ -128,3 +128,26 @@ fn explicit_watch_is_preserved_when_pactl_is_missing() {
 
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn missing_audio_tools_remove_only_unavailable_volume_cells() {
+    let _guard = test_env_lock();
+    let empty = unique_temp_path("missing-volume-layout");
+    fs::create_dir(&empty).expect("empty search path");
+    let _path = EnvGuard::set("PATH", &empty);
+    let layout = r#"[widgets]
+        rows = [[{ group = "sound", rows = [[{ widget = "volume", span = 2 }]] }, "stat.cpu"]]"#;
+    let config = crate::Config::parse(layout).expect("layout without audio tools");
+    assert!(!config.widgets.volume.enabled);
+    assert_eq!(
+        config.widgets.rows,
+        [vec![crate::WidgetCell::Name("stat.cpu".into())]]
+    );
+    let disabled = format!("{layout}\n[widgets.volume]\nenabled=false");
+    let error = crate::Config::parse(&disabled).expect_err("explicitly disabled cell");
+    assert!(error.to_string().contains("disabled"));
+    write_fake_program(&empty, "wpctl");
+    let restored = crate::Config::parse(layout).expect("audio backend restored");
+    assert_eq!(restored.widgets.rows[0].len(), 2);
+    fs::remove_dir_all(empty).expect("remove fixture");
+}
