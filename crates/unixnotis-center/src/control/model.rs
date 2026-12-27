@@ -42,6 +42,8 @@ pub enum UiEvent {
     TimeSlice(Option<std::ops::Range<i64>>),
     /// Synchronize quick settings visibility with the current toggle
     WidgetsToggled,
+    /// Recompute the space left for the inbox after a reveal finishes
+    PanelRevealed,
     CssReload(unixnotis_ui::css::PendingReload),
     ConfigReload(unixnotis_ui::css::PendingReload),
 }

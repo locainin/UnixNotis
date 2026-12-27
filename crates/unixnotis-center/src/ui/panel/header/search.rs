@@ -108,6 +108,19 @@ pub(in crate::ui) fn connect_widget_collapse_toggle(
     })
 }
 
+pub(in crate::ui) fn connect_panel_reveals(
+    widgets: &gtk::Revealer,
+    search: &gtk::Revealer,
+    event_tx: async_channel::Sender<UiEvent>,
+) {
+    // The target changes before GTK can measure the final height of an animated section
+    let notify = Rc::new(header_notifier(event_tx, || UiEvent::PanelRevealed));
+    for revealer in [widgets, search] {
+        let notify = notify.clone();
+        revealer.connect_child_revealed_notify(move |_| notify());
+    }
+}
+
 pub(in crate::ui) fn connect_filter_entry(
     search_entry: &gtk::SearchEntry,
     event_tx: async_channel::Sender<UiEvent>,
