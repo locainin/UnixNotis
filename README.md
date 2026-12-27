@@ -103,6 +103,89 @@ root to see what it contains without changing your setup. A partial preset can
 reuse stylesheets already in the destination profile. Both `preset import --dry-run`
 and a real import check for missing layers before writing any files.
 
+### Popup layouts and per-notification styling
+
+This example puts progress beside the summary, cuts image clutter for downloads
+and gives failed builds a separate CSS selector. Merge these settings into the
+matching tables in `config.toml`. Each `[[rules]]` block is a separate rule.
+
+```toml
+[panel]
+count_format = "{total} notifications"
+filtered_count_format = "{matching} of {total}"
+
+[widgets.volume]
+id = "speakers"
+
+[popups.layout]
+rows = [["summary", "progress"], ["body"], ["image"]]
+
+[[rules]]
+category = "transfer"
+style = "download"
+image_placement = "hidden"
+timestamp_visible = false
+popup_timeout_ms = 2200
+
+[[rules]]
+summary = "build failed"
+style = "build-failed"
+title_lines = 2
+body_lines = 6
+transition = "slide_down"
+transition_duration_ms = 200
+```
+
+Each inner array makes one horizontal row. Include `summary` once and place
+`body`, `image` and `progress` at most once each. Omitted parts stay hidden.
+Empty rows collapse when their data is missing. The progress bar reads an
+integer `value` hint from 0 to 100. Identity, trust indicators, dismissal, reply
+and action controls keep their own positions. With custom rows the image slot
+sets the position. The `hidden` image setting still suppresses that slot.
+
+A rule can set any of the presentation fields shown above. Later matches
+override only the fields they set. Line limits are 1–12. Reduced motion takes
+precedence over a rule's transition. Rule values follow the notification until
+it closes or is replaced. The style also follows it into history.
+
+**Banner time and action lifetime are independent.** `popup_timeout_ms` hides
+the banner while keeping a live notification in the center. Zero disables
+automatic banner hiding. A sender closing its notification or an actual
+expiry still ends both. Use `expire_timeout_ms` only to change the notification's
+expiry policy.
+
+Add matching selectors to the appropriate stylesheets. A rule style applies to
+both the popup and the corresponding center card.
+
+```css
+/* Append to popup.css */
+.unixnotis-popup-card.unixnotis-rule-build-failed {
+    border-left: 3px solid #ef798a;
+}
+
+.unixnotis-rule-download .unixnotis-popup-progress progress {
+    background-color: #86cdad;
+    background-image: none;
+}
+
+/* Append to panel.css */
+.unixnotis-panel-card.unixnotis-rule-build-failed {
+    border-left: 3px solid #ef798a;
+}
+
+/* widgets.css */
+.unixnotis-widget-id-speakers {
+    padding: 8px;
+}
+```
+
+Use `id` on sliders, cards, toggles and stats to style one widget independently of
+its position or `kind`. IDs must be unique across widgets, including disabled ones.
+Widget IDs and rule styles accept 1–64 ASCII letters, digits, hyphens and underscores.
+Multiple rules can share a style. The count templates accept up to 128 characters
+of plain text. Save the files to see changes, then send a fresh notification to
+exercise edited rules.
+
 ### Live headings and themes
 
 The [Headland preset](presets/headland/README.md) uses an illustrated coast
