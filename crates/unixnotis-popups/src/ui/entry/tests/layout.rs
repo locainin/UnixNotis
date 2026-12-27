@@ -108,7 +108,9 @@ fn popup_separates_application_identity_from_conversation_avatar() {
 
 #[gtk::test]
 fn popup_composition_settings_control_text_and_content_image_order() {
-    let mut config = Config::default();
+    let mut config =
+        Config::parse("[popups]\nthumbnail_size = 38\ntext_spacing = 5\nimage_spacing = 11")
+            .expect("custom sizing");
     config.popups.title_lines = 1;
     config.popups.body_lines = Some(2);
     config.popups.image_placement = PopupImagePlacement::AboveBody;
@@ -140,6 +142,9 @@ fn popup_composition_settings_control_text_and_content_image_order() {
         .and_downcast::<gtk::Label>()
         .expect("body after title");
 
+    assert_eq!(image.pixel_size(), 38);
+    assert_eq!(message.spacing(), 5);
+    assert_eq!(message_row.spacing(), 11);
     assert!(image.has_css_class("unixnotis-popup-content-image"));
     assert_eq!(title.lines(), 1);
     assert_eq!(body.lines(), 2);

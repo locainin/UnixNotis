@@ -14,6 +14,12 @@ fn notification_layout_reorders_images_and_resets_recycled_text_limits() {
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
     let resolver = IconResolver::new();
     let mut data = row_data(Rc::new(sample_notification()), RowFlags::default());
+    data.presentation.layout = unixnotis_core::Config::parse(
+        "[panel.notification_layout]\ntext_spacing = 7\nimage_spacing = 10",
+    )
+    .expect("custom gaps")
+    .panel
+    .notification_layout;
     data.presentation.layout.title_lines = 3;
     data.presentation.layout.body_lines = 8;
     for (placement, orientation, image_first) in [
@@ -41,6 +47,8 @@ fn notification_layout_reorders_images_and_resets_recycled_text_limits() {
         data.presentation.layout.image_placement = placement;
         update_notification_row(&row, &data, &resolver, &command_tx);
         assert_eq!(row.body_row.orientation(), orientation);
+        assert_eq!(row.body_row.spacing(), 10);
+        assert_eq!(row.text_stack.spacing(), 7);
         assert_eq!(
             row.body_row.first_child().as_ref() == Some(row.thumbnail.upcast_ref()),
             image_first
@@ -55,6 +63,8 @@ fn notification_layout_reorders_images_and_resets_recycled_text_limits() {
     }
     data.presentation.layout = unixnotis_core::PanelNotificationLayout::default();
     update_notification_row(&row, &data, &resolver, &command_tx);
+    assert_eq!(row.body_row.spacing(), 8);
+    assert_eq!(row.text_stack.spacing(), 2);
     assert_eq!(row.summary_label.lines(), 2);
     assert_eq!(row.body_label.lines(), 5);
 }

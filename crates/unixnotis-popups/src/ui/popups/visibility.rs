@@ -165,6 +165,9 @@ fn card_settings_changed(previous: &Config, current: &Config) -> bool {
         || old.body_lines != new.body_lines
         || old.timestamp_visible != new.timestamp_visible
         || old.avatar_size != new.avatar_size
+        || old.thumbnail_size != new.thumbnail_size
+        || old.text_spacing != new.text_spacing
+        || old.image_spacing != new.image_spacing
         || old.image_placement != new.image_placement
         || old.max_primary_actions != new.max_primary_actions
         || old.transition != new.transition
