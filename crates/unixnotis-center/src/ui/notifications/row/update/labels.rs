@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use gtk::prelude::*;
+pub(super) use unixnotis_ui::presentation::{clamp_label_text, has_visible_text};
 
 use super::super::state::{
     NotificationRowWidgets, OptionalLabelState, MAX_BODY_LABEL_CHARS, MAX_SUMMARY_LABEL_CHARS,
@@ -44,11 +45,6 @@ fn update_optional_label(label: &gtk::Label, text: &str, max_chars: usize) {
     set_label_text_if_changed(label, state.text.as_ref());
 }
 
-pub(super) fn has_visible_text(text: &str) -> bool {
-    // Layout only needs to know whether real visible content exists
-    text.chars().any(|ch| !ch.is_whitespace())
-}
-
 pub(super) fn set_label_visible_if_changed(label: &gtk::Label, visible: bool) {
     // Reused rows often receive the same visibility decision
     if label.get_visible() != visible {
@@ -61,20 +57,4 @@ pub(super) fn set_label_text_if_changed(label: &gtk::Label, text: &str) {
     if label.text().as_str() != text {
         label.set_text(text);
     }
-}
-
-pub(super) fn clamp_label_text(text: &str, max_chars: usize) -> Cow<'_, str> {
-    if max_chars == 0 {
-        return Cow::Borrowed("");
-    }
-    // Character boundaries keep UTF-8 valid after truncation
-    for (chars, (idx, _)) in text.char_indices().enumerate() {
-        if chars == max_chars {
-            let mut clamped = String::with_capacity(idx + 3);
-            clamped.push_str(&text[..idx]);
-            clamped.push('…');
-            return Cow::Owned(clamped);
-        }
-    }
-    Cow::Borrowed(text)
 }

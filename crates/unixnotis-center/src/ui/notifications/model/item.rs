@@ -51,7 +51,7 @@ impl Default for RowPresentation {
 
 impl PartialEq for RowPresentation {
     fn eq(&self, other: &Self) -> bool {
-        self.received_at_ms == other.received_at_ms
+        (!self.show_metadata || self.received_at_ms == other.received_at_ms)
             && self.show_metadata == other.show_metadata
             && self.show_thumbnail == other.show_thumbnail
             && self.show_avatar == other.show_avatar
@@ -151,7 +151,7 @@ impl RowData {
         self.presentation.layout.grouping != unixnotis_core::NotificationGrouping::Flat
     }
 
-    fn is_equivalent(&self, other: &Self) -> bool {
+    fn same_layout(&self, other: &Self) -> bool {
         // Pointer identity avoids deep comparisons of already interned snapshots
         self.kind == other.kind
             && self.id == other.id
@@ -162,6 +162,10 @@ impl RowData {
             && self.stack_depth == other.stack_depth
             && self.is_active == other.is_active
             && self.presentation == other.presentation
+    }
+
+    fn is_equivalent(&self, other: &Self) -> bool {
+        self.same_layout(other)
             && Self::same_notification(self.kind, &self.notification, &other.notification)
     }
 
@@ -189,6 +193,7 @@ impl RowData {
 
 mod imp {
     use super::{glib, ObjectImpl, ObjectSubclass, OnceLock, RefCell, RowData};
+    use glib::prelude::StaticType;
 
     #[derive(Default)]
     pub struct RowItem {
@@ -205,7 +210,11 @@ mod imp {
         fn signals() -> &'static [glib::subclass::Signal] {
             // Signal metadata is allocated once for every row instance
             static SIGNALS: OnceLock<Vec<glib::subclass::Signal>> = OnceLock::new();
-            SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("updated").build()])
+            SIGNALS.get_or_init(|| {
+                vec![glib::subclass::Signal::builder("updated")
+                    .param_types([bool::static_type()])
+                    .build()]
+            })
         }
     }
 }
@@ -226,10 +235,21 @@ impl RowItem {
         // Even when header pixels stay unchanged, release the previous sample and
         // retain the current generation for later binds. Drop the borrow before emitting
         let previous = self.imp().data.replace(data);
-        let changed = !previous.is_equivalent(&self.imp().data.borrow());
-        if changed {
-            self.emit_by_name::<()>("updated", &[]);
+        let current = self.imp().data.borrow();
+        if previous.is_equivalent(&current) {
+            return;
         }
+        // A hidden receipt time can advance without invalidating card geometry
+        let text_only = current.kind == RowKind::Notification
+            && !current.presentation.show_metadata
+            && previous.same_layout(&current)
+            && previous
+                .notification
+                .as_deref()
+                .zip(current.notification.as_deref())
+                .is_some_and(|(old, new)| unixnotis_ui::presentation::reusable_content(old, new));
+        drop(current);
+        self.emit_by_name::<()>("updated", &[&text_only]);
     }
 
     pub fn data(&self) -> RowData {

@@ -134,7 +134,16 @@ pub(super) fn bind_row(
     let handler = item.connect_local("updated", false, move |args| {
         let widgets = binding.upgrade()?;
         let item = args.first()?.get::<RowItem>().ok()?;
-        widgets.refresh(&item.data(), &icon_resolver);
+        let data = item.data();
+        if let (RowContent::Notification(row, _), Some(notification)) =
+            (&widgets.content, &data.notification)
+        {
+            if args[1].get::<bool>().expect("text refresh flag") {
+                row.refresh_message(notification);
+                return None;
+            }
+        }
+        widgets.refresh(&data, &icon_resolver);
         None
     });
     *widgets.handler.borrow_mut() = Some((item.clone(), handler));

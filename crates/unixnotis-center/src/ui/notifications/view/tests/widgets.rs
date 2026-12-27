@@ -30,14 +30,17 @@ fn contains_label_text(root: &gtk::Widget, text: &str) -> bool {
     false
 }
 
-fn find_image_with_class(root: &gtk::Widget, class_name: &str) -> Option<gtk::Image> {
+fn find_with_class<T: gtk::prelude::IsA<gtk::Widget>>(
+    root: &gtk::Widget,
+    class_name: &str,
+) -> Option<T> {
     if root.has_css_class(class_name) {
-        return root.clone().downcast::<gtk::Image>().ok();
+        return root.clone().downcast::<T>().ok();
     }
 
     let mut child = root.first_child();
     while let Some(widget) = child {
-        if let Some(image) = find_image_with_class(&widget, class_name) {
+        if let Some(image) = find_with_class(&widget, class_name) {
             return Some(image);
         }
         child = widget.next_sibling();
@@ -223,7 +226,7 @@ fn unbind_clears_group_identity_before_async_work_can_repaint_it() {
 
     bind_row(widgets.clone(), &item, &item.data(), resolver.clone());
 
-    let icon = find_image_with_class(
+    let icon = find_with_class::<gtk::Image>(
         &widgets.root.clone().upcast::<gtk::Widget>(),
         unixnotis_core::hooks::group_row::ICON,
     )
@@ -273,4 +276,47 @@ fn both_row_kinds_apply_spacing_when_recycled() {
         widgets.refresh(&data, &resolver);
         assert_eq!(widgets.root.margin_bottom(), 8);
     }
+}
+
+#[gtk::test]
+fn text_refresh_updates_dismissal_and_popup_status() {
+    use gtk::prelude::ButtonExt;
+    let (_, event_tx) = support::channels();
+    let (command_tx, mut commands) = tokio::sync::mpsc::channel(2);
+    let widgets = Rc::new(RowWidgets::new(RowKind::Notification, command_tx, event_tx));
+    let item = RowItem::new(RowData::notification(
+        Rc::from("terminal"),
+        Rc::new(support::notification(1, "Terminal")),
+        false,
+        0,
+        false,
+        true,
+        RowPresentation::default(),
+    ));
+    bind_row(
+        widgets.clone(),
+        &item,
+        &item.data(),
+        Rc::new(IconResolver::new()),
+    );
+    let root = widgets.root.upcast_ref::<gtk::Widget>();
+    let close =
+        find_with_class::<gtk::Button>(root, "unixnotis-panel-close").expect("close button");
+    let mut next = item.data();
+    let notification = Rc::make_mut(next.notification.as_mut().expect("notification"));
+    notification.generation = 99;
+    notification.summary = "Replaced".into();
+    notification.popup_decision.decided_at_unix_ms = 1;
+    notification.popup_decision.admission_at_commit = unixnotis_core::PopupAdmissionView::Dnd;
+    let expected = notification.key();
+    item.update(next);
+    assert!(contains_label_text(root, "Replaced"));
+    assert!(contains_label_text(
+        root,
+        "Popup not shown — Do Not Disturb was enabled"
+    ));
+    close.emit_clicked();
+    assert!(
+        matches!(commands.try_recv(), Ok(crate::control::UiCommand::Dismiss(key)) if key == expected)
+    );
 }
