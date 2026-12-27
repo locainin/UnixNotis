@@ -199,3 +199,12 @@ fn nonrelative_or_incomplete_references_are_preserved() {
         );
     }
 }
+
+#[test]
+fn overlapping_import_and_url_preserve_the_stylesheet() {
+    let css = r#".a { background: url(@import "foo.css";); }"#;
+    assert_eq!(
+        rebase_relative_css_asset_urls(css, Path::new("themes/popup.css")),
+        css
+    );
+}

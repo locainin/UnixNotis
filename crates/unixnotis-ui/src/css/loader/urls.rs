@@ -26,6 +26,13 @@ pub(super) fn rebase_relative_css_asset_urls<'a>(
         if !imports.is_empty() {
             spans.extend(imports);
             spans.sort_unstable_by_key(|span| span.value_start);
+            // A malformed url() can contain an apparent import. Leave both for GTK to diagnose
+            if spans
+                .windows(2)
+                .any(|pair| pair[0].value_end > pair[1].value_start)
+            {
+                return Cow::Borrowed(contents);
+            }
         }
     }
     let mut rewritten = String::new();
