@@ -1,17 +1,15 @@
+use crate::test_support::action::{context_with_logs, test_context};
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
 
 use crate::app::events::{UiMessage, WorkerEvent};
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::service_manager::ServiceManager;
 
 use super::super::super::service::flow::install_service;
 use super::super::super::service::lifecycle::{service_start_mode_from_enabled, ServiceStartMode};
 use super::super::super::service::{uninstall_service, write_service_artifact};
-use super::super::support::{test_context, test_paths, test_root};
+use super::super::support::{test_paths, test_root};
 use super::expected_primary_artifact_contents;
 use super::flow_support::{flow_env, lock_env, write_fake_tools, FakeToolMode};
 
@@ -22,20 +20,15 @@ use super::flow_support::{flow_env, lock_env, write_fake_tools, FakeToolMode};
 fn install_service_skips_rewrite_when_unit_is_already_current() {
     let root = test_root("install-service-unchanged");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let setup_ctx = test_context(&detection, &paths, ActionMode::Install);
+    let setup_ctx = test_context(&paths, ActionMode::Install);
     // Seed every artifact because the systemd service and D-Bus activation file form one install
     for artifact in paths.service.artifacts(&paths.bin_dir) {
         write_service_artifact(&setup_ctx, &artifact).expect("write current service artifact");
     }
     let expected = expected_primary_artifact_contents(&paths);
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+    let mut ctx = test_context(&paths, ActionMode::Install);
     // Start as true so the test proves install_service actively clears stale reload state
-    let reload_required = Arc::new(AtomicBool::new(true));
-    ctx.service_reload_required = reload_required.clone();
+    ctx.service_reload_required = true;
 
     install_service(&mut ctx).expect("install service should succeed");
 
@@ -44,7 +37,7 @@ fn install_service_skips_rewrite_when_unit_is_already_current() {
         fs::read_to_string(paths.service.primary_artifact_path()).expect("read service artifact"),
         expected
     );
-    assert!(!reload_required.load(Ordering::Acquire));
+    assert!(!ctx.service_reload_required);
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -61,18 +54,12 @@ fn install_service_marks_reload_when_unit_changes() {
     )
     .expect("write old service artifact");
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
-    let reload_required = Arc::new(AtomicBool::new(false));
-    ctx.service_reload_required = reload_required.clone();
+    let mut ctx = test_context(&paths, ActionMode::Install);
 
     install_service(&mut ctx).expect("install service should succeed");
 
     // A changed primary artifact should request the backend's reload or reload-equivalent path
-    assert!(reload_required.load(Ordering::Acquire));
+    assert!(ctx.service_reload_required);
     assert_eq!(
         fs::read_to_string(paths.service.primary_artifact_path()).expect("read service artifact"),
         expected_primary_artifact_contents(&paths)
@@ -103,11 +90,7 @@ fn install_service_reports_runit_unchanged_when_only_start_gate_is_recreated() {
     let root = test_root("install-service-runit-temp-gate");
     let mut paths = test_paths(&root);
     paths.service = ServiceManager::runit_user(root.join("home").join(".config").join("service"));
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let setup_ctx = test_context(&detection, &paths, ActionMode::Install);
+    let setup_ctx = test_context(&paths, ActionMode::Install);
     let steady_artifacts = paths.service.artifacts(&paths.bin_dir);
     for artifact in &steady_artifacts {
         // Seed the healthy installed state without the temporary runit down gate
@@ -123,18 +106,15 @@ fn install_service_reports_runit_unchanged_when_only_start_gate_is_recreated() {
     );
 
     // Capture the worker log so the regression checks user-visible wording too
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(8);
     // Start true so recreating only the temporary gate must clear the reload flag
-    let reload_required = Arc::new(AtomicBool::new(true));
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
-    ctx.log_tx = log_tx;
-    ctx.service_reload_required = reload_required.clone();
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Install);
+    ctx.service_reload_required = true;
 
     // Reinstall creates down as a safety gate, but that gate is not part of steady state
     install_service(&mut ctx).expect("runit reinstall should recreate the start gate");
 
     assert!(
-        !reload_required.load(Ordering::Acquire),
+        !ctx.service_reload_required,
         "temporary runit start gates should not request reloads"
     );
     assert!(
@@ -165,11 +145,7 @@ fn uninstall_service_skips_removed_log_for_missing_runit_start_gate() {
 
     let mut paths = test_paths(&root);
     paths.service = ServiceManager::runit_user(root.join("home").join(".config").join("service"));
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let setup_ctx = test_context(&detection, &paths, ActionMode::Install);
+    let setup_ctx = test_context(&paths, ActionMode::Install);
     for artifact in paths.service.artifacts(&paths.bin_dir) {
         // Steady runit state keeps the service directory and run script, but not down
         write_service_artifact(&setup_ctx, &artifact).expect("steady runit artifact should exist");
@@ -182,9 +158,7 @@ fn uninstall_service_skips_removed_log_for_missing_runit_start_gate() {
         "healthy runit service should not keep the temporary down gate"
     );
 
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(16);
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
-    ctx.log_tx = log_tx;
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Uninstall);
 
     uninstall_service(&mut ctx).expect("runit uninstall should remove steady artifacts");
 
@@ -220,13 +194,7 @@ fn uninstall_service_warns_for_unsafe_artifact_path() {
     // A symlink at a file artifact path is a real conflict, not a safe installed artifact
     symlink(&foreign_target, paths.service.primary_artifact_path()).expect("unsafe unit symlink");
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(16);
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
-    ctx.log_tx = log_tx;
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Uninstall);
 
     uninstall_service(&mut ctx).expect("unsafe artifact should be diagnosed without removal");
 

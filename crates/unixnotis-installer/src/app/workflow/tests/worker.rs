@@ -7,23 +7,14 @@ use crate::app::events::{UiMessage, WorkerEvent};
 use crate::model::ActionMode;
 
 use super::super::worker::{
-    release_pending_after_completed_step, run_action_worker, InstallLifecycle,
+    release_pending_after_completed_step, run_action_worker, run_install_step,
 };
-use super::support::run_install_lifecycle_with_hooks;
+use super::support::guarded_lifecycle;
 
 #[test]
 fn empty_worker_plan_still_reports_completion() {
     let root = crate::test_support::fs::unique_temp_path("empty-worker-plan");
-    let paths = crate::paths::InstallPaths {
-        repo_root: root.join("repo"),
-        bin_dir: root.join("home").join(".local").join("bin"),
-        service: crate::service_manager::ServiceManager::systemd_user(
-            root.join("home")
-                .join(".config")
-                .join("systemd")
-                .join("user"),
-        ),
-    };
+    let paths = crate::test_support::action::test_paths(&root);
     let (tx, rx) = mpsc::sync_channel(4);
 
     run_action_worker(&[], ActionMode::Install, &paths, None, None, &tx);
@@ -36,46 +27,36 @@ fn empty_worker_plan_still_reports_completion() {
 }
 
 #[test]
-fn worker_owned_guard_spans_install_steps_and_drops_before_controlled_start() {
+fn service_install_keeps_activation_until_handoff() {
+    let root = crate::test_support::fs::unique_temp_path("worker-guard");
+    let paths = super::support::recovery_paths(&root);
+    let mut ctx = super::support::recovery_context(&paths);
     let alive = Arc::new(AtomicBool::new(false));
-    let mut lifecycle = InstallLifecycle::new();
+    let mut lifecycle = guarded_lifecycle(&alive);
 
-    run_install_lifecycle_with_hooks(
-        &mut lifecycle,
-        || Ok(()),
-        || {
-            Ok(crate::actions::DaemonActivationReservation::test_guard(
-                Arc::clone(&alive),
-            ))
-        },
-        |reservation| {
+    run_install_step(StepKind::InstallService, &mut ctx, &mut lifecycle)
+        .expect("write service artifacts under reservation");
+    assert!(ctx.service_reload_required);
+    lifecycle
+        .prepare_handoff(|_| {
             assert!(alive.load(Ordering::Acquire));
-            let _ = reservation;
             Ok(())
-        },
-        |reservation| {
-            assert!(alive.load(Ordering::Acquire));
-            let _ = reservation;
-            Ok(())
-        },
-        |reservation| {
-            assert!(alive.load(Ordering::Acquire));
-            let _ = reservation;
-            Ok(())
-        },
-        |reservation| {
-            assert!(alive.load(Ordering::Acquire));
-            let _ = reservation;
-            Ok(())
-        },
-        || {
-            assert!(!alive.load(Ordering::Acquire));
-            Ok(())
-        },
-    )
-    .expect("complete guarded install lifecycle");
+        })
+        .expect("prepare controlled start");
+    assert!(!alive.load(Ordering::Acquire));
+    std::fs::remove_dir_all(root).expect("remove worker fixture");
+}
 
-    assert!(lifecycle.activation.is_none());
+#[test]
+fn failed_service_preparation_keeps_activation_for_rollback() {
+    let alive = Arc::new(AtomicBool::new(false));
+    let mut lifecycle = guarded_lifecycle(&alive);
+
+    lifecycle
+        .prepare_handoff(|_| anyhow::bail!("refresh failed"))
+        .expect_err("preparation failed");
+    assert!(alive.load(Ordering::Acquire));
+    assert!(lifecycle.activation.is_some());
 }
 
 #[test]
@@ -96,4 +77,29 @@ fn release_rollback_state_starts_at_binary_activation_and_ends_after_readiness()
         false,
         StepKind::EnsureConfig
     ));
+}
+
+#[test]
+fn failed_step_finishes_without_starting_the_next_step() {
+    let root = crate::test_support::fs::unique_temp_path("worker-failed-step");
+    let paths = super::support::recovery_paths(&root);
+    let (tx, rx) = mpsc::sync_channel(16);
+
+    // Both steps require the reservation obtained by StopDaemon
+    run_action_worker(
+        &[StepKind::InstallBinaries, StepKind::InstallService],
+        ActionMode::Install,
+        &paths,
+        None,
+        None,
+        &tx,
+    );
+
+    let events = rx.try_iter().collect::<Vec<_>>();
+    assert!(matches!(events.as_slice(), [
+        UiMessage::Worker(WorkerEvent::StepStarted(0)),
+        UiMessage::Worker(WorkerEvent::StepFailed { index: 0, summary, .. }),
+        UiMessage::Worker(WorkerEvent::Finished)
+    ] if summary.contains("binary installation requires daemon activation reservation")));
+    std::fs::remove_dir_all(root).expect("remove worker fixture");
 }

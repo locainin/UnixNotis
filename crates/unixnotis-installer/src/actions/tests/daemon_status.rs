@@ -1,9 +1,8 @@
-use super::super::{daemon_has_displayable_status, format_daemon_status, summarize_owner};
+use super::{daemon_has_displayable_status, format_daemon_status, summarize_owner};
 use crate::detect::{DetectedDaemon, OwnerInfo};
 
 #[test]
 fn summarize_owner_includes_comm_and_pid() {
-    // Verifies formatted owner output includes both fields when available.
     let owner = OwnerInfo {
         unique_name: None,
         pid: Some(4242),
@@ -15,14 +14,12 @@ fn summarize_owner_includes_comm_and_pid() {
 
 #[test]
 fn summarize_owner_handles_missing_owner() {
-    // Ensures the empty-owner branch renders a stable placeholder string.
     let rendered = summarize_owner(None);
     assert_eq!(rendered, "none detected");
 }
 
 #[test]
 fn format_daemon_status_reports_owner_and_pids() {
-    // Confirms the formatted status lists ownership, active state, and running PIDs.
     let daemon = DetectedDaemon {
         name: "unixnotis-daemon".to_string(),
         unit: "unixnotis-daemon.service".to_string(),
@@ -39,7 +36,6 @@ fn format_daemon_status_reports_owner_and_pids() {
 
 #[test]
 fn format_daemon_status_reports_inactive_with_error() {
-    // Ensures errors surface even when the daemon is otherwise inactive.
     let daemon = DetectedDaemon {
         name: "other".to_string(),
         unit: "other.service".to_string(),

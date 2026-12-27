@@ -1,13 +1,13 @@
+use crate::test_support::action::test_context;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::service_manager::ServiceManager;
 
 use super::super::super::service::artifacts::remove_service_artifact;
 use super::super::super::service::write_service_artifact;
-use super::super::support::{test_context, test_paths, test_root};
+use super::super::support::{test_paths, test_root};
 
 // These tests verify the actual filesystem shape rendered by each non-systemd backend
 // They are intentionally separate from command tests so artifact regressions are easier to audit
@@ -16,11 +16,7 @@ use super::super::support::{test_context, test_paths, test_root};
 fn write_and_remove_dinit_artifacts_preserves_boot_symlink_contract() {
     let root = test_root("install-service-dinit-artifacts");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let manager = ServiceManager::dinit_user(root.join("home").join(".config").join("dinit.d"));
     let artifacts = manager.artifacts(&paths.bin_dir);
 
@@ -69,11 +65,7 @@ fn write_and_remove_dinit_artifacts_preserves_boot_symlink_contract() {
 fn write_and_remove_runit_artifacts_preserves_directory_contract() {
     let root = test_root("install-service-runit-artifacts");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let manager = ServiceManager::runit_user(root.join("home").join(".config").join("service"));
     let artifacts = manager.artifacts(&paths.bin_dir);
     // Include one missing optional variable to prove envdir stale cleanup writes an empty file
@@ -153,11 +145,7 @@ fn write_and_remove_runit_artifacts_preserves_directory_contract() {
 fn write_and_remove_s6_artifacts_preserves_default_bundle_membership() {
     let root = test_root("install-service-s6-artifacts");
     let paths = test_paths(&root);
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let ctx = test_context(&detection, &paths, ActionMode::Install);
+    let ctx = test_context(&paths, ActionMode::Install);
     let manager = ServiceManager::s6_user(root.join("s6"), root.join("run").join("s6-rc"));
     let default_type = root.join("s6").join("sv").join("default").join("type");
     fs::create_dir_all(default_type.parent().expect("default type parent"))

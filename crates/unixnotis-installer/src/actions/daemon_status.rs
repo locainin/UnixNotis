@@ -54,3 +54,7 @@ pub fn format_daemon_status(daemon: &DetectedDaemon) -> String {
     }
     status.join(", ")
 }
+
+#[cfg(test)]
+#[path = "tests/daemon_status.rs"]
+mod tests;

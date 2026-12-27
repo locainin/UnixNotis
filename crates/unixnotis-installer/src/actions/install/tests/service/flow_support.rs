@@ -1,3 +1,4 @@
+use crate::test_support::action::test_context;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -5,7 +6,6 @@ use std::sync::MutexGuard;
 
 use anyhow::Context;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
 use crate::service_manager::contract::command_routing::use_fake_command_bin;
@@ -17,7 +17,7 @@ use super::super::super::service::flow::{
     start_service_and_verify,
 };
 use super::super::super::service::uninstall_service;
-use super::super::support::{test_context, test_root};
+use super::super::support::test_root;
 
 pub(super) fn lock_env() -> MutexGuard<'static, ()> {
     // Flow tests share one crate-wide env lock with path and readiness tests
@@ -118,40 +118,24 @@ where
 }
 
 pub(super) fn run_install_and_enable(paths: &InstallPaths) -> anyhow::Result<()> {
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, paths, ActionMode::Install);
+    let mut ctx = test_context(paths, ActionMode::Install);
     // Run the same two public install phases used by the TUI worker
     install_service(&mut ctx)?;
     enable_service_with_readiness(&mut ctx, |_| Ok(()))
 }
 
 pub(super) fn run_install_only(paths: &InstallPaths) -> anyhow::Result<()> {
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, paths, ActionMode::Install);
+    let mut ctx = test_context(paths, ActionMode::Install);
     install_service(&mut ctx)
 }
 
 pub(super) fn run_enable_only(paths: &InstallPaths) -> anyhow::Result<()> {
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, paths, ActionMode::Install);
+    let mut ctx = test_context(paths, ActionMode::Install);
     enable_service_with_readiness(&mut ctx, |_| Ok(()))
 }
 
 pub(super) fn run_uninstall_only(paths: &InstallPaths) -> anyhow::Result<()> {
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, paths, ActionMode::Uninstall);
+    let mut ctx = test_context(paths, ActionMode::Uninstall);
     uninstall_service(&mut ctx)
 }
 

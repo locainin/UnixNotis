@@ -1,9 +1,8 @@
+use crate::test_support::action::context_with_logs;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
 use crate::app::events::{UiMessage, WorkerEvent};
 use crate::model::ActionMode;
@@ -13,7 +12,7 @@ use crate::service_manager::contract::MANAGED_DIRECTORY_MARKER;
 use crate::service_manager::{ServiceManager, MANAGED_DIRECTORY_MARKER_CONTENTS};
 use crate::test_support::fs::write_executable;
 
-use super::{check_install_state, check_install_state_step, ActionContext};
+use super::{check_install_state, check_install_state_step};
 use crate::actions::conflicts::ServiceManagerConflictKind;
 
 #[test]
@@ -56,15 +55,8 @@ fn install_check_without_readiness_errors_logs_summary_and_succeeds() {
         service: ServiceManager::dinit_user(root.join("home").join(".config").join("dinit.d")),
     };
     let state = check_install_state(&paths);
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(64);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: Some(state),
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Install);
+    ctx.install_state = Some(state);
 
     check_install_state_step(&mut ctx).expect("a warning-only backend must pass install checks");
 
@@ -611,15 +603,7 @@ fn install_check_blocks_when_different_backend_is_active() {
         bin_dir: root.join("bin"),
         service: ServiceManager::dinit_user(root.join("home").join(".config").join("dinit.d")),
     };
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(16);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Install);
 
     let err = check_install_state_step(&mut ctx).expect_err("active conflict should block install");
 
@@ -651,15 +635,8 @@ fn install_check_blocks_when_selected_manager_activity_is_indeterminate() {
     let mut state = check_install_state(&paths);
     state.service_active_error = Some("selected active probe failed".to_string());
     state.service_conflicts.clear();
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(16);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: Some(state),
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Install);
+    ctx.install_state = Some(state);
 
     let error = check_install_state_step(&mut ctx)
         .expect_err("an unknown selected-manager state must stop installation immediately");

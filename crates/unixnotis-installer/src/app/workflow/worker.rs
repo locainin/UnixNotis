@@ -1,9 +1,7 @@
 //! Worker execution and guarded installation lifecycle
 
 use anyhow::{Context, Result};
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
-use std::sync::Arc;
 
 use crate::actions::{
     commit_pending_release, ensure_selected_service_inactive, run_step_with_reservation,
@@ -12,8 +10,7 @@ use crate::actions::{
 };
 use crate::app::events::{UiMessage, WorkerEvent};
 use crate::app::workflow::recovery::{
-    hold_activation_inhibition, recover_install_failure, send_recovery_required,
-    send_worker_failure, InstallFailureRecovery,
+    hold_activation_inhibition, recover_install_failure, InstallFailureRecovery,
 };
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
@@ -30,6 +27,20 @@ pub struct InstallLifecycle {
 }
 
 impl InstallLifecycle {
+    pub(super) fn prepare_handoff(
+        &mut self,
+        prepare: impl FnOnce(&DaemonActivationReservation) -> Result<()>,
+    ) -> Result<()> {
+        let reservation = self
+            .activation
+            .as_ref()
+            .context("service start requires daemon activation reservation")?;
+        // A failed refresh must leave the guard available for rollback
+        prepare(reservation)?;
+        self.activation = None;
+        Ok(())
+    }
+
     pub(super) const fn new() -> Self {
         Self {
             activation: None,
@@ -42,27 +53,25 @@ pub fn run_action_worker(
     plan: &[StepKind],
     mode: ActionMode,
     paths: &InstallPaths,
-    install_state: Option<&crate::actions::InstallState>,
-    restore_backup: Option<&std::path::Path>,
+    install_state: Option<crate::actions::InstallState>,
+    restore_backup: Option<std::path::PathBuf>,
     ui_tx: &mpsc::SyncSender<UiMessage>,
 ) {
-    // Run plan steps on the worker thread and stream progress events to the UI
-    // The flag lives across steps so install can decide later whether reload is needed
-    let service_reload_required = Arc::new(AtomicBool::new(true));
+    // One worker runs the entire plan, including any rollback after a failed step
+    let mut ctx = ActionContext {
+        paths,
+        install_state,
+        log_tx: ui_tx.clone(),
+        action_mode: mode,
+        restore_backup,
+        // Refresh by default until artifact installation proves the files are unchanged
+        service_reload_required: true,
+    };
     let mut lifecycle = InstallLifecycle::new();
     for (index, step) in plan.iter().enumerate() {
         // Index maps to app.steps in the UI state
         let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::StepStarted(index)));
 
-        // Build per-step context; clone install_state to avoid borrow issues
-        let mut ctx = ActionContext {
-            paths,
-            install_state: install_state.cloned(),
-            log_tx: ui_tx.clone(),
-            action_mode: mode,
-            restore_backup: restore_backup.map(std::path::Path::to_path_buf),
-            service_reload_required: service_reload_required.clone(),
-        };
         let result = if mode == ActionMode::Install {
             run_install_step(*step, &mut ctx, &mut lifecycle)
         } else {
@@ -76,26 +85,23 @@ pub fn run_action_worker(
                 // Successful steps advance the progress list in order
                 let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::StepCompleted(index)));
             }
-            Err(err) => match recover_install_failure(&mut ctx, &mut lifecycle, err) {
-                InstallFailureRecovery::Recovered(err) => {
-                    send_worker_failure(ui_tx, index, &err);
-                    // Stop the worker after the first failed step so later steps cannot compound damage
-                    let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::Finished));
-                    return;
-                }
-                InstallFailureRecovery::ActivationInhibited(err) => {
-                    send_recovery_required(ui_tx, index, &err);
-                    // The worker and its installer lock remain alive while this guard is held
+            Err(err) => {
+                let recovery = recover_install_failure(&mut ctx, &mut lifecycle, err);
+                let _ = ui_tx.send(UiMessage::Worker(recovery.event(index)));
+                if matches!(recovery, InstallFailureRecovery::ActivationInhibited(_)) {
+                    // Keep the worker and its installer lock alive until manual recovery
                     hold_activation_inhibition(lifecycle);
                 }
-            },
+                // Never run later steps after a failure
+                break;
+            }
         }
     }
 
     let _ = ui_tx.send(UiMessage::Worker(WorkerEvent::Finished));
 }
 
-pub fn run_install_step(
+pub(super) fn run_install_step(
     step: StepKind,
     ctx: &mut ActionContext,
     lifecycle: &mut InstallLifecycle,
@@ -111,22 +117,11 @@ pub fn run_install_step(
             Ok(())
         }
         StepKind::EnableService => {
-            {
-                let reservation = lifecycle
-                    .activation
-                    .as_ref()
-                    .context("service start requires daemon activation reservation")?;
+            lifecycle.prepare_handoff(|reservation| {
                 crate::actions::prepare_service_start_under_reservation(ctx, reservation)?;
                 ensure_selected_service_inactive(ctx.paths)
-                    .context("verify service remains inactive after artifact refresh")?;
-            }
-
-            // The next operation is the intentional handoff to the new daemon
-            let reservation = lifecycle
-                .activation
-                .take()
-                .context("missing activation reservation before controlled service start")?;
-            drop(reservation);
+                    .context("verify service remains inactive after artifact refresh")
+            })?;
             start_service_and_verify(ctx, crate::actions::enforce_service_readiness)?;
             commit_pending_release(ctx.paths).context("commit ready binary release generation")?;
             Ok(())

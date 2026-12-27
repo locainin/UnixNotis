@@ -1,8 +1,6 @@
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
-use crate::actions::{run_command_without_stdout, ActionContext};
+use crate::actions::run_command_without_stdout;
 use crate::app::events::{UiMessage, WorkerEvent};
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
@@ -12,20 +10,12 @@ use crate::service_manager::ServiceManager;
 fn env_sync_command_stdout_is_not_copied_into_logs() {
     // Command lookup reads PATH, so it must not race tests that replace process env
     let _lock = crate::test_support::env::test_env_lock();
-    let (tx, rx) = mpsc::sync_channel::<UiMessage>(16);
     let paths = InstallPaths {
         repo_root: std::env::temp_dir(),
         bin_dir: std::env::temp_dir().join("bin"),
         service: ServiceManager::systemd_user(std::env::temp_dir().join("systemd")),
     };
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, rx) = crate::test_support::action::context_with_logs(&paths, ActionMode::Install);
 
     let mut command = Command::new("sh");
     command.args([

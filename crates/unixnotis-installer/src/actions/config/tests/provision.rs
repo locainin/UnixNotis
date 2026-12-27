@@ -1,15 +1,9 @@
 //! End-to-end configuration provisioning tests
 
+use crate::test_support::action::{test_context, test_paths};
 use std::fs;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
-use crate::actions::ActionContext;
-use crate::app::events::UiMessage;
-use crate::detect::Detection;
 use crate::model::ActionMode;
-use crate::paths::InstallPaths;
-use crate::service_manager::ServiceManager;
 use crate::test_support::env::{test_env_lock, EnvGuard};
 use unixnotis_core::{
     Config, DEFAULT_BASE_CSS, DEFAULT_MEDIA_CSS, DEFAULT_PANEL_CSS, DEFAULT_POPUP_CSS,
@@ -20,26 +14,6 @@ use super::super::provision::{
     classify_external_theme_file, ensure_config, reset_config, ThemeFileStatus,
 };
 
-fn test_paths(root: &std::path::Path) -> InstallPaths {
-    InstallPaths {
-        repo_root: root.join("repo"),
-        bin_dir: root.join("home").join(".local").join("bin"),
-        service: ServiceManager::systemd_user(root.join("service")),
-    }
-}
-
-fn test_context<'a>(_detection: &'a Detection, paths: &'a InstallPaths) -> ActionContext<'a> {
-    let (log_tx, _log_rx) = mpsc::sync_channel::<UiMessage>(64);
-    ActionContext {
-        paths,
-        install_state: None,
-        log_tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    }
-}
-
 #[test]
 fn ensure_config_provisions_default_css_and_preserves_the_live_config() {
     let _lock = test_env_lock();
@@ -47,12 +21,8 @@ fn ensure_config_provisions_default_css_and_preserves_the_live_config() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
 
     ensure_config(&mut context).expect("default config should be provisioned");
 
@@ -106,12 +76,8 @@ fn ensure_config_provisions_the_existing_configured_theme_paths() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     let config_dir = xdg_root.join("unixnotis");
     fs::create_dir_all(&config_dir).expect("create config directory");
     fs::write(
@@ -153,12 +119,8 @@ fn ensure_config_rejects_invalid_with_check_guidance_and_preserves_the_file() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     let config_dir = xdg_root.join("unixnotis");
     let config_path = config_dir.join("config.toml");
     fs::create_dir_all(&config_dir).expect("create invalid config directory");
@@ -189,12 +151,8 @@ fn ensure_config_preserves_external_theme_files_without_creating_missing_or_unsa
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     let config_dir = xdg_root.join("unixnotis");
     fs::create_dir_all(&config_dir).expect("create config directory");
     let external_root = root.join("external-theme");
@@ -311,12 +269,8 @@ fn ensure_config_rejects_theme_symlinks_without_touching_the_target() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     ensure_config(&mut context).expect("initial install should succeed");
 
     let config_dir = xdg_root.join("unixnotis");
@@ -344,12 +298,8 @@ fn ensure_config_rejects_configured_theme_symlinks_without_touching_the_target()
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     let config_dir = xdg_root.join("unixnotis");
     fs::create_dir_all(config_dir.join("themes")).expect("create configured theme directory");
     fs::write(
@@ -381,12 +331,8 @@ fn reset_config_backs_up_custom_files_and_restores_configured_css_defaults() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     ensure_config(&mut context).expect("seed default config");
     let config_dir = xdg_root.join("unixnotis");
     let config_path = config_dir.join("config.toml");
@@ -442,12 +388,8 @@ fn installer_and_core_reset_wrappers_produce_the_same_files() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     let installer_dir = xdg_root.join("unixnotis");
     let core_dir = root.join("core-config");
 
@@ -510,12 +452,8 @@ fn reset_rejects_invalid_installer_settings_without_changes() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     ensure_config(&mut context).expect("seed reset fixture");
 
     let config_dir = xdg_root.join("unixnotis");
@@ -563,12 +501,8 @@ fn reset_rejects_non_file_installer_settings_without_changes() {
     let xdg_root = root.join("xdg");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", xdg_root.as_os_str());
     let _home = EnvGuard::set("HOME", root.join("home").as_os_str());
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
     let paths = test_paths(&root);
-    let mut context = test_context(&detection, &paths);
+    let mut context = test_context(&paths, ActionMode::Install);
     ensure_config(&mut context).expect("seed reset fixture");
 
     let config_dir = xdg_root.join("unixnotis");

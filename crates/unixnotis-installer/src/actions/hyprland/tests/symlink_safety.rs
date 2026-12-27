@@ -1,16 +1,12 @@
 use super::super::block::{HYPR_BOOTSTRAP_END, HYPR_BOOTSTRAP_START};
 use super::super::{ensure_hyprland_autostart, remove_hyprland_autostart};
-use crate::actions::ActionContext;
 use crate::app::events::UiMessage;
 use crate::model::ActionMode;
-use crate::paths::InstallPaths;
-use crate::service_manager::ServiceManager;
+use crate::test_support::action::{context_with_logs, test_context, test_paths};
 use crate::test_support::env::EnvGuard;
+use crate::test_support::fs::unique_temp_path as test_root;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
 fn hyprland_autostart_supports_config_symlink_to_regular_file_inside_home() {
@@ -27,20 +23,8 @@ fn hyprland_autostart_supports_config_symlink_to_regular_file_inside_home() {
     symlink(&target, &config_link).expect("config symlink");
     let _home = EnvGuard::set("HOME", &home);
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &config_home);
-    let paths = InstallPaths {
-        repo_root: root.clone(),
-        bin_dir: root.join("bin"),
-        service: ServiceManager::systemd_user(root.join("systemd")),
-    };
-    let (tx, rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = test_paths(&root);
+    let (mut ctx, rx) = context_with_logs(&paths, ActionMode::Install);
 
     ensure_hyprland_autostart(&mut ctx);
 
@@ -79,20 +63,8 @@ fn ensure_hyprland_autostart_rejects_config_symlink_outside_home() {
     symlink(&outside, &config_link).expect("config symlink");
     let _home = EnvGuard::set("HOME", &home);
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &config_home);
-    let paths = InstallPaths {
-        repo_root: root.clone(),
-        bin_dir: root.join("bin"),
-        service: ServiceManager::systemd_user(root.join("systemd")),
-    };
-    let (tx, rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Install,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = test_paths(&root);
+    let (mut ctx, rx) = context_with_logs(&paths, ActionMode::Install);
 
     ensure_hyprland_autostart(&mut ctx);
 
@@ -110,7 +82,7 @@ fn ensure_hyprland_autostart_rejects_config_symlink_outside_home() {
 }
 
 #[test]
-fn remove_hyprland_autostart_strips_managed_block_from_real_config() {
+fn cleanup_preserves_malformed_lua_and_strips_valid_hyprlang() {
     let _lock = crate::test_support::env::test_env_lock();
     let root = test_root("hyprland-remove-block");
     let config_home = root.join("xdg");
@@ -123,37 +95,30 @@ fn remove_hyprland_autostart_strips_managed_block_from_real_config() {
     )
     .expect("hypr config");
     let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &config_home);
-    let paths = InstallPaths {
-        repo_root: root.clone(),
-        bin_dir: root.join("bin"),
-        service: ServiceManager::systemd_user(root.join("systemd")),
-    };
-    let (tx, _rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx: tx,
-        action_mode: ActionMode::Uninstall,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let paths = test_paths(&root);
+    // A nested marker leaves the active Lua config ambiguous, even if the old config is valid
+    let lua_path = hypr_dir.join("hyprland.lua");
+    let lua = format!(
+        "-- {HYPR_BOOTSTRAP_START}\nmanual()\n-- {HYPR_BOOTSTRAP_START}\n-- {HYPR_BOOTSTRAP_END}\n"
+    );
+    fs::write(&lua_path, &lua).expect("malformed Lua config");
+    ensure_hyprland_autostart(&mut test_context(&paths, ActionMode::Install));
+    assert_eq!(
+        fs::read_to_string(&lua_path).expect("Lua after install"),
+        lua
+    );
+
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     remove_hyprland_autostart(&mut ctx);
+    assert_eq!(
+        fs::read_to_string(&lua_path).expect("Lua after uninstall"),
+        lua
+    );
 
     assert_eq!(
         fs::read_to_string(&config_path).expect("hypr config remains"),
         "before\nafter\n"
     );
     let _ = fs::remove_dir_all(&root);
-}
-
-fn test_root(name: &str) -> std::path::PathBuf {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    std::env::temp_dir().join(format!(
-        "unixnotis-installer-hyprland-{name}-{}-{stamp}",
-        std::process::id()
-    ))
 }

@@ -7,18 +7,7 @@ use super::super::recovery::{
 };
 use super::support::{guarded_lifecycle, recovery_context, recovery_paths};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum WorkerFailureAction {
-    Return,
-    HoldActivation,
-}
-
-const fn worker_failure_action(recovery: &InstallFailureRecovery) -> WorkerFailureAction {
-    match recovery {
-        InstallFailureRecovery::Recovered(_) => WorkerFailureAction::Return,
-        InstallFailureRecovery::ActivationInhibited(_) => WorkerFailureAction::HoldActivation,
-    }
-}
+use crate::app::events::WorkerEvent;
 
 #[test]
 fn pending_journal_inspection_failure_keeps_activation_inhibited() {
@@ -150,18 +139,17 @@ fn missing_pending_journal_with_memory_mutation_is_catastrophic() {
 }
 
 #[test]
-fn catastrophic_recovery_selects_hold_action_without_blocking_the_test() {
-    let recovered = InstallFailureRecovery::Recovered(anyhow!("ordinary failure"));
-    let inhibited = InstallFailureRecovery::ActivationInhibited(anyhow!("unsafe to release"));
+fn failure_events_preserve_recovery_state_and_error_chain() {
+    let error = || anyhow!("nested cause").context("install failed");
+    let recovered = InstallFailureRecovery::Recovered(error());
+    let inhibited = InstallFailureRecovery::ActivationInhibited(error());
 
-    assert_eq!(
-        worker_failure_action(&recovered),
-        WorkerFailureAction::Return
-    );
-    assert_eq!(
-        worker_failure_action(&inhibited),
-        WorkerFailureAction::HoldActivation
-    );
+    assert!(matches!(recovered.event(2), WorkerEvent::StepFailed {
+        index: 2, summary, detail,
+    } if summary == "install failed" && detail == "install failed: nested cause"));
+    assert!(matches!(inhibited.event(2), WorkerEvent::RecoveryRequired {
+        index: 2, summary, detail,
+    } if summary == "install failed" && detail == "install failed: nested cause"));
 }
 
 #[test]

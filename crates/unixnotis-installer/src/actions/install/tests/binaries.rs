@@ -1,11 +1,11 @@
+use crate::test_support::action::test_context;
 use std::fs;
 
-use crate::detect::Detection;
 use crate::model::ActionMode;
 
 use super::super::binaries::remove_resolved_binaries;
 use super::super::remove_binaries;
-use super::support::{test_context, test_paths, test_root, write_fake_workspace};
+use super::support::{test_paths, test_root, write_fake_workspace};
 
 fn install_fixture(ctx: &mut crate::actions::ActionContext) -> anyhow::Result<()> {
     let fake_bin = ctx.paths.repo_root.join("fake-tools");
@@ -55,11 +55,7 @@ fn install_binaries_copies_all_managed_binaries_and_runtime_helpers() {
             .expect("set fake binary mode");
     }
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+    let mut ctx = test_context(&paths, ActionMode::Install);
 
     install_fixture(&mut ctx).expect("install should copy binaries");
 
@@ -95,11 +91,7 @@ fn install_binaries_copies_from_release_archive_bin_dir() {
     let paths = test_paths(&root);
     write_fake_release_archive(&root);
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+    let mut ctx = test_context(&paths, ActionMode::Install);
 
     install_fixture(&mut ctx).expect("release archive install should copy binaries");
 
@@ -137,11 +129,7 @@ fn binary_install_checks_service_at_each_mutation_boundary() {
     fs::write(&source, "public boundary binary").expect("write release source");
     fs::set_permissions(&source, fs::Permissions::from_mode(0o755))
         .expect("set release source mode");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+    let mut ctx = test_context(&paths, ActionMode::Install);
 
     install_fixture(&mut ctx)
         .expect("binary install should activate one generation under reservation");
@@ -191,11 +179,7 @@ fn install_binaries_rejects_destination_symlink_without_touching_its_target() {
     let protected = root.join("protected");
     fs::write(&protected, "protected").expect("protected");
     symlink(&protected, &destination).expect("destination symlink");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Install);
+    let mut ctx = test_context(&paths, ActionMode::Install);
 
     let error = install_fixture(&mut ctx).expect_err("destination symlink should fail");
 
@@ -242,11 +226,7 @@ fn remove_binaries_removes_all_managed_binaries_and_runtime_helpers() {
             .expect("write installed binary");
     }
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     remove_binaries(&mut ctx).expect("remove should delete binaries");
 
@@ -279,11 +259,7 @@ fn remove_binaries_accepts_only_the_managed_generation_entrypoints() {
         fs::set_permissions(&source, fs::Permissions::from_mode(0o755))
             .expect("set release source mode");
     }
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
     install_fixture(&mut ctx).expect("install managed generation");
 
     remove_binaries(&mut ctx).expect("remove managed generation");
@@ -304,11 +280,7 @@ fn remove_binaries_rejects_a_directory_entrypoint_with_a_stable_error() {
     let paths = test_paths(&root);
     fs::create_dir_all(paths.bin_dir.join("unixnotis-daemon"))
         .expect("create directory entrypoint");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     let error = remove_binaries(&mut ctx).expect_err("directory entrypoint must fail closed");
 
@@ -324,11 +296,7 @@ fn resolved_binary_removal_propagates_entrypoint_inspection_errors() {
     fs::create_dir_all(paths.bin_dir.parent().expect("binary parent"))
         .expect("create binary parent");
     fs::write(&paths.bin_dir, "not a directory").expect("create invalid binary root");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     let error = remove_resolved_binaries(&mut ctx, vec!["unixnotis-daemon".to_string()])
         .expect_err("entrypoint metadata errors must not become missing files");
@@ -349,11 +317,7 @@ fn remove_binaries_rejects_symlink_without_touching_its_target() {
     fs::create_dir_all(&paths.bin_dir).expect("create bin directory");
     fs::write(&protected, "protected").expect("write protected file");
     symlink(&protected, &installed).expect("create installed binary link");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     remove_binaries(&mut ctx).expect_err("binary link should be rejected");
 
@@ -388,11 +352,7 @@ binaries = ["../../.bashrc"]
     fs::create_dir_all(sentinel.parent().expect("sentinel parent")).expect("home directory");
     fs::write(&sentinel, "keep this file").expect("outside sentinel");
 
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     remove_binaries(&mut ctx).expect("fallback uninstall should stay contained");
 
@@ -410,11 +370,7 @@ fn resolved_binary_removal_rejects_traversal_before_touching_an_outside_file() {
     fs::create_dir_all(&paths.bin_dir).expect("bin directory");
     let sentinel = root.join("home").join("sentinel");
     fs::write(&sentinel, "keep this file").expect("outside sentinel");
-    let detection = Detection {
-        owner: None,
-        daemons: Vec::new(),
-    };
-    let mut ctx = test_context(&detection, &paths, ActionMode::Uninstall);
+    let mut ctx = test_context(&paths, ActionMode::Uninstall);
 
     let error = remove_resolved_binaries(&mut ctx, vec!["../../sentinel".to_string()])
         .expect_err("removal must reject a path that escapes the bin directory");

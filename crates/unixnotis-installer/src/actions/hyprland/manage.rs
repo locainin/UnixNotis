@@ -1,10 +1,10 @@
 //! Hyprland bootstrap flow for install and uninstall
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::super::{log_line, ActionContext};
-use super::block::strip_hyprland_bootstrap_block;
+use super::block::{strip_hyprland_bootstrap_block, HyprlandStripResult};
 use super::detect::{has_startup_command, hyprland_startup_line};
 use super::paths::{
     existing_hyprland_config_targets, hyprland_config_target, HyprlandConfigSyntax,
@@ -35,39 +35,9 @@ pub(in crate::actions) fn ensure_hyprland_autostart(ctx: &mut ActionContext) {
         return;
     }
 
-    let write_path = match resolve_hyprland_write_path(&hypr_config) {
-        Ok(write_path) => write_path,
-        Err(err) => {
-            log_line(
-                ctx,
-                format!("Warning: failed to update Hyprland config: {err}"),
-            );
-            return;
-        }
-    };
-    if let Err(err) = reject_unsafe_write_target(&write_path) {
-        log_line(
-            ctx,
-            format!("Warning: failed to update Hyprland config: {err}"),
-        );
-        return;
-    }
-    let Some(contents) = read_hyprland_config(ctx, &write_path, &hypr_config) else {
+    let Some((write_path, strip_result)) = read_hyprland_config(ctx, &hypr_config) else {
         return;
     };
-
-    // Strip any managed block first so missing lines can be rebuilt cleanly
-    let strip_result = strip_hyprland_bootstrap_block(ctx, &contents, &hypr_config);
-    if strip_result.malformed {
-        log_line(
-            ctx,
-            format!(
-                "Warning: malformed UnixNotis bootstrap block in {}; fix manually before reapplying",
-                format_with_home(&hypr_config)
-            ),
-        );
-        return;
-    }
     let stripped = strip_result.stripped;
     let block_found = strip_result.block_found;
 
@@ -75,7 +45,7 @@ pub(in crate::actions) fn ensure_hyprland_autostart(ctx: &mut ActionContext) {
     let mut additions = Vec::new();
     // User-managed lines outside the installer block stay untouched
     for command in ctx.paths.service.hyprland_startup_commands() {
-        if hyprland_command_present(&stripped, &command) {
+        if has_startup_command(&stripped, &command) {
             continue;
         }
         additions.push(hyprland_startup_line(target.syntax, &command));
@@ -151,24 +121,43 @@ fn write_hyprland_bootstrap(
 
 fn read_hyprland_config(
     ctx: &mut ActionContext,
-    write_path: &Path,
     display_path: &Path,
-) -> Option<String> {
-    fs::read_to_string(write_path)
-        .map_err(|error| {
+) -> Option<(PathBuf, HyprlandStripResult)> {
+    // Install and uninstall must validate the same resolved target before reading it
+    let write_path = resolve_hyprland_write_path(display_path)
+        .and_then(|path| {
+            reject_unsafe_write_target(&path)?;
+            Ok(path)
+        })
+        .inspect_err(|err| {
+            log_line(
+                ctx,
+                format!("Warning: failed to update Hyprland config: {err}"),
+            );
+        })
+        .ok()?;
+    let contents = fs::read_to_string(&write_path)
+        .inspect_err(|err| {
             log_line(
                 ctx,
                 format!(
-                    "Warning: failed to read {}: {error}",
+                    "Warning: failed to read {}: {err}",
                     format_with_home(display_path)
                 ),
             );
         })
-        .ok()
-}
-
-fn hyprland_command_present(contents: &str, command: &str) -> bool {
-    has_startup_command(contents, command)
+        .ok()?;
+    let Some(result) = strip_hyprland_bootstrap_block(&contents) else {
+        log_line(
+            ctx,
+            format!(
+                "Warning: malformed UnixNotis bootstrap block in {}, leaving file unchanged",
+                format_with_home(display_path)
+            ),
+        );
+        return None;
+    };
+    Some((write_path, result))
 }
 
 pub(in crate::actions) fn remove_hyprland_autostart(ctx: &mut ActionContext) {
@@ -184,43 +173,9 @@ pub(in crate::actions) fn remove_hyprland_autostart(ctx: &mut ActionContext) {
     for target in targets {
         // Cleanup is best-effort per file so one broken config does not block the other format
         let hypr_config = target.path;
-        let write_path = match resolve_hyprland_write_path(&hypr_config) {
-            Ok(write_path) => write_path,
-            Err(err) => {
-                log_line(
-                    ctx,
-                    format!("Warning: failed to update Hyprland config: {err}"),
-                );
-                continue;
-            }
-        };
-        if let Err(err) = reject_unsafe_write_target(&write_path) {
-            log_line(
-                ctx,
-                format!("Warning: failed to update Hyprland config: {err}"),
-            );
+        let Some((write_path, strip_result)) = read_hyprland_config(ctx, &hypr_config) else {
             continue;
-        }
-        let contents = match fs::read_to_string(&write_path) {
-            Ok(contents) => contents,
-            Err(err) => {
-                log_line(
-                    ctx,
-                    format!(
-                        "Warning: failed to read {}: {}",
-                        format_with_home(&hypr_config),
-                        err
-                    ),
-                );
-                continue;
-            }
         };
-
-        let strip_result = strip_hyprland_bootstrap_block(ctx, &contents, &hypr_config);
-        if strip_result.malformed {
-            // Incomplete markers are left alone to avoid destructive cleanup
-            continue;
-        }
         if !strip_result.block_found {
             continue;
         }

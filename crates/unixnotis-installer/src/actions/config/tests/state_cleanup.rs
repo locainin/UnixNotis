@@ -2,13 +2,11 @@ use super::super::state::{
     cleanup_warning_message, format_with_state_env, remove_state, remove_state_file,
     DirCleanupOutcome, DND_STATE_FILE,
 };
+use crate::test_support::action::context_with_logs;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::{mpsc, Arc};
 
-use crate::actions::ActionContext;
 use crate::app::events::UiMessage;
 use crate::model::ActionMode;
 use crate::paths::InstallPaths;
@@ -165,15 +163,7 @@ fn remove_state_uses_xdg_state_home_and_deletes_persisted_state() {
         bin_dir: state_home.join("bin"),
         service: ServiceManager::systemd_user(state_home.join("service")),
     };
-    let (log_tx, log_rx) = mpsc::sync_channel::<UiMessage>(8);
-    let mut ctx = ActionContext {
-        paths: &paths,
-        install_state: None,
-        log_tx,
-        action_mode: ActionMode::Uninstall,
-        restore_backup: None,
-        service_reload_required: Arc::new(AtomicBool::new(false)),
-    };
+    let (mut ctx, log_rx) = context_with_logs(&paths, ActionMode::Uninstall);
 
     remove_state(&mut ctx).expect("top-level state cleanup should succeed");
 
