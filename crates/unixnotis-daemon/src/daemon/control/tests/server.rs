@@ -1,46 +1,13 @@
-use std::collections::HashMap;
-use std::time::Duration;
-
 use chrono::Utc;
-use unixnotis_core::{CloseReason, Config, Notification, NotificationImage, Urgency};
-use zbus::zvariant::OwnedValue;
+use unixnotis_core::{CloseReason, Config};
 use zbus::Message;
 
 use super::super::ControlServer;
-use crate::expire::{ExpirationCommand, ExpirationScheduler};
+use crate::expire::ExpirationScheduler;
 use crate::test_support::{
     daemon_state_for_test, daemon_state_for_test_with_config, daemon_state_for_test_with_owner,
+    next_cancel_key, notification,
 };
-
-fn notification(summary: &str) -> Notification {
-    Notification {
-        id: 0,
-        generation: 0,
-        app_name: "TestApp".to_string(),
-        app_icon: String::new(),
-        attribution: unixnotis_core::NotificationAttribution::default(),
-        attribution_diagnostics: unixnotis_core::AttributionDiagnostics::default(),
-        summary: summary.to_string(),
-        body: String::new(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
-        hints: HashMap::<String, OwnedValue>::new(),
-        urgency: Urgency::Normal,
-        category: None,
-        is_transient: false,
-        is_resident: false,
-        suppress_popup: false,
-        suppress_sound: false,
-        image: NotificationImage::default(),
-        expire_timeout: 0,
-        received_at: Utc::now(),
-        sender_name: Some(":1.test".to_string()),
-        sender_pid: Some(1234),
-        sender_start_time: Some(555),
-        sender_executable: Some("/usr/bin/test-app".to_string()),
-    }
-}
 
 fn control_header_message(method: &str) -> Message {
     Message::method("/com/unixnotis/Control", method)
@@ -51,19 +18,6 @@ fn control_header_message(method: &str) -> Message {
         .expect("sender")
         .build(&())
         .expect("message")
-}
-
-async fn next_cancel_id(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<ExpirationCommand>,
-) -> u32 {
-    let command = tokio::time::timeout(Duration::from_millis(100), receiver.recv())
-        .await
-        .expect("cancel command should arrive")
-        .expect("scheduler channel should stay open");
-    match command {
-        ExpirationCommand::Cancel { id, .. } => id,
-        ExpirationCommand::Schedule { .. } => panic!("clear should cancel expiration"),
-    }
 }
 
 #[tokio::test]
@@ -88,8 +42,8 @@ async fn drain_active_notifications_returns_ids_and_cancels_expirations() {
     let drained = server.drain_active_notifications().await;
 
     assert_eq!(drained, keys);
-    assert_eq!(next_cancel_id(&mut receiver).await, keys[0].id);
-    assert_eq!(next_cancel_id(&mut receiver).await, keys[1].id);
+    assert_eq!(next_cancel_key(&mut receiver), keys[0]);
+    assert_eq!(next_cancel_key(&mut receiver), keys[1]);
     assert!(state.store.lock().await.list_active().is_empty());
 }
 

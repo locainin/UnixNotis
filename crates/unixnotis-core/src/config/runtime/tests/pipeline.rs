@@ -608,3 +608,15 @@ fn widget_grid_spacing_has_a_bounded_pixel_range() {
         assert_eq!(config.widgets.grid_spacing, expected);
     }
 }
+
+#[test]
+fn panel_image_and_widget_spacing_limits_apply_during_load() {
+    let config = Config::parse(
+        "[panel.notification_layout]\navatar_size = 2\nthumbnail_size = 250\n[widgets]\nsection_spacing = 90\nslider_spacing = 0"
+    ).expect("layout settings");
+    let layout = config.panel.notification_layout;
+    assert_eq!(layout.avatar_size, 16);
+    assert_eq!(layout.thumbnail_size, 192);
+    assert_eq!(config.widgets.section_spacing, Some(64));
+    assert_eq!(config.widgets.slider_spacing, Some(0));
+}

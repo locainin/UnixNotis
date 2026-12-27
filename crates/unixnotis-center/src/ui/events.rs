@@ -180,9 +180,10 @@ impl UiState {
                 }
             }
             UiEvent::ClickOutside => {
-                debug!("click outside detected");
-                // Close requests go through visibility handler to respect guards
-                self.close_if_click_outside();
+                // The watcher may have queued this event before a reload disabled closing
+                if self.config.panel.close_on_click_outside {
+                    self.close_if_click_outside();
+                }
             }
             UiEvent::WorkAreaUpdated(reserved) => {
                 debug!(?reserved, "work area updated");

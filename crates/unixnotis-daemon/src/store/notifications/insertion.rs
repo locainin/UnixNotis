@@ -29,9 +29,6 @@ impl NotificationStore {
         replaces_id: u32,
         ui_health: &UiHealth,
     ) -> InsertOutcome {
-        // Rule transforms happen before any storage decision
-        self.apply_rules(&mut notification);
-        let timeout_policy = resolve_timeout_policy(&self.config, &notification);
         // Every commit consumes one generation, including suppressed IDs and replacements
         let generation = self.next_generation;
         self.next_generation = generation
@@ -60,6 +57,10 @@ impl NotificationStore {
                 expiration: None,
             };
         }
+
+        // Dropped payloads never need rule matching or timeout calculations
+        self.apply_rules(&mut notification);
+        let timeout_policy = resolve_timeout_policy(&self.config, &notification);
 
         // replaces_id is valid only when it points to an existing, owned notification
         let has_replaces_id = replaces_id != 0;

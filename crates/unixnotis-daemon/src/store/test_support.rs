@@ -1,10 +1,6 @@
 //! Shared notification and persistence fixtures for store tests
 
-use std::collections::HashMap;
-
-use chrono::Utc;
-use unixnotis_core::{Config, Notification, NotificationImage, Urgency};
-use zbus::zvariant::OwnedValue;
+use unixnotis_core::{Config, Notification};
 
 use super::dnd::persistence::{PersistedDndState, DND_STATE_FILE};
 use super::dnd::DndStateStore;
@@ -20,10 +16,6 @@ impl NotificationStore {
 
 pub(in crate::store) fn make_notification(summary: &str) -> Notification {
     Notification {
-        id: 0,
-        generation: 0,
-        app_name: "TestApp".to_string(),
-        app_icon: String::new(),
         attribution: unixnotis_core::NotificationAttribution::verified(
             "TestApp",
             "TestApp",
@@ -33,26 +25,7 @@ pub(in crate::store) fn make_notification(summary: &str) -> Notification {
             "authenticated test fixture",
             "test:verified:test-app".to_string(),
         ),
-        attribution_diagnostics: unixnotis_core::AttributionDiagnostics::default(),
-        summary: summary.to_string(),
-        body: String::new(),
-        actions: Vec::new(),
-        inline_reply: unixnotis_core::InlineReply::default(),
-        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
-        hints: HashMap::<String, OwnedValue>::new(),
-        urgency: Urgency::Normal,
-        category: None,
-        is_transient: false,
-        is_resident: false,
-        suppress_popup: false,
-        suppress_sound: false,
-        image: NotificationImage::default(),
-        expire_timeout: 0,
-        received_at: Utc::now(),
-        sender_name: Some(":1.test".to_string()),
-        sender_pid: Some(1234),
-        sender_start_time: Some(555),
-        sender_executable: Some("/usr/bin/test-app".to_string()),
+        ..crate::test_support::notification(summary)
     }
 }
 

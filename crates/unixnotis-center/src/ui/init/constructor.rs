@@ -72,7 +72,13 @@ impl UiState {
             &panel.header.search.entry,
             search_toggle_guard.clone(),
         );
-        panel::behavior::autoclose::connect_auto_close(&panel, &init, panel_visible_flag.clone());
+        let mut auto_close = panel::behavior::autoclose::AutoClose::new(&panel.window);
+        auto_close.apply(
+            &init.config.panel,
+            &init.command_tx,
+            &init.event_tx,
+            &panel_visible_flag,
+        );
         panel::behavior::keyboard::connect_keyboard_shortcuts(
             &panel,
             init.command_tx.clone(),
@@ -105,6 +111,7 @@ impl UiState {
             notification_rebuild_generation: Rc::new(Cell::new(0)),
             reset_scroll_on_rebuild: false,
             scroll_user_generation,
+            auto_close,
             panel_visible_flag,
             work_area: None,
             last_count: None,

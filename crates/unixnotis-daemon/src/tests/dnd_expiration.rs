@@ -51,3 +51,48 @@ async fn scheduler_releases_daemon_state() {
 
     assert!(weak.upgrade().is_none());
 }
+
+#[tokio::test]
+async fn new_deadline_interrupts_a_failed_expiration_retry() {
+    use crate::store::NotificationStore;
+    use crate::test_support::TempRoot;
+
+    let state = daemon_state_for_test(false).await;
+    let root = TempRoot::new("dnd-expiration-retry");
+    let blocker = root.join("unixnotis");
+    std::fs::write(&blocker, "not a directory").expect("block persistence");
+    let mut store = NotificationStore::new_with_state_dir(
+        unixnotis_core::Config::default(),
+        root.path().to_owned(),
+    );
+    let first = store.set_dnd_until(100);
+    *state.store.lock().await = store;
+    let scheduler = DndExpirationScheduler::start(&state);
+    state.set_dnd_scheduler(scheduler.clone());
+    scheduler.schedule(Some(100));
+
+    // The failed expiry must roll back before the replacement is submitted
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            let snapshot = state.store.lock().await.set_dnd_until(100);
+            assert!(!snapshot.changed);
+            if snapshot.revision > first.revision {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("failed expiration rolled back");
+
+    std::fs::remove_file(blocker).expect("restore persistence");
+    state.store.lock().await.set_dnd_until(101);
+    scheduler.schedule(Some(101));
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while state.store.lock().await.dnd_enabled() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("new deadline must bypass the old retry delay");
+}

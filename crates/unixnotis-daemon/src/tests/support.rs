@@ -1,18 +1,58 @@
-//! Shared test helpers for daemon modules that touch process-global state
+//! Shared daemon fixtures and process-global test guards
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use std::sync::Arc;
-
 use arc_swap::ArcSwap;
-use unixnotis_core::Config;
+use chrono::Utc;
+use unixnotis_core::{Config, Notification, NotificationImage, NotificationKey, Urgency};
 use zbus::Connection;
 
 use crate::daemon::{DaemonState, DesktopIdentityIndex};
+use crate::expire::ExpirationCommand;
 use crate::sound::SoundSettings;
 use crate::store::NotificationStore;
+
+pub fn notification(summary: &str) -> Notification {
+    Notification {
+        id: 0,
+        generation: 0,
+        app_name: "TestApp".to_string(),
+        app_icon: String::new(),
+        attribution: unixnotis_core::NotificationAttribution::default(),
+        attribution_diagnostics: unixnotis_core::AttributionDiagnostics::default(),
+        summary: summary.to_string(),
+        body: String::new(),
+        actions: Vec::new(),
+        inline_reply: unixnotis_core::InlineReply::default(),
+        inline_reply_policy: unixnotis_core::InlineReplyPolicy::Allow,
+        hints: std::collections::HashMap::new(),
+        urgency: Urgency::Normal,
+        category: None,
+        is_transient: false,
+        is_resident: false,
+        suppress_popup: false,
+        suppress_sound: false,
+        image: NotificationImage::default(),
+        expire_timeout: 0,
+        received_at: Utc::now(),
+        sender_name: Some(":1.test".to_string()),
+        sender_pid: Some(1234),
+        sender_start_time: Some(555),
+        sender_executable: Some("/usr/bin/test-app".to_string()),
+    }
+}
+
+pub fn next_cancel_key(
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<ExpirationCommand>,
+) -> NotificationKey {
+    // Commit and dismissal send cancellation before returning to the caller
+    match receiver.try_recv().expect("expiration command") {
+        ExpirationCommand::Cancel { id, generation } => NotificationKey { id, generation },
+        ExpirationCommand::Schedule { .. } => panic!("expected a timer cancellation"),
+    }
+}
 
 pub fn env_lock() -> MutexGuard<'static, ()> {
     // Environment variables are process-global, so all tests that edit them share one lock

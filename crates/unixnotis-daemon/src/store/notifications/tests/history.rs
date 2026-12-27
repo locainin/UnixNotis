@@ -79,9 +79,7 @@ fn transient_close_obeys_the_history_policy() {
     for (enabled, expected) in [(false, 0), (true, 1)] {
         let mut config = Config::default();
         config.history.transient_to_history = enabled;
-        if enabled {
-            config.history.max_entries = 10;
-        }
+        config.history.max_entries = 10;
         let mut store = NotificationStore::new(config);
         let mut notification = make_notification("transient");
         notification.is_transient = true;

@@ -168,3 +168,34 @@ fn rebase_relative_css_asset_urls_keeps_absolute_remote_data_and_file_urls() {
     assert!(rebased.contains("data:image/png;base64,abcd"));
     assert!(rebased.contains("/usr/share/pixmaps/icon.png"));
 }
+
+#[test]
+fn relative_theme_paths_rebase_percent_encoded_imports() {
+    let css = "@import 'dark%20theme.css';";
+    let rebased = rebase_relative_css_asset_urls(css, Path::new("themes/panel.css"));
+    assert!(rebased.starts_with("@import 'file:///"), "{rebased}");
+    assert!(rebased.ends_with("/themes/dark%20theme.css';"), "{rebased}");
+}
+
+#[test]
+fn bare_stylesheet_names_anchor_imports_in_the_working_directory() {
+    let rebased =
+        rebase_relative_css_asset_urls("@import 'parts/dark.css';", Path::new("panel.css"));
+    assert!(rebased.starts_with("@import 'file:///"), "{rebased}");
+    assert!(rebased.ends_with("/parts/dark.css';"), "{rebased}");
+}
+
+#[test]
+fn nonrelative_or_incomplete_references_are_preserved() {
+    for css in [
+        ".card { color: blue; }",
+        "/* url(disabled.png) */",
+        "url('file:///tmp/absolute.png')",
+        "url(incomplete",
+    ] {
+        assert_eq!(
+            rebase_relative_css_asset_urls(css, Path::new("panel.css")),
+            css
+        );
+    }
+}

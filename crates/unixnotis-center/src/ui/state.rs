@@ -40,6 +40,7 @@ pub struct UiState {
     pub(super) reset_scroll_on_rebuild: bool,
     // Pointer and touch scrolling invalidate deferred forced resets explicitly
     pub(super) scroll_user_generation: Rc<Cell<u64>>,
+    pub(super) auto_close: panel::behavior::autoclose::AutoClose,
     pub(super) panel_visible_flag: Arc<AtomicBool>,
     pub(super) work_area: Option<Margins>,
     // Tracks the last rendered counts to avoid redundant label updates
