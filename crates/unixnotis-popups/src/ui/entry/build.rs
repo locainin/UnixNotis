@@ -14,7 +14,7 @@ use super::super::UiState;
 use super::actions::build_action_row;
 use super::activation::connect_default_action;
 use super::commands::try_send_command;
-use super::layout::build_popup_content;
+use super::layout::{build_popup_content, RenderedPopup};
 use super::reply::{build_inline_reply, ReplyEditor};
 use super::widgets::build_close_button;
 use super::PopupVisibilityBinding;
@@ -32,10 +32,26 @@ pub(in crate::ui) struct PopupEntry {
 
 pub(in crate::ui) struct PopupWidgets {
     pub(in crate::ui) root: gtk::Box,
+    pub(in crate::ui) rendered: RenderedPopup,
     pub(in crate::ui) revealer: gtk::Revealer,
     pub(in crate::ui) visibility: PopupVisibilityBinding,
     pub(in crate::ui) reply: Option<ReplyEditor>,
     pub(in crate::ui) icon_source_generation: u64,
+}
+
+impl PopupWidgets {
+    pub(in crate::ui) fn report_materialization(
+        &self,
+        key: NotificationKey,
+        window: &gtk::ApplicationWindow,
+        tx: &tokio::sync::mpsc::Sender<UiCommand>,
+    ) {
+        try_send_command(tx, UiCommand::Materialized(key));
+        // Reused revealers must still acknowledge each distinct generation once
+        self.visibility.bind_generation(key);
+        self.visibility
+            .report_if_visible(&self.revealer, window, tx);
+    }
 }
 
 impl PopupEntry {
@@ -65,10 +81,11 @@ impl UiState {
         notification: &NotificationView,
     ) -> PopupWidgets {
         let mut reply = None;
-        let root = self.build_popup_root(notification, &mut reply);
+        let (root, rendered) = self.build_popup_root(notification, &mut reply);
         let (revealer, visibility) = self.build_popup_revealer(&root, notification);
         PopupWidgets {
             root,
+            rendered,
             revealer,
             visibility,
             reply,
@@ -80,7 +97,7 @@ impl UiState {
         &mut self,
         notification: &NotificationView,
         reply: &mut Option<ReplyEditor>,
-    ) -> gtk::Box {
+    ) -> (gtk::Box, RenderedPopup) {
         let view = NotificationPresentation::from_view(notification);
         let root = build_card_root(&view);
         if let Some(class) = notification.card.style_class() {
@@ -137,12 +154,12 @@ impl UiState {
         overlay.add_overlay(&close);
         root.append(&overlay);
 
-        connect_close_action(&close, notification.key(), &self.command_tx);
+        connect_close_action(&close, rendered.key.clone(), &self.command_tx);
         connect_default_action(&root, notification.key(), &view, &self.command_tx);
         if let Some(sender) = self.popup_event_tx.as_ref() {
-            connect_hover_events(&root, notification.key(), sender);
+            connect_hover_events(&root, rendered.key.clone(), sender);
         }
-        root
+        (root, rendered)
     }
 
     // Creation, config reload, and payload replacement share the same card composition
@@ -261,12 +278,13 @@ fn configure_popup_transition(
 
 fn connect_hover_events(
     root: &gtk::Box,
-    key: NotificationKey,
+    key: Rc<Cell<NotificationKey>>,
     sender: &async_channel::Sender<crate::dbus::UiEvent>,
 ) {
     // One controller on the full card avoids enter/leave churn between child widgets
     let motion = gtk::EventControllerMotion::new();
-    let latest_hovered = Rc::new(Cell::new(false));
+    let latest_hovered = Rc::new(Cell::new((key.get(), false)));
+    let entered_key = key.clone();
     let dispatch_pending = Rc::new(Cell::new(false));
     let entered_latest = Rc::clone(&latest_hovered);
     let entered_pending = Rc::clone(&dispatch_pending);
@@ -274,7 +292,7 @@ fn connect_hover_events(
     motion.connect_enter(move |_, _, _| {
         queue_hover_event(
             &entered_sender,
-            key,
+            entered_key.get(),
             &entered_latest,
             &entered_pending,
             true,
@@ -284,7 +302,7 @@ fn connect_hover_events(
     let left_pending = Rc::clone(&dispatch_pending);
     let left_sender = sender.clone();
     motion.connect_leave(move |_| {
-        queue_hover_event(&left_sender, key, &left_latest, &left_pending, false);
+        queue_hover_event(&left_sender, key.get(), &left_latest, &left_pending, false);
     });
     root.add_controller(motion);
 }
@@ -292,12 +310,12 @@ fn connect_hover_events(
 fn queue_hover_event(
     sender: &async_channel::Sender<crate::dbus::UiEvent>,
     key: NotificationKey,
-    latest_hovered: &Rc<Cell<bool>>,
+    latest_hovered: &Rc<Cell<(NotificationKey, bool)>>,
     dispatch_pending: &Rc<Cell<bool>>,
     hovered: bool,
 ) {
     // Keep only the newest pointer state while one bounded-channel send is waiting
-    latest_hovered.set(hovered);
+    latest_hovered.set((key, hovered));
     if dispatch_pending.replace(true) {
         return;
     }
@@ -307,7 +325,7 @@ fn queue_hover_event(
     let dispatch_pending = Rc::clone(dispatch_pending);
     glib::MainContext::default().spawn_local(async move {
         loop {
-            let hovered = latest_hovered.get();
+            let (key, hovered) = latest_hovered.get();
             if sender
                 .send(crate::dbus::UiEvent::PopupHoverChanged(key, hovered))
                 .await
@@ -317,7 +335,7 @@ fn queue_hover_event(
                 dispatch_pending.set(false);
                 return;
             }
-            if latest_hovered.get() == hovered {
+            if latest_hovered.get() == (key, hovered) {
                 // No state changed while the bounded send was waiting
                 dispatch_pending.set(false);
                 return;
@@ -360,13 +378,13 @@ fn build_card_root(view: &NotificationPresentation) -> gtk::Box {
 
 fn connect_close_action(
     close: &gtk::Button,
-    notification: unixnotis_core::NotificationKey,
+    notification: Rc<Cell<NotificationKey>>,
     command_tx: &tokio::sync::mpsc::Sender<UiCommand>,
 ) {
     let command_tx = command_tx.clone();
     close.connect_clicked(move |_| {
         // Dismissal remains independent from application-owned action policy
-        try_send_command(&command_tx, UiCommand::Dismiss(notification));
+        try_send_command(&command_tx, UiCommand::Dismiss(notification.get()));
     });
 }
 

@@ -88,6 +88,7 @@ fn build_identity_slot(
 pub(super) struct IdentityHeader {
     pub(super) identity: gtk::Box,
     pub(super) trailing: gtk::Box,
+    pub(super) time: Option<gtk::Label>,
 }
 
 pub(super) fn build_identity_header(
@@ -132,19 +133,24 @@ pub(super) fn build_identity_header(
     trailing.set_valign(Align::Start);
     // Keep close-button clearance even when the timestamp is hidden
     trailing.set_margin_end(30);
-    if timestamp_visible {
+    let time = timestamp_visible.then(|| {
         trailing.set_size_request(42, -1);
         let time = gtk::Label::new(Some(&view.timestamp));
         time.set_single_line_mode(true);
         time.set_halign(Align::End);
         time.add_css_class("unixnotis-popup-time");
         trailing.append(&time);
-    }
+        time
+    });
 
     let urgency = build_urgency_badge(view.critical);
     urgency.set_halign(Align::End);
     trailing.append(&urgency);
-    IdentityHeader { identity, trailing }
+    IdentityHeader {
+        identity,
+        trailing,
+        time,
+    }
 }
 
 pub(super) fn build_title_label(

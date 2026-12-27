@@ -1,7 +1,10 @@
 //! Shared three-column popup composition
 
 use gtk::prelude::*;
-use unixnotis_core::{NotificationView, PopupConfig, PopupImagePlacement, PopupPart};
+use std::{cell::Cell, rc::Rc};
+use unixnotis_core::{
+    NotificationKey, NotificationView, PopupConfig, PopupImagePlacement, PopupPart,
+};
 
 use super::widgets::{
     build_application_identity, build_body_label, build_conversation_avatar, build_identity_header,
@@ -12,11 +15,15 @@ use unixnotis_ui::presentation::{NotificationKind, NotificationPresentation, Thu
 
 const POPUP_APPLICATION_ICON_SIZE: i32 = 24;
 
-pub(super) struct RenderedPopup {
+pub(in crate::ui) struct RenderedPopup {
     pub(super) widget: gtk::Grid,
     pub(super) has_image: bool,
+    pub(super) time: Option<gtk::Label>,
     title: Option<gtk::Label>,
     body: Option<gtk::Label>,
+    progress: Option<gtk::ProgressBar>,
+    // The close and hover handlers live as long as this specific GTK tree
+    pub(super) key: Rc<Cell<NotificationKey>>,
 }
 
 pub(super) fn build_popup_content(
@@ -60,8 +67,11 @@ pub(super) fn build_popup_content(
     // Message content is a separate row so the avatar never sizes the app header
     let mut rendered = RenderedPopup {
         widget: grid,
+        key: Rc::new(Cell::new(notification.key())),
+        time: header.time,
         title: None,
         body: None,
+        progress: None,
         has_image: false,
     };
     let message = rendered.build_message(&state.config.popups, notification, view, default_lines);
@@ -135,6 +145,7 @@ impl RenderedPopup {
                     bar.set_valign(gtk::Align::Center);
                     bar.set_fraction(f64::from(percent) / 100.0);
                     parent.append(&bar);
+                    self.progress = Some(bar);
                 }
             }
         };
@@ -176,6 +187,26 @@ impl RenderedPopup {
         let label = popup_accessible_label(view, self.body.is_some());
         self.widget
             .update_property(&[gtk::accessible::Property::Label(&label)]);
+    }
+
+    pub(in crate::ui) fn refresh(&self, item: &NotificationView) {
+        let view = NotificationPresentation::from_view(item);
+        for (label, text) in [
+            (&self.title, view.title.as_str()),
+            (&self.body, view.body.as_deref().unwrap_or_default()),
+            (&self.time, view.timestamp.as_str()),
+        ] {
+            if let Some(label) = label {
+                if label.text() != text {
+                    label.set_text(text);
+                }
+            }
+        }
+        if let (Some(bar), Some(percent)) = (&self.progress, item.card.progress) {
+            bar.set_fraction(f64::from(percent) / 100.0);
+        }
+        self.update_accessibility(&view);
+        self.key.set(item.key());
     }
 }
 

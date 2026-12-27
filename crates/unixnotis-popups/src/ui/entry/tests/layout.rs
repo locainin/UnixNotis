@@ -271,4 +271,8 @@ fn custom_message_rows_bind_progress_and_respect_rule_overrides() {
         .and_downcast::<gtk::ProgressBar>()
         .expect("progress");
     assert!((bar.fraction() - 0.37).abs() < f64::EPSILON);
+    assert!(content.time.is_none());
+    item.card.progress = Some(99);
+    content.refresh(&item);
+    assert!((bar.fraction() - 0.99).abs() < f64::EPSILON);
 }
