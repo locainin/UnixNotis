@@ -631,17 +631,17 @@ fn update_notification_row_hides_metadata_labels_with_empty_custom_copy() {
 
 #[gtk::test]
 fn recycled_notification_rows_release_decoration_space() {
-    let (_root, row) = notification_row();
+    let (root, row) = notification_row();
     let (command_tx, _command_rx) = tokio::sync::mpsc::channel(2);
     let resolver = IconResolver::new();
     let mut data = row_data(Rc::new(sample_notification()), RowFlags::default());
     data.presentation.decoration.top_height = 28;
     data.presentation.decoration.bottom_height = 10;
     update_notification_row(&row, &data, &resolver, &command_tx);
-    let decorated_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+    let decorated_height = root.measure(gtk::Orientation::Vertical, 400).1;
 
     clear_notification_row(&row, &resolver);
-    let cleared_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+    let cleared_height = root.measure(gtk::Orientation::Vertical, 400).1;
     assert!(
         cleared_height < decorated_height,
         "unbound rows must release decoration and card height"
@@ -649,7 +649,7 @@ fn recycled_notification_rows_release_decoration_space() {
 
     data.presentation.decoration = unixnotis_core::NotificationDecorationConfig::default();
     update_notification_row(&row, &data, &resolver, &command_tx);
-    let plain_height = row.root.measure(gtk::Orientation::Vertical, 400).1;
+    let plain_height = root.measure(gtk::Orientation::Vertical, 400).1;
     assert_eq!(
         decorated_height - plain_height,
         38,

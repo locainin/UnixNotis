@@ -246,14 +246,11 @@ pub(in crate::ui::notifications) fn build_notification_row(
 
     // The reusable widget bundle is returned with the root so the list factory
     // can keep the GTK tree and the cached row state together
-    let row_root = root.clone();
     (
         root,
         NotificationRowWidgets {
             default_activation,
-            root: row_root,
             decoration,
-            stack,
             card,
             card_plate,
             stack_middle,
