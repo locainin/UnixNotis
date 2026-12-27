@@ -5,8 +5,6 @@ use crate::CommandSpec;
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct SliderWidgetConfig {
-    // Field-level defaults preserve the original one-line slider when old configs omit decoration
-    // Newly generated sliders still receive the richer values from their constructors below
     pub enabled: bool,
     pub label: String,
     pub icon: String,
@@ -72,7 +70,7 @@ impl SliderWidgetConfig {
             label: "Volume".to_string(),
             icon: "audio-volume-high-symbolic".to_string(),
             icon_muted: Some("audio-volume-muted-symbolic".to_string()),
-            // Runtime migration may switch these to pactl only for untouched stock config
+            // Backend detection may switch these to pactl only for untouched stock config
             get_cmd: Self::wpctl_get(),
             set_cmd: Self::wpctl_set(),
             toggle_cmd: Some(Self::wpctl_toggle()),

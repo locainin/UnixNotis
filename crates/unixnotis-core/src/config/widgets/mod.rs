@@ -1,6 +1,7 @@
 //! Widget config types split by widget family
 
 mod cards;
+mod commands;
 mod plugin;
 mod settings;
 mod sliders;

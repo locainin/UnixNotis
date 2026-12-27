@@ -47,7 +47,7 @@ pub(in crate::css_check) fn collect_custom_property_scopes(
     contents: &str,
 ) -> CssCustomPropertyScopes {
     // Lint and geometry both need the same custom-property view of the file
-    collect_custom_properties(contents)
+    collect_custom_properties(&strip_css_comments(contents))
 }
 
 pub(in crate::css_check) fn can_model_horizontal_size_value(

@@ -18,9 +18,6 @@ pub enum WidgetDensity {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct WidgetsConfig {
-    // New installations serialize the current compact grid values from `Default`
-    // Older files that omit a newer key use the field-level compatibility defaults below
-    // This distinction keeps theme bundles visually stable across UnixNotis upgrades
     /// Shared density profile applied before theme-specific CSS
     pub density: WidgetDensity,
     pub volume: SliderWidgetConfig,
@@ -44,8 +41,6 @@ pub struct WidgetsConfig {
 
 impl Default for WidgetsConfig {
     fn default() -> Self {
-        // This block is the first-install profile and may evolve with the shipped default theme
-        // Legacy missing-field behavior belongs in the helpers above and must not follow these values
         Self {
             // Compact density keeps the complete stock control set visible on common displays
             density: WidgetDensity::Compact,

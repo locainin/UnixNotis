@@ -17,7 +17,7 @@ fn base_overrides_clamp_alpha_values() {
         ..ThemeConfig::default()
     };
 
-    let overrides = super::build_base_overrides(&theme);
+    let overrides = unixnotis_core::build_theme_css(&theme);
     let surface = format!(
         "alpha(@unixnotis-surface-base, {})",
         1.0_f32.clamp(0.0, 1.0)
@@ -36,8 +36,7 @@ fn base_overrides_clamp_alpha_values() {
 }
 
 #[test]
-fn base_overrides_can_emit_modern_custom_properties() {
-    // Modern tokens are additive so the old color path stays intact
+fn base_overrides_emit_custom_properties() {
     let theme = ThemeConfig {
         border_width: 3,
         card_radius: 18,
@@ -45,7 +44,7 @@ fn base_overrides_can_emit_modern_custom_properties() {
         ..ThemeConfig::default()
     };
 
-    let overrides = super::build_base_overrides(&theme);
+    let overrides = unixnotis_core::build_theme_css(&theme);
     assert!(overrides.contains(":root {"));
     assert!(overrides.contains("--unixnotis-border-width: 3px;"));
     assert!(overrides.contains("--unixnotis-card-radius: 18px;"));
@@ -116,7 +115,7 @@ fn generated_override_css_loads_without_parse_errors() {
     };
     let css = format!(
         "{}\n{}\n{}\n{}",
-        super::build_base_overrides(&theme),
+        unixnotis_core::build_theme_css(&theme),
         build_panel_overrides(&theme),
         build_widgets_overrides(&theme),
         build_popup_overrides(&theme),

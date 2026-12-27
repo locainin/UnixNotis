@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
-use unixnotis_core::{build_modern_theme_custom_properties, Config};
+use unixnotis_core::{build_theme_css, Config};
 
 use super::super::files::format_display_path;
 use super::super::geometry::{collect_custom_property_scopes, CssCustomPropertyScopes};
@@ -39,7 +39,7 @@ pub(in crate::css_check) fn lint_css_files(
 
     // Modern tokens are generated at runtime, so lint needs the same token view even when
     // the physical css files only contain the consuming var() rules
-    let generated_tokens = generated_theme_token_css(config);
+    let generated_tokens = build_theme_css(&config.theme);
     let combined_custom_properties = collect_custom_property_scopes(
         &std::iter::once(generated_tokens.as_str())
             .chain(file_contents.iter().map(|(_, contents)| contents.as_str()))
@@ -70,8 +70,4 @@ pub(in crate::css_check::lint) fn lint_css_contents_with_properties(
 ) -> Vec<CssCheckLintFinding> {
     // Tests and file-based linting share one implementation so rule behavior does not drift
     super::scan::lint_css_contents_with_properties(contents, custom_properties)
-}
-
-fn generated_theme_token_css(config: &Config) -> String {
-    build_modern_theme_custom_properties(&config.theme)
 }

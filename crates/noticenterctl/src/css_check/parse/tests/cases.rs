@@ -78,3 +78,31 @@ fn should_recurse_at_rule_accepts_selector_bearing_at_rules_only() {
     assert!(!should_recurse_at_rule("@keyframes pulse"));
     assert!(!should_recurse_at_rule("@font-face"));
 }
+
+#[test]
+fn color_definitions_do_not_hide_the_next_selector() {
+    let css = r#"@import "some;file.css";
+        @define-color bg alpha(#000, 0.4);
+        :root { --gap: 12px; }"#;
+    let block = next_css_block_with_offsets(css.as_bytes(), 0).expect("root");
+    assert_eq!(block.selector.trim(), ":root");
+    assert_eq!(
+        block.selector_start,
+        css.find(":root").expect("root offset")
+    );
+}
+
+#[test]
+fn comments_preserve_unicode_offsets_and_quoted_text() {
+    let css = r#"/* 日本語 */ .a { content: "/* literal */"; }"#;
+    let stripped = strip_css_comments(css);
+    assert_eq!(stripped.find(".a"), css.find(".a"));
+    assert!(stripped.contains("/* literal */"));
+}
+
+#[test]
+fn escaped_quotes_keep_braces_inside_strings() {
+    let css = r#".a { content: "\"}"; color: red; }"#;
+    let block = next_css_block_with_offsets(css.as_bytes(), 0).expect("rule");
+    assert_eq!(block.next, css.len());
+}
